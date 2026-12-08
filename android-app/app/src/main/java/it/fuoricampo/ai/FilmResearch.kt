@@ -86,7 +86,7 @@ class FilmResearch {
     }
 
     private fun normalizeTitle(value: String): String =
-        value.lowercase().replace(Regex("[^\\\\p{L}\\\\p{N}]"), "")
+        value.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
 
     private fun searchTmdbFilms(query: String, token: String): List<FilmSearchResult> {
         val encoded = URLEncoder.encode(query, "UTF-8")
@@ -98,7 +98,7 @@ class FilmResearch {
             .build()
 
         return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("TMDB ha risposto con codice \${response.code}")
+            if (!response.isSuccessful) throw java.io.IOException("TMDB ha risposto con codice ${response.code}")
             val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
                 ?: return@use emptyList()
             (0 until minOf(rows.length(), 12)).mapNotNull { i ->
@@ -123,7 +123,7 @@ class FilmResearch {
     }
 
     private fun searchWikipediaFilms(query: String, language: String): List<FilmSearchResult> {
-        val term = if (query.contains(Regex("\\\\bfilm\\\\b", RegexOption.IGNORE_CASE))) query else "$query film"
+        val term = if (query.contains(Regex("\\bfilm\\b", RegexOption.IGNORE_CASE))) query else "$query film"
         val encodedTerm = URLEncoder.encode(term, "UTF-8")
         val searchUrl =
             "https://$language.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encodedTerm&srnamespace=0&srlimit=10&format=json&utf8=1"
@@ -134,7 +134,7 @@ class FilmResearch {
             .build()
 
         val candidates = client.newCall(searchRequest).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("Wikipedia $language: codice \${response.code}")
+            if (!response.isSuccessful) throw java.io.IOException("Wikipedia $language: codice ${response.code}")
             val rows = JSONObject(response.body?.string().orEmpty())
                 .optJSONObject("query")?.optJSONArray("search") ?: return@use emptyList()
             (0 until rows.length()).mapNotNull { index ->
@@ -155,7 +155,7 @@ class FilmResearch {
             .build()
 
         val pages = client.newCall(detailRequest).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("Wikipedia extracts: codice \${response.code}")
+            if (!response.isSuccessful) throw java.io.IOException("Wikipedia extracts: codice ${response.code}")
             JSONObject(response.body?.string().orEmpty())
                 .optJSONObject("query")?.optJSONObject("pages")
         } ?: return emptyList()
@@ -173,9 +173,9 @@ class FilmResearch {
             if (!isPlausibleFilm) return@mapNotNull null
 
             val pageId = page.optLong("pageid")
-            val year = Regex("\\\\b(?:18|19|20)\\\\d{2}\\\\b").find(extract)?.value.orEmpty()
+            val year = Regex("\\b(?:18|19|20)\\d{2}\\b").find(extract)?.value.orEmpty()
             val director = Regex(
-                "(?:diretto da|regia di|directed by)\\\\s+([A-ZÀ-Ú][^,.()]{2,55})",
+                "(?:diretto da|regia di|directed by)\\s+([A-ZÀ-Ú][^,.()]{2,55})",
                 RegexOption.IGNORE_CASE
             ).find(extract)?.groupValues?.getOrNull(1)?.trim().orEmpty()
             FilmSearchResult(
@@ -201,7 +201,7 @@ class FilmResearch {
             .build()
 
         val candidates = client.newCall(searchRequest).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("Wikidata: codice \${response.code}")
+            if (!response.isSuccessful) throw java.io.IOException("Wikidata: codice ${response.code}")
             val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("search")
                 ?: return@use emptyList()
             (0 until rows.length()).mapNotNull { index ->
@@ -229,7 +229,7 @@ class FilmResearch {
             .build()
 
         val entities = client.newCall(entityRequest).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("Wikidata dettagli: codice \${response.code}")
+            if (!response.isSuccessful) throw java.io.IOException("Wikidata dettagli: codice ${response.code}")
             JSONObject(response.body?.string().orEmpty()).optJSONObject("entities")
                 ?: return@use JSONObject()
         }
@@ -248,7 +248,7 @@ class FilmResearch {
             for (i in 0 until claims.length()) {
                 val time = claims.optJSONObject(i)?.optJSONObject("mainsnak")
                     ?.optJSONObject("datavalue")?.optJSONObject("value")?.optString("time").orEmpty()
-                Regex("[+-]?(?:18|19|20)\\\\d{2}").find(time)?.value?.trimStart('+', '-')?.let { return it }
+                Regex("[+-]?(?:18|19|20)\\d{2}").find(time)?.value?.trimStart('+', '-')?.let { return it }
             }
             return ""
         }
@@ -260,7 +260,7 @@ class FilmResearch {
 
         val relatedLabels = if (relatedIds.isEmpty()) emptyMap() else {
             val relatedUrl =
-                "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=\${relatedIds.joinToString("|")}&props=labels&languages=it|en&format=json"
+                "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${relatedIds.joinToString("|")}&props=labels&languages=it|en&format=json"
             val relatedRequest = Request.Builder()
                 .url(relatedUrl)
                 .header("User-Agent", "Alfred/0.5.0 (Android; film catalogue)")
