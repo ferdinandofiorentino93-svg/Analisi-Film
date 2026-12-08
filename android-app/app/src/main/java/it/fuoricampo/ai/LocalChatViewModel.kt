@@ -31,7 +31,7 @@ data class AiUiState(
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
-    private val prefs=app.getSharedPreferences("alfred_personal_data",Context.MODE_PRIVATE)
+    private val prefs=app.getSharedPreferences("fuori_campo_ai",Context.MODE_PRIVATE)
     private val executor=Executors.newSingleThreadExecutor()
     private val modelDispatcher=executor.asCoroutineDispatcher()
     private var engine:Engine?=null
@@ -184,6 +184,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     fun findStreaming(rawTitle:String){
         val title=rawTitle.trim()
         if(title.isBlank())return
+        if(!_ui.value.online){
+            _ui.update{it.copy(streamingLoading=false,streamingTitle=title,streamingResults=emptyList(),streamingError="Attiva la connessione online nelle Impostazioni per cercare le piattaforme.")}
+            return
+        }
         _ui.update{it.copy(streamingLoading=true,streamingTitle=title,streamingResults=emptyList(),streamingError=null)}
         viewModelScope.launch(Dispatchers.IO){
             try{
