@@ -126,14 +126,20 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
         val q=question.trim().ifBlank{"Aiutami a mettere a fuoco la mia interpretazione."}
         val visible="Parliamo di ${film.title}: $q"
+        val viewingNotes=film.timeline.sortedBy{it.createdAt}.joinToString("\\n"){note->
+            "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text}"
+        }
         val prompt="""
             SESSIONE DI DISCUSSIONE SU UN FILM
             Titolo: ${film.title}
             Anno: ${film.year.ifBlank{"non indicato"}}
             Regia: ${film.director.ifBlank{"non indicata"}}
+            Generi: ${film.genres.ifBlank{"non indicati"}}
             Valutazione personale dell'utente: ${film.rating.takeIf{it>0}?.let{"$it/5"} ?: "non assegnata"}
             Opinione personale dell'utente: ${film.opinion.ifBlank{"non ancora scritta"}}
-            Appunti personali: ${film.notes.ifBlank{"nessuno"}}
+            Appunti generali: ${film.notes.ifBlank{"nessuno"}}
+            Taccuino durante la visione:
+            ${viewingNotes.ifBlank{"nessuna annotazione con timecode"}}
 
             Domanda o spunto dell'utente: $q
 
