@@ -1,6 +1,6 @@
-# Fuori Campo AI — Android
+# Alfred — Android
 
-Assistente cinematografico ibrido: inferenza LLM locale sul dispositivo con LiteRT-LM, ricerca online opzionale, memoria conversazioni locale.
+Assistente cinematografico ibrido per Android. Alfred combina un modello linguistico locale con ricerca online opzionale, memoria conversazioni locale e una personalità da gentiluomo britannico: composto, discreto, brillante e lievemente ironico.
 
 ## Dispositivo target
 Samsung Galaxy A35 5G (Exynos 1380). Modello iniziale Qwen3-0.6B LiteRT-LM, circa 614 MB, contesto 4096. Compatibilità e velocità effettiva devono essere verificate sul dispositivo fisico. L'app prova GPU e ripiega su CPU.
@@ -11,7 +11,7 @@ Samsung Galaxy A35 5G (Exynos 1380). Modello iniziale Qwen3-0.6B LiteRT-LM, circ
 - Ricerca via Wikipedia e TMDB opzionale tramite Read Access Token.
 - Modalità online attivabile/disattivabile.
 - Cronologia chat locale.
-- Prompt di sistema specializzato in analisi cinematografica.
+- Prompt specializzato nell'analisi cinematografica e con la personalità di Alfred.
 - Workflow GitHub Actions per generare APK debug.
 
 ## Build
