@@ -14,7 +14,7 @@ android {
     namespace = "it.fuoricampo.ai"
     compileSdk = 36
     defaultConfig {
-        applicationId = "it.fuoricampo.ai"
+        applicationId = "it.fuoricampo.alfred"
         minSdk = 26
         targetSdk = 35
         versionCode = 3
