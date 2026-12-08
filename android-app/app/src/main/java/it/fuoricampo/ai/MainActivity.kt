@@ -52,7 +52,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var token by remember{mutableStateOf(vm.tmdbToken())}
     var showSettings by remember{mutableStateOf(false)}
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
-    var showNewFilm by remember{mutableStateOf(false)}
+    var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
 
     MaterialTheme(colorScheme=darkColorScheme(primary=Copper,secondary=Copper,background=Night,surface=CardBg,onPrimary=Night,onBackground=Ivory,onSurface=Ivory)){
@@ -81,9 +81,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 NavigationBar(containerColor=CardBg){
                     NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Text("◉")},label={Text("Alfred")})
                     NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Text("▤")},label={Text("Archivio")})
-                    NavigationBarItem(selected=tab==2,onClick={tab=2},icon={Text("⇄")},label={Text("Discussione")})
-                    NavigationBarItem(selected=tab==3,onClick={tab=3},icon={Text("✦")},label={Text("Corso")})
-                    NavigationBarItem(selected=tab==4,onClick={tab=4},icon={Text("⌕")},label={Text("Streaming")})
+                    NavigationBarItem(selected=tab==2,onClick={tab=2},icon={Text("✎")},label={Text("Taccuino")})
+                    NavigationBarItem(selected=tab==3,onClick={tab=3},icon={Text("⇄")},label={Text("Dialogo")})
+                    NavigationBarItem(selected=tab==4,onClick={tab=4},icon={Text("✦")},label={Text("Corso")})
+                    NavigationBarItem(selected=tab==5,onClick={tab=5},icon={Text("⌕")},label={Text("Streaming")})
                 }
             }
         ){pad->
@@ -95,24 +96,31 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 tab==0->ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.padding(pad))
                 tab==1->ArchiveScreen(
                     state,
-                    onAdd={showNewFilm=true},
+                    onAdd={showFilmSearch=true},
                     onEdit={editingFilm=it},
                     onDelete={vm.deleteFilm(it)},
-                    onDiscuss={discussionFilmId=it;tab=2},
+                    onDiscuss={discussionFilmId=it;tab=3},
                     Modifier.padding(pad)
                 )
-                tab==2->DiscussionScreen(
+                tab==2->ViewingNotesScreen(
+                    state,
+                    onSave={filmId,note->vm.saveFilmNote(filmId,note)},
+                    onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},
+                    Modifier.padding(pad)
+                )
+                tab==3->DiscussionScreen(
                     state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},
                     Modifier.padding(pad)
                 )
-                tab==3->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.padding(pad))
+                tab==4->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.padding(pad))
                 else->StreamingScreen(state,onSearch={vm.findStreaming(it)},Modifier.padding(pad))
             }
         }
-        if(showNewFilm)FilmEditorDialog(
-            initial=null,
-            onDismiss={showNewFilm=false},
-            onSave={vm.saveFilm(it);showNewFilm=false}
+        if(showFilmSearch)FilmSearchDialog(
+            state,
+            onSearch={vm.searchFilmCatalog(it)},
+            onAddFilm={vm.addFilmFromSearch(it);showFilmSearch=false},
+            onDismiss={showFilmSearch=false}
         )
         editingFilm?.let{film->
             FilmEditorDialog(
