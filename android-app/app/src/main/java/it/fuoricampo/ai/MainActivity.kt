@@ -119,8 +119,8 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
         if(showFilmSearch)FilmSearchDialog(
             state,
             onSearch={vm.searchFilmCatalog(it)},
-            onAddFilm={vm.addFilmFromSearch(it);showFilmSearch=false},
-            onDismiss={showFilmSearch=false}
+            onAddFilm={vm.addFilmFromSearch(it)},
+            onDismiss={showFilmSearch=false;vm.clearFilmSearch()}
         )
         editingFilm?.let{film->
             FilmEditorDialog(
@@ -258,7 +258,7 @@ private fun FilmSearchDialog(
                     placeholder={Text("Titolo italiano o originale")}
                 )
                 Button(
-                    onClick={onSearch(query),
+                    onClick={onSearch(query)},
                     enabled=query.isNotBlank()&&!s.filmSearchLoading,
                     modifier=Modifier.fillMaxWidth()
                 ){Text(if(s.filmSearchLoading)"Cerco su Internet…" else "Cerca film")}
@@ -273,11 +273,11 @@ private fun FilmSearchDialog(
                         Card(colors=CardDefaults.cardColors(containerColor=Night),shape=RoundedCornerShape(13.dp)){
                             Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                                 Text(
-                                    if(film.year.isBlank())film.title else "\${film.title} (\${film.year})",
+                                    if(film.year.isBlank())film.title else "${film.title} (${film.year})",
                                     color=Ivory,fontWeight=FontWeight.Bold
                                 )
-                                if(film.originalTitle.isNotBlank()&&film.originalTitle!=film.title)Text("Titolo originale: \${film.originalTitle}",color=Muted,style=MaterialTheme.typography.bodySmall)
-                                if(film.director.isNotBlank())Text("Regia: \${film.director}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                                if(film.originalTitle.isNotBlank()&&film.originalTitle!=film.title)Text("Titolo originale: ${film.originalTitle}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                                if(film.director.isNotBlank())Text("Regia: ${film.director}",color=Muted,style=MaterialTheme.typography.bodySmall)
                                 if(film.overview.isNotBlank())Text(film.overview,color=Ivory.copy(alpha=.8f),style=MaterialTheme.typography.bodySmall,maxLines=4,overflow=TextOverflow.Ellipsis)
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     TextButton(onClick={runCatching{uriHandler.openUri(film.sourceUrl)}}){Text("Fonte")}
@@ -333,13 +333,13 @@ private fun ViewingNotesScreen(
         }else{
             Box{
                 OutlinedButton(onClick={menuOpen=true},modifier=Modifier.fillMaxWidth()){
-                    Text(selected?.let{if(it.year.isBlank())it.title else "\${it.title} (\${it.year})"} ?: "Scegli un film",modifier=Modifier.weight(1f))
+                    Text(selected?.let{if(it.year.isBlank())it.title else "${it.title} (${it.year})"} ?: "Scegli un film",modifier=Modifier.weight(1f))
                     Text("⌄")
                 }
                 DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
                     s.films.forEach{film->
                         DropdownMenuItem(
-                            text={Text(if(film.year.isBlank())film.title else "\${film.title} (\${film.year})")},
+                            text={Text(if(film.year.isBlank())film.title else "${film.title} (${film.year})")},
                             onClick={selectedFilmId=film.id;menuOpen=false}
                         )
                     }
@@ -349,7 +349,7 @@ private fun ViewingNotesScreen(
                 Row(Modifier.fillMaxWidth().padding(top=7.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("NUOVA ANNOTAZIONE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.weight(1f))
-                    Text("\${film.timeline.size} note salvate",color=Muted,style=MaterialTheme.typography.labelSmall)
+                    Text("${film.timeline.size} note salvate",color=Muted,style=MaterialTheme.typography.labelSmall)
                 }
                 OutlinedTextField(
                     value=timecode,onValueChange={timecode=it},
@@ -404,7 +404,7 @@ private fun ViewingNotesScreen(
                                 Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                     Row(verticalAlignment=Alignment.CenterVertically){
                                         Text(entry.timecode.ifBlank{"Senza timecode"},color=Copper,fontWeight=FontWeight.Bold)
-                                        Text(" · \${entry.category}",color=Muted,style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                                        Text(" · ${entry.category}",color=Muted,style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
                                         IconButton(onClick={onDelete(film.id,entry.id)}){Icon(Icons.Default.Delete,contentDescription="Elimina appunto",tint=Muted)}
                                     }
                                     Text(entry.text,color=Ivory)
