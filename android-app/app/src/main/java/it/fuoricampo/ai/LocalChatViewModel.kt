@@ -8,9 +8,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.litertlm.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -26,6 +28,7 @@ data class AiUiState(
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private val prefs=app.getSharedPreferences("fuori_campo_ai",Context.MODE_PRIVATE)
     private val executor=Executors.newSingleThreadExecutor()
+    private val modelDispatcher=executor.asCoroutineDispatcher()
     private var engine:Engine?=null
     private var conversation:Conversation?=null
     private val research=FilmResearch()
@@ -106,7 +109,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             val prompt=if(sources.isEmpty())text else text+"\n\nFONTI ONLINE DA VALUTARE:\n"+
                 sources.joinToString("\n"){"- ${it.title}: ${it.extract} (${it.url})"}+
                 "\nUsa le fonti con prudenza, separa fatti e interpretazioni e cita i link pertinenti."
-            executor.execute{
+            withContext(modelDispatcher){
                 try{
                     val answer=StringBuilder()
                     conversation!!.sendMessageAsync(prompt).collect{chunk->
