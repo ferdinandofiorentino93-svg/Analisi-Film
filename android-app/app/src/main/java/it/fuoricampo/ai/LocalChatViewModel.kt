@@ -25,6 +25,8 @@ data class AiUiState(
     val busy:Boolean=false, val messages:List<ChatLine> = emptyList(),
     val status:String="Alfred non è ancora configurato", val error:String?=null, val online:Boolean=true,
     val films:List<FilmEntry> = emptyList(),
+    val filmSearchLoading:Boolean=false, val filmSearchResults:List<FilmSearchResult> = emptyList(),
+    val filmSearchError:String?=null,
     val completedLessons:Set<String> = emptySet(), val xp:Int=0,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
     val streamingError:String?=null
@@ -199,6 +201,79 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
 
+    fun searchFilmCatalog(rawQuery:String){
+        val query=rawQuery.trim()
+        if(query.isBlank())return
+        if(!_ui.value.online){
+            _ui.update{it.copy(filmSearchLoading=false,filmSearchResults=emptyList(),filmSearchError="Attiva la connessione online nelle Impostazioni per cercare i dati dei film.")}
+            return
+        }
+        _ui.update{it.copy(filmSearchLoading=true,filmSearchResults=emptyList(),filmSearchError=null)}
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val results=research.searchFilms(query,tmdbToken())
+                main{
+                    _ui.update{it.copy(
+                        filmSearchLoading=false,
+                        filmSearchResults=results,
+                        filmSearchError=if(results.isEmpty())"Nessun risultato trovato. Prova il titolo originale o verifica la connessione." else null
+                    )}
+                }
+            }catch(e:Exception){
+                main{_ui.update{it.copy(filmSearchLoading=false,filmSearchError=e.message ?: "Ricerca non riuscita")}}
+            }
+        }
+    }
+
+    fun addFilmFromSearch(result:FilmSearchResult){
+        if(!_ui.value.online){
+            _ui.update{it.copy(filmSearchError="Attiva la connessione online per recuperare la scheda del film.")}
+            return
+        }
+        _ui.update{it.copy(filmSearchLoading=true,filmSearchError=null)}
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val enriched=research.enrichFilm(result,tmdbToken())
+                val film=FilmEntry(
+                    id=UUID.randomUUID().toString(),
+                    title=enriched.title,
+                    year=enriched.year,
+                    director=enriched.director,
+                    watchedAt=java.time.LocalDate.now().toString(),
+                    genres=enriched.genres,
+                    country=enriched.country,
+                    synopsis=enriched.overview,
+                    posterUrl=enriched.posterUrl,
+                    sourceUrl=enriched.sourceUrl
+                )
+                main{
+                    saveFilm(film)
+                    _ui.update{it.copy(
+                        filmSearchLoading=false,
+                        filmSearchResults=emptyList(),
+                        filmSearchError="«"+film.title+"» è stato aggiunto ai film visti. Il tuo parere è ancora da scrivere."
+                    )}
+                }
+            }catch(e:Exception){
+                main{_ui.update{it.copy(filmSearchLoading=false,filmSearchError=e.message ?: "Non sono riuscito ad aggiungere il film")}}
+            }
+        }
+    }
+
+    fun clearFilmSearch(){
+        _ui.update{it.copy(filmSearchLoading=false,filmSearchResults=emptyList(),filmSearchError=null)}
+    }
+
+    fun saveFilmNote(filmId:String,note:FilmNote){
+        val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
+        saveFilm(film.copy(timeline=film.timeline+note))
+    }
+
+    fun deleteFilmNote(filmId:String,noteId:String){
+        val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
+        saveFilm(film.copy(timeline=film.timeline.filterNot{it.id==noteId}))
+    }
+
     fun saveFilm(film:FilmEntry){
         if(film.title.isBlank())return
         val cleaned=film.copy(title=film.title.trim())
@@ -253,7 +328,18 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 opinion=o.optString("opinion"),
                 notes=o.optString("notes"),
                 rating=o.optInt("rating"),
-                watchedAt=o.optString("watchedAt")
+                watchedAt=o.optString("watchedAt"),
+                genres=o.optString("genres"),
+                country=o.optString("country"),
+                synopsis=o.optString("synopsis"),
+                posterUrl=o.optString("posterUrl"),
+                sourceUrl=o.optString("sourceUrl"),
+                timeline=(o.optJSONArray("timeline") ?: JSONArray()).let{notes->
+                    (0 until notes.length()).mapNotNull{j->
+                        val n=notes.optJSONObject(j) ?: return@mapNotNull null
+                        FilmNote(n.optString("id"),n.optString("timecode"),n.optString("category"),n.optString("text"),n.optString("createdAt"))
+                    }
+                }
             )
         }.filter{it.title.isNotBlank()}
     }catch(_:Exception){emptyList()}
@@ -263,7 +349,14 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.value.films.forEach{f->
             a.put(JSONObject()
                 .put("id",f.id).put("title",f.title).put("year",f.year).put("director",f.director)
-                .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt))
+                .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt)
+                .put("genres",f.genres).put("country",f.country).put("synopsis",f.synopsis)
+                .put("posterUrl",f.posterUrl).put("sourceUrl",f.sourceUrl)
+                .put("timeline",JSONArray().apply{
+                    f.timeline.forEach{n->
+                        put(JSONObject().put("id",n.id).put("timecode",n.timecode).put("category",n.category).put("text",n.text).put("createdAt",n.createdAt))
+                    }
+                }))
         }
         prefs.edit().putString("films",a.toString()).apply()
     }
