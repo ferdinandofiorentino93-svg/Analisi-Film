@@ -17,6 +17,9 @@ Samsung Galaxy A35 5G (Exynos 1380). Modello Qwen3-0.6B LiteRT-LM, circa 614 MB.
 ## Build
 Aprire la cartella `android-app` in Android Studio con JDK 17 e Android SDK 36. Da terminale eseguire `gradle assembleDebug`. L'APK sarà in `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Installazione della versione 0.3.0
+Questa versione usa un nuovo identificativo Android (`it.fuoricampo.alfred`) per convivere con la precedente build debug, che è stata firmata con una chiave diversa. Installa Alfred 0.3 senza disinstallare la vecchia app: così i dati e il modello già presenti nella versione precedente restano intatti. La nuova app è una nuova installazione e richiede un nuovo download del modello (circa 614 MB). Le build successive riutilizzano una chiave debug conservata nella cache GitHub Actions.
+
 ## Primo avvio
 1. Installa l'APK.
 2. Apri Impostazioni e scarica il modello (circa 614 MB; consigliati Wi-Fi e spazio libero aggiuntivo).
