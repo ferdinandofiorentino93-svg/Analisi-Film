@@ -4,72 +4,141 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.util.UUID
 
 private val Night=Color(0xFF121519)
 private val CardBg=Color(0xFF202830)
 private val Copper=Color(0xFFD9A16F)
 private val Ivory=Color(0xFFF2E9DF)
+private val Muted=Color(0xFFB7B0A8)
 
 class MainActivity:ComponentActivity(){
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{FuoriCampoApp()}}
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        setContent{AlfredApp()}
+    }
 }
 
 @Composable
-fun FuoriCampoApp(vm:LocalChatViewModel=viewModel()){
+fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     val state by vm.ui.collectAsStateWithLifecycle()
     var input by remember{mutableStateOf("")}
     var tab by remember{mutableIntStateOf(0)}
     var token by remember{mutableStateOf(vm.tmdbToken())}
+    var showSettings by remember{mutableStateOf(false)}
+    var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
+    var showNewFilm by remember{mutableStateOf(false)}
+    var discussionFilmId by remember{mutableStateOf("")}
+
     MaterialTheme(colorScheme=darkColorScheme(primary=Copper,secondary=Copper,background=Night,surface=CardBg,onPrimary=Night,onBackground=Ivory,onSurface=Ivory)){
-        Scaffold(containerColor=Night,topBar={
-            Column(Modifier.fillMaxWidth().background(Night).padding(horizontal=20.dp,vertical=15.dp)){
-                Text("ALFRED",color=Copper,fontWeight=FontWeight.Bold)
-                Text("Assistente personale · Cinema",style=MaterialTheme.typography.titleLarge,color=Ivory)
-                Text(if(state.ready)"IA in esecuzione sul dispositivo" else state.status,color=if(state.ready)Color(0xFF8FD2A4)else Copper,style=MaterialTheme.typography.labelSmall)
+        Scaffold(
+            containerColor=Night,
+            topBar={
+                Row(
+                    Modifier.fillMaxWidth().background(Night).padding(horizontal=18.dp,vertical=10.dp),
+                    verticalAlignment=Alignment.CenterVertically
+                ){
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text("ALFRED",color=Copper,fontWeight=FontWeight.Bold)
+                        Text("Il tuo laboratorio di cinema",style=MaterialTheme.typography.titleLarge,color=Ivory)
+                        Text(
+                            if(state.ready)"Modello locale pronto" else state.status,
+                            color=if(state.ready)Color(0xFF8FD2A4)else Copper,
+                            style=MaterialTheme.typography.labelSmall,
+                            maxLines=1,
+                            overflow=TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick={showSettings=true}){Icon(Icons.Default.Settings,contentDescription="Impostazioni",tint=Copper)}
+                }
+            },
+            bottomBar={
+                NavigationBar(containerColor=CardBg){
+                    NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Text("◉")},label={Text("Alfred")})
+                    NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Text("▤")},label={Text("Archivio")})
+                    NavigationBarItem(selected=tab==2,onClick={tab=2},icon={Text("⇄")},label={Text("Discussione")})
+                    NavigationBarItem(selected=tab==3,onClick={tab=3},icon={Text("✦")},label={Text("Corso")})
+                    NavigationBarItem(selected=tab==4,onClick={tab=4},icon={Text("⌕")},label={Text("Streaming")})
+                }
             }
-        },bottomBar={
-            NavigationBar(containerColor=CardBg){
-                NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Text("◉")},label={Text("Chat")})
-                NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Text("⌕")},label={Text("Cinema")})
-                NavigationBarItem(selected=tab==2,onClick={tab=2},icon={Text("⚙")},label={Text("Impostazioni")})
+        ){pad->
+            when{
+                showSettings->SettingsScreen(
+                    state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
+                    onBack={showSettings=false},Modifier.padding(pad)
+                )
+                tab==0->ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.padding(pad))
+                tab==1->ArchiveScreen(
+                    state,
+                    onAdd={showNewFilm=true},
+                    onEdit={editingFilm=it},
+                    onDelete={vm.deleteFilm(it)},
+                    onDiscuss={discussionFilmId=it;tab=2},
+                    Modifier.padding(pad)
+                )
+                tab==2->DiscussionScreen(
+                    state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},
+                    Modifier.padding(pad)
+                )
+                tab==3->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.padding(pad))
+                else->StreamingScreen(state,onSearch={vm.findStreaming(it)},Modifier.padding(pad))
             }
-        }){pad->
-            when(tab){
-                0->ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.padding(pad))
-                1->CinemaScreen(state,input,{input=it},{vm.send(input);input="";tab=0},Modifier.padding(pad))
-                else->SettingsScreen(state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},Modifier.padding(pad))
-            }
+        }
+        if(showNewFilm)FilmEditorDialog(
+            initial=null,
+            onDismiss={showNewFilm=false},
+            onSave={vm.saveFilm(it);showNewFilm=false}
+        )
+        editingFilm?.let{film->
+            FilmEditorDialog(
+                initial=film,
+                onDismiss={editingFilm=null},
+                onSave={vm.saveFilm(it);editingFilm=null}
+            )
         }
     }
 }
 
 @Composable
 private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->Unit,clear:()->Unit,modifier:Modifier){
+    val uriHandler=LocalUriHandler.current
     Column(modifier.fillMaxSize().padding(horizontal=14.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-            Text("Conversazione con Alfred",color=Copper,fontWeight=FontWeight.SemiBold)
+            Column(Modifier.weight(1f)){
+                Text("Confrontati con Alfred",color=Copper,fontWeight=FontWeight.SemiBold)
+                Text("Per capire il cinema, non per ricevere sentenze.",style=MaterialTheme.typography.bodySmall,color=Muted)
+            }
             IconButton(onClick=clear){Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Copper)}
         }
         if(!s.ready)Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(18.dp)){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Buonasera. Sono Alfred, al suo servizio.",color=Ivory,style=MaterialTheme.typography.titleMedium)
-                Text("Una volta configurato il modello, potremo discutere di cinema anche senza connessione. Sarà un piacere occuparmene.",color=Ivory.copy(alpha=.78f))
+                Text("Buonasera. Sono Alfred.",color=Ivory,style=MaterialTheme.typography.titleMedium)
+                Text("Una volta configurato il modello, potremo esplorare insieme il linguaggio, la storia e le idee del cinema.",color=Ivory.copy(alpha=.78f))
                 if(s.downloading)LinearProgressIndicator(progress={s.progress/100f},modifier=Modifier.fillMaxWidth(),color=Copper)
                 s.error?.let{Text(it,color=Color(0xFFFF8A80))}
             }
@@ -81,14 +150,20 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
                     Surface(color=if(line.role=="user")Color(0xFF3B3028)else CardBg,shape=RoundedCornerShape(16.dp)){
                         Text(line.text,Modifier.padding(13.dp),color=Ivory)
                     }
-                    line.sources.forEach{Text("Fonte: ${it.title} · ${it.url}",color=Copper,style=MaterialTheme.typography.labelSmall)}
+                    line.sources.forEach{source->
+                        Text(
+                            "Fonte: ${source.title} · Apri",
+                            Modifier.clickable{runCatching{uriHandler.openUri(source.url)}}.padding(vertical=3.dp),
+                            color=Copper,style=MaterialTheme.typography.labelSmall
+                        )
+                    }
                 }
             }
-            if(s.busy)item{Text("Sto elaborando…",color=Copper)}
+            if(s.busy)item{Text("Sto preparando la risposta…",color=Copper)}
         }
         s.error?.let{Text(it,color=Color(0xFFFF8A80),style=MaterialTheme.typography.bodySmall)}
         Row(Modifier.fillMaxWidth().padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
-            OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f),placeholder={Text("Mi dica, signore: di quale film parliamo?")},maxLines=4)
+            OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f),placeholder={Text("Una scena, un'idea o una domanda…")},maxLines=4)
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick=send,enabled=s.ready&&!s.busy&&input.isNotBlank()){Icon(Icons.Default.Send,contentDescription="Invia")}
         }
@@ -96,24 +171,323 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
 }
 
 @Composable
-private fun CinemaScreen(s:AiUiState,input:String,onInput:(String)->Unit,ask:()->Unit,modifier:Modifier){
-    Column(modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("Studio cinematografico",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text("Mi lasci il titolo, signore. Preparerò un'analisi, confronterò le interpretazioni o organizzerò alcuni spunti per un dibattito.",color=Ivory.copy(alpha=.8f))
-        OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.fillMaxWidth(),minLines=4,label={Text("Film, autore o domanda")})
-        Button(onClick=ask,enabled=s.ready&&!s.busy&&input.isNotBlank()){Text("Chiedi ad Alfred")}
-        Text("A disposizione per regia, fotografia, montaggio, personaggi, temi e contesto storico.",color=Copper,style=MaterialTheme.typography.bodySmall)
+private fun ArchiveScreen(
+    s:AiUiState,
+    onAdd:()->Unit,
+    onEdit:(FilmEntry)->Unit,
+    onDelete:(String)->Unit,
+    onDiscuss:(String)->Unit,
+    modifier:Modifier
+){
+    var search by remember{mutableStateOf("")}
+    val films=s.films.filter{it.title.contains(search,true)||it.director.contains(search,true)}
+    Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=12.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+                Text("La tua cineteca",color=Copper,style=MaterialTheme.typography.titleLarge)
+                Text("${s.films.size} film conservati su questo dispositivo",color=Muted,style=MaterialTheme.typography.bodySmall)
+            }
+            Button(onClick=onAdd){Icon(Icons.Default.Add,contentDescription=null);Spacer(Modifier.width(5.dp));Text("Aggiungi")}
+        }
+        OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth().padding(vertical=9.dp),singleLine=true,label={Text("Cerca titolo o regista")})
+        if(films.isEmpty()){
+            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+                Text(if(s.films.isEmpty())"La cineteca è ancora vuota.\nAggiungi il primo film che hai visto." else "Nessun film corrisponde alla ricerca.",color=Muted)
+            }
+        }else LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=18.dp)){
+            items(films,key={it.id}){film->
+                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(16.dp)){
+                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Row(verticalAlignment=Alignment.Top){
+                            Column(Modifier.weight(1f)){
+                                Text(film.title,color=Ivory,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                Text(listOfNotNull(film.year.takeIf{it.isNotBlank()},film.director.takeIf{it.isNotBlank()}).joinToString(" · ").ifBlank{"Dati non inseriti"},color=Muted,style=MaterialTheme.typography.bodySmall)
+                            }
+                            if(film.rating>0)Text("★".repeat(film.rating),color=Copper)
+                        }
+                        if(film.opinion.isNotBlank())Text(film.opinion,color=Ivory.copy(alpha=.9f),maxLines=3,overflow=TextOverflow.Ellipsis)
+                        if(film.notes.isNotBlank())Text("Appunti: ${film.notes}",color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                            TextButton(onClick={onDiscuss(film.id)}){Text("Discuti con Alfred")}
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick={onEdit(film)}){Icon(Icons.Default.Edit,contentDescription="Modifica",tint=Copper)}
+                            IconButton(onClick={onDelete(film.id)}){Icon(Icons.Default.Delete,contentDescription="Elimina",tint=Muted)}
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SettingsScreen(s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Unit,download:()->Unit,load:()->Unit,online:(Boolean)->Unit,modifier:Modifier){
+private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmEntry)->Unit){
+    var title by remember(initial?.id){mutableStateOf(initial?.title.orEmpty())}
+    var year by remember(initial?.id){mutableStateOf(initial?.year.orEmpty())}
+    var director by remember(initial?.id){mutableStateOf(initial?.director.orEmpty())}
+    var opinion by remember(initial?.id){mutableStateOf(initial?.opinion.orEmpty())}
+    var notes by remember(initial?.id){mutableStateOf(initial?.notes.orEmpty())}
+    var watchedAt by remember(initial?.id){mutableStateOf(initial?.watchedAt.orEmpty())}
+    var rating by remember(initial?.id){mutableIntStateOf(initial?.rating ?: 0)}
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        containerColor=CardBg,
+        title={Text(if(initial==null)"Aggiungi alla cineteca" else "Modifica scheda",color=Copper)},
+        text={
+            Column(Modifier.heightIn(max=530.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                OutlinedTextField(value=title,onValueChange={title=it},label={Text("Titolo del film *")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedTextField(value=year,onValueChange={year=it},label={Text("Anno")},modifier=Modifier.weight(1f),singleLine=true)
+                    OutlinedTextField(value=director,onValueChange={director=it},label={Text("Regia")},modifier=Modifier.weight(2f),singleLine=true)
+                }
+                Text("Il tuo parere",color=Copper,fontWeight=FontWeight.SemiBold)
+                OutlinedTextField(value=opinion,onValueChange={opinion=it},modifier=Modifier.fillMaxWidth(),minLines=3,label={Text("Cosa ne pensi? Cosa ti ha colpito?")})
+                Text("Appunti personali",color=Copper,fontWeight=FontWeight.SemiBold)
+                OutlinedTextField(value=notes,onValueChange={notes=it},modifier=Modifier.fillMaxWidth(),minLines=3,label={Text("Scene, idee, dettagli da ricordare")})
+                OutlinedTextField(value=watchedAt,onValueChange={watchedAt=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Data visione (facoltativa)")},placeholder={Text("Es. 08/12/2026")})
+                Text("Valutazione personale (facoltativa)",color=Muted,style=MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    (1..5).forEach{n->
+                        Text(
+                            if(rating>=n)"★" else "☆",
+                            Modifier.clickable{rating=if(rating==n)0 else n}.padding(horizontal=5.dp,vertical=2.dp),
+                            color=Copper,style=MaterialTheme.typography.headlineSmall
+                        )
+                    }
+                    TextButton(onClick={rating=0}){Text("Azzera")}
+                }
+            }
+        },
+        confirmButton={Button(onClick={
+            if(title.isNotBlank())onSave(FilmEntry(
+                id=initial?.id ?: UUID.randomUUID().toString(),
+                title=title,year=year,director=director,opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt
+            ))
+        },enabled=title.isNotBlank()){Text("Salva")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("Annulla")}}
+    )
+}
+
+@Composable
+private fun DiscussionScreen(
+    s:AiUiState,
+    selectedFilmId:String,
+    onFilmSelected:(String)->Unit,
+    onSend:(String,String)->Unit,
+    modifier:Modifier
+){
+    var menuOpen by remember{mutableStateOf(false)}
+    var question by remember{mutableStateOf("")}
+    val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
+    val uriHandler=LocalUriHandler.current
+    Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=10.dp)){
+        Text("Un confronto, non una recensione",color=Copper,style=MaterialTheme.typography.titleLarge)
+        Text("Alfred parte dal tuo parere e ti aiuta a esplorarlo, metterlo alla prova e trovare nuove domande.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(10.dp))
+        if(s.films.isEmpty()){
+            Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
+                Text("Aggiungi prima un film alla cineteca: potrai discuterne partendo dal tuo parere e dai tuoi appunti.",Modifier.padding(16.dp),color=Ivory)
+            }
+        }else{
+            Box{
+                OutlinedButton(onClick={menuOpen=true},modifier=Modifier.fillMaxWidth()){
+                    Text(selected?.let{if(it.year.isBlank())it.title else "${it.title} (${it.year})"} ?: "Scegli un film",modifier=Modifier.weight(1f))
+                    Text("⌄")
+                }
+                DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
+                    s.films.forEach{film->
+                        DropdownMenuItem(text={Text(if(film.year.isBlank())film.title else "${film.title} (${film.year})")},onClick={onFilmSelected(film.id);menuOpen=false})
+                    }
+                }
+            }
+            selected?.let{film->
+                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(14.dp),modifier=Modifier.padding(top=8.dp)){
+                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Text("IL TUO PUNTO DI PARTENZA",color=Copper,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                        Text(film.opinion.ifBlank{"Non hai ancora scritto un parere: puoi cominciare raccontando la tua impressione."},color=Ivory)
+                        if(film.notes.isNotBlank())Text("Appunti: ${film.notes}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            Text("La conversazione",color=Copper,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=10.dp))
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                items(s.messages.takeLast(18)){line->
+                    Surface(color=if(line.role=="user")Color(0xFF3B3028)else CardBg,shape=RoundedCornerShape(14.dp)){
+                        Column(Modifier.fillMaxWidth().padding(11.dp)){
+                            Text(if(line.role=="user")"TU" else "ALFRED",color=Copper,style=MaterialTheme.typography.labelSmall)
+                            Text(line.text,color=Ivory)
+                            line.sources.forEach{source->
+                                Text("Fonte: ${source.title}",Modifier.clickable{runCatching{uriHandler.openUri(source.url)}},color=Copper,style=MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+                if(s.busy)item{Text("Alfred sta riflettendo…",color=Copper)}
+            }
+            OutlinedTextField(
+                value=question,onValueChange={question=it},modifier=Modifier.fillMaxWidth(),
+                label={Text("Quale aspetto vuoi discutere?")},
+                placeholder={Text("Ad esempio: il finale mi ha lasciato perplesso perché…")},
+                maxLines=3
+            )
+            Button(
+                onClick={selected?.let{onSend(it.id,question);question=""}},
+                enabled=selected!=null&&s.ready&&!s.busy,
+                modifier=Modifier.fillMaxWidth().padding(top=7.dp)
+            ){Text("Discuti con Alfred")}
+        }
+        s.error?.let{Text(it,color=Color(0xFFFF8A80),style=MaterialTheme.typography.bodySmall)}
+    }
+}
+
+@Composable
+private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier){
+    var activeLesson by remember{mutableStateOf<CourseLesson?>(null)}
+    val total=CinemaCourse.lessons.size
+    val completed=s.completedLessons.size
+    Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=10.dp)){
+        Text("La scuola di cinema di Alfred",color=Copper,style=MaterialTheme.typography.titleLarge)
+        Text("Lezioni brevi, esercizi e quiz. Un percorso per imparare a guardare, non per memorizzare classifiche.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(16.dp),modifier=Modifier.padding(vertical=11.dp)){
+            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text("IL TUO PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text("$completed / $total lezioni completate",color=Ivory,fontWeight=FontWeight.SemiBold)
+                    }
+                    Text("${s.xp} XP",color=Copper,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                }
+                LinearProgressIndicator(progress={if(total==0)0f else completed.toFloat()/total},modifier=Modifier.fillMaxWidth(),color=Copper)
+                Text("Ogni lezione completata vale 20 punti esperienza.",color=Muted,style=MaterialTheme.typography.bodySmall)
+            }
+        }
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=18.dp)){
+            items(CinemaCourse.lessons,key={it.id}){lesson->
+                val done=s.completedLessons.contains(lesson.id)
+                Card(
+                    modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},
+                    colors=CardDefaults.cardColors(containerColor=CardBg),
+                    shape=RoundedCornerShape(15.dp)
+                ){
+                    Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
+                            Text(lesson.title,color=Ivory,fontWeight=FontWeight.Bold)
+                            Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+                            Text(lesson.duration,color=Copper,style=MaterialTheme.typography.labelSmall)
+                        }
+                        Text(if(done)"✓" else "→",color=if(done)Color(0xFF8FD2A4)else Copper,style=MaterialTheme.typography.headlineMedium)
+                    }
+                }
+            }
+        }
+    }
+    activeLesson?.let{lesson->
+        CourseLessonDialog(
+            lesson=lesson,
+            completed=s.completedLessons.contains(lesson.id),
+            onClose={activeLesson=null},
+            onComplete={onComplete(lesson.id);activeLesson=null}
+        )
+    }
+}
+
+@Composable
+private fun CourseLessonDialog(lesson:CourseLesson,completed:Boolean,onClose:()->Unit,onComplete:()->Unit){
+    var selected by remember(lesson.id){mutableIntStateOf(-1)}
+    var checked by remember(lesson.id){mutableStateOf(false)}
+    val correct=selected==lesson.correctIndex
+    AlertDialog(
+        onDismissRequest=onClose,
+        containerColor=CardBg,
+        title={
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
+                Text(lesson.title,color=Ivory)
+            }
+        },
+        text={
+            Column(Modifier.heightIn(max=560.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text(lesson.content,color=Ivory)
+                Divider(color=Muted.copy(alpha=.35f))
+                Text("METTI ALLA PROVA QUELLO CHE HAI IMPARATO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                Text(lesson.question,color=Ivory,fontWeight=FontWeight.SemiBold)
+                lesson.options.forEachIndexed{index,option->
+                    Row(
+                        Modifier.fillMaxWidth().clickable{selected=index;checked=false}.padding(vertical=3.dp),
+                        verticalAlignment=Alignment.CenterVertically
+                    ){
+                        RadioButton(selected=selected==index,onClick={selected=index;checked=false},colors=RadioButtonDefaults.colors(selectedColor=Copper))
+                        Text(option,color=Ivory)
+                    }
+                }
+                if(checked){
+                    Text(if(correct)"Risposta corretta. +20 XP" else "Non proprio: riprova.",color=if(correct)Color(0xFF8FD2A4)else Color(0xFFFFB38A),fontWeight=FontWeight.Bold)
+                    if(correct)Text(lesson.explanation,color=Ivory.copy(alpha=.85f))
+                }
+                if(completed)Text("Lezione già completata.",color=Color(0xFF8FD2A4))
+            }
+        },
+        confirmButton={
+            if(completed)TextButton(onClick=onClose){Text("Chiudi")}
+            else if(checked&&correct)Button(onClick=onComplete){Text("Completa lezione")}
+            else Button(onClick={checked=true},enabled=selected>=0){Text(if(checked)"Controlla di nuovo" else "Verifica risposta")}
+        },
+        dismissButton={if(!completed)TextButton(onClick=onClose){Text("Esci")}}
+    )
+}
+
+@Composable
+private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifier){
+    var title by remember{mutableStateOf("")}
+    val uriHandler=LocalUriHandler.current
+    Column(modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Text("Dove posso vedere questo film?",color=Copper,style=MaterialTheme.typography.titleLarge)
+        Text("Cerca la disponibilità in Italia: abbonamento, noleggio o acquisto digitale.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value=title,onValueChange={title=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Titolo del film")})
+        Button(onClick={onSearch(title)},enabled=title.isNotBlank()&&!s.streamingLoading,modifier=Modifier.fillMaxWidth()){
+            Text(if(s.streamingLoading)"Cerco le piattaforme…" else "Cerca dove vederlo")
+        }
+        if(s.streamingLoading)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Copper)
+        s.streamingError?.let{Text(it,color=Color(0xFFFFB38A))}
+        if(s.streamingResults.isNotEmpty()){
+            Text("RISULTATI PER ${s.streamingTitle.uppercase()}",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)
+            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)){
+                items(s.streamingResults){source->
+                    Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(13.dp)){
+                        Row(Modifier.fillMaxWidth().clickable{runCatching{uriHandler.openUri(source.url)}}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                Text(source.title,color=Ivory,fontWeight=FontWeight.SemiBold)
+                                Text(source.extract,color=Muted,style=MaterialTheme.typography.bodySmall)
+                            }
+                            Text("Apri ↗",color=Copper,style=MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "Nota: la disponibilità dei cataloghi cambia nel tempo. Con un token TMDB salvato nelle Impostazioni Alfred mostra i provider rilevati per l'Italia; senza token apre la ricerca aggiornata su JustWatch.",
+            color=Muted,style=MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Unit,download:()->Unit,load:()->Unit,
+    online:(Boolean)->Unit,onBack:()->Unit,modifier:Modifier
+){
     Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-        Text("Modello locale",color=Copper,style=MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text("Impostazioni",color=Copper,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+            TextButton(onClick=onBack){Text("Fine")}
+        }
         Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-                Text("Qwen3 0.6B · LiteRT-LM",fontWeight=FontWeight.Bold)
-                Text("Modello da circa 614 MB, scaricato nella memoria privata dell'app. Non è incluso nell'APK.")
+                Text("Modello locale",fontWeight=FontWeight.Bold)
+                Text("Qwen3 0.6B · LiteRT-LM")
+                Text("Modello da circa 614 MB, conservato nella memoria privata dell'app. Non è incluso nell'APK.")
                 Text(s.status,color=Copper)
                 if(s.downloading)LinearProgressIndicator(progress={s.progress/100f},modifier=Modifier.fillMaxWidth(),color=Copper)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -125,16 +499,19 @@ private fun SettingsScreen(s:AiUiState,token:String,onToken:(String)->Unit,saveT
         }
         Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Connessione ibrida",fontWeight=FontWeight.Bold)
+                Text("Connessione e fonti",fontWeight=FontWeight.Bold)
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text("Usa fonti Internet",modifier=Modifier.weight(1f))
+                    Text("Usa fonti Internet quando servono",modifier=Modifier.weight(1f))
                     Switch(checked=s.online,onCheckedChange=online)
                 }
-                Text("Ricerca base via Wikipedia. TMDB è facoltativo per schede e sinossi dei film.")
+                Text("Alfred non interroga il web per ogni messaggio: lo fa solo per richieste che richiedono dati aggiornati. Questo evita attese inutili.",style=MaterialTheme.typography.bodySmall)
+                Divider(color=Muted.copy(alpha=.3f))
+                Text("TMDB · Ricerca film e piattaforme streaming",fontWeight=FontWeight.SemiBold)
                 OutlinedTextField(value=token,onValueChange=onToken,modifier=Modifier.fillMaxWidth(),label={Text("TMDB Read Access Token")},singleLine=true)
                 Button(onClick=saveToken){Text("Salva token sul dispositivo")}
+                Text("Il token è facoltativo. Senza token, la sezione Streaming apre la ricerca su JustWatch Italia.",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
         }
-        Text("Chat e token sono conservati localmente. Le query vengono inviate a Wikipedia e, se configurato, a TMDB solo con la modalità online attiva.",color=Ivory.copy(alpha=.7f),style=MaterialTheme.typography.bodySmall)
+        Text("Archivio, appunti, pareri, progressi del corso e chat sono conservati localmente sul telefono. Le richieste online inviano dati solo ai servizi necessari quando la modalità online è attiva.",color=Muted,style=MaterialTheme.typography.bodySmall)
     }
 }
