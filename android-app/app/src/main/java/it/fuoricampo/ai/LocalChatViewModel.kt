@@ -20,7 +20,7 @@ data class ChatLine(val role:String,val text:String,val sources:List<WebSource> 
 data class AiUiState(
     val ready:Boolean=false, val downloading:Boolean=false, val progress:Int=0,
     val busy:Boolean=false, val messages:List<ChatLine> = emptyList(),
-    val status:String="Modello non installato", val error:String?=null, val online:Boolean=true
+    val status:String="Alfred non è ancora configurato", val error:String?=null, val online:Boolean=true
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
@@ -47,8 +47,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             try{
                 if(file.exists())file.delete()
                 val req=DownloadManager.Request(Uri.parse(url))
-                    .setTitle("Fuori Campo AI · Modello Qwen3")
-                    .setDescription("Download modello locale (circa 614 MB)")
+                    .setTitle("Alfred · Modello locale Qwen3")
+                    .setDescription("Preparazione dell'assistente locale (circa 614 MB)")
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setDestinationInExternalFilesDir(app,null,file.name)
                 val dm=app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -90,7 +90,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 }
                 engine=active
                 conversation=active!!.createConversation(ConversationConfig(systemInstruction=Contents.of(PROMPT)))
-                main{_ui.update{it.copy(ready=true,downloading=false,status="IA locale pronta · modello sul dispositivo")}}
+                main{_ui.update{it.copy(ready=true,downloading=false,status="Alfred è al vostro servizio · IA sul dispositivo")}}
             }catch(e:Exception){main{_ui.update{it.copy(downloading=false,error=e.message,status="Errore caricamento modello")}}}
         }
     }
