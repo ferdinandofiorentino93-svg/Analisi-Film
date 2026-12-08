@@ -6,9 +6,9 @@ Una web app personale in italiano per catalogare i film, prendere appunti durant
 
 1. Apri **Settings** del repository.
 2. Vai in **Pages**.
-3. In **Build and deployment**, seleziona **Deploy from a branch**.
-4. Scegli il branch **main** e la cartella **/ (root)**, poi salva.
-5. Attendi il completamento della pubblicazione: l'indirizzo del sito comparirà nella stessa schermata Pages.
+3. In **Build and deployment**, imposta **Source** su **GitHub Actions**.
+4. Apri la scheda **Actions** e verifica che il workflow “Publish Fuori Campo to GitHub Pages” termini correttamente.
+5. Torna in **Settings → Pages**: lì comparirà l'indirizzo pubblico del sito.
 
 Il sito usa solo file statici: non richiede build, database o chiavi API. Dopo ogni aggiornamento del repository, GitHub Pages pubblicherà la nuova versione.
 
