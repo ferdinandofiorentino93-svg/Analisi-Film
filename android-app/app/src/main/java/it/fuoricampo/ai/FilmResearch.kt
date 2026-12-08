@@ -81,7 +81,7 @@ class FilmResearch {
 
         return collected
             .filter { it.title.isNotBlank() }
-            .distinctBy { normalizeTitle(it.title) }
+            .distinctBy { normalizeTitle(it.title) + "|" + it.year }
             .take(16)
     }
 
