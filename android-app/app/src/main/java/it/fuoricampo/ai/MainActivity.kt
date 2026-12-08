@@ -195,7 +195,7 @@ private fun ArchiveScreen(
                 Text("La tua cineteca",color=Copper,style=MaterialTheme.typography.titleLarge)
                 Text("${s.films.size} film conservati su questo dispositivo",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
-            Button(onClick=onAdd){Icon(Icons.Default.Add,contentDescription=null);Spacer(Modifier.width(5.dp));Text("Aggiungi")}
+            Button(onClick=onAdd){Icon(Icons.Default.Add,contentDescription=null);Spacer(Modifier.width(5.dp));Text("Cerca film online")}
         }
         OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth().padding(vertical=9.dp),singleLine=true,label={Text("Cerca titolo o regista")})
         if(films.isEmpty()){
@@ -213,13 +213,203 @@ private fun ArchiveScreen(
                             }
                             if(film.rating>0)Text("★".repeat(film.rating),color=Copper)
                         }
+                        if(film.genres.isNotBlank() || film.country.isNotBlank())Text(listOfNotNull(film.genres.takeIf{it.isNotBlank()},film.country.takeIf{it.isNotBlank()}).joinToString(" · "),color=Muted,style=MaterialTheme.typography.bodySmall)
+                        if(film.synopsis.isNotBlank())Text(film.synopsis,color=Ivory.copy(alpha=.78f),style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=TextOverflow.Ellipsis)
                         if(film.opinion.isNotBlank())Text(film.opinion,color=Ivory.copy(alpha=.9f),maxLines=3,overflow=TextOverflow.Ellipsis)
-                        if(film.notes.isNotBlank())Text("Appunti: ${film.notes}",color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        else Text("Parere personale non ancora inserito",color=Copper,style=MaterialTheme.typography.bodySmall)
+                        if(film.timeline.isNotEmpty())Text("${film.timeline.size} appunti nel taccuino",color=Muted,style=MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
                             TextButton(onClick={onDiscuss(film.id)}){Text("Discuti con Alfred")}
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick={onEdit(film)}){Icon(Icons.Default.Edit,contentDescription="Modifica",tint=Copper)}
                             IconButton(onClick={onDelete(film.id)}){Icon(Icons.Default.Delete,contentDescription="Elimina",tint=Muted)}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun FilmSearchDialog(
+    s:AiUiState,
+    onSearch:(String)->Unit,
+    onAddFilm:(FilmSearchResult)->Unit,
+    onDismiss:()->Unit
+){
+    var query by remember{mutableStateOf("")}
+    val uriHandler=LocalUriHandler.current
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        containerColor=CardBg,
+        title={
+            Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Cerca un film da aggiungere",color=Copper)
+                Text("Prima recuperiamo la scheda. Il parere personale lo scriverai dopo.",color=Muted,style=MaterialTheme.typography.bodySmall)
+            }
+        },
+        text={
+            Column(Modifier.heightIn(max=570.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                OutlinedTextField(
+                    value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),
+                    singleLine=true,label={Text("Titolo del film")},
+                    placeholder={Text("Titolo italiano o originale")}
+                )
+                Button(
+                    onClick={onSearch(query),
+                    enabled=query.isNotBlank()&&!s.filmSearchLoading,
+                    modifier=Modifier.fillMaxWidth()
+                ){Text(if(s.filmSearchLoading)"Cerco su Internet…" else "Cerca film")}
+                if(s.filmSearchLoading)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Copper)
+                s.filmSearchError?.let{Text(it,color=if(it.contains("aggiunto"))Color(0xFF8FD2A4)else Color(0xFFFFB38A),style=MaterialTheme.typography.bodySmall)}
+                LazyColumn(
+                    Modifier.weight(1f,false),
+                    verticalArrangement=Arrangement.spacedBy(8.dp),
+                    contentPadding=PaddingValues(bottom=5.dp)
+                ){
+                    items(s.filmSearchResults,key={it.id}){film->
+                        Card(colors=CardDefaults.cardColors(containerColor=Night),shape=RoundedCornerShape(13.dp)){
+                            Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                Text(
+                                    if(film.year.isBlank())film.title else "\${film.title} (\${film.year})",
+                                    color=Ivory,fontWeight=FontWeight.Bold
+                                )
+                                if(film.originalTitle.isNotBlank()&&film.originalTitle!=film.title)Text("Titolo originale: \${film.originalTitle}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                                if(film.director.isNotBlank())Text("Regia: \${film.director}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                                if(film.overview.isNotBlank())Text(film.overview,color=Ivory.copy(alpha=.8f),style=MaterialTheme.typography.bodySmall,maxLines=4,overflow=TextOverflow.Ellipsis)
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    TextButton(onClick={runCatching{uriHandler.openUri(film.sourceUrl)}}){Text("Fonte")}
+                                    Spacer(Modifier.weight(1f))
+                                    Button(onClick={onAddFilm(film)},enabled=!s.filmSearchLoading){
+                                        Text("Aggiungi tra i visti")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton={TextButton(onClick=onDismiss){Text("Fine")}}
+    )
+}
+
+@Composable
+private fun ViewingNotesScreen(
+    s:AiUiState,
+    onSave:(String,FilmNote)->Unit,
+    onDelete:(String,String)->Unit,
+    modifier:Modifier
+){
+    var selectedFilmId by remember{mutableStateOf("")}
+    var menuOpen by remember{mutableStateOf(false)}
+    var categoryOpen by remember{mutableStateOf(false)}
+    var timecode by remember{mutableStateOf("")}
+    var category by remember{mutableStateOf("Scena / momento")}
+    var noteText by remember{mutableStateOf("")}
+    val categories=listOf(
+        "Scena / momento",
+        "Inquadratura e regia",
+        "Fotografia e luce",
+        "Montaggio e ritmo",
+        "Suono e musica",
+        "Dialogo",
+        "Recitazione e personaggi",
+        "Tema / simbolo",
+        "Domanda da approfondire",
+        "Reazione personale"
+    )
+    val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
+    Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=10.dp)){
+        Text("Taccuino di visione",color=Copper,style=MaterialTheme.typography.titleLarge)
+        Text("Annota ciò che noti mentre il film scorre. Ogni nota resta collegata al film e al suo timecode.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(9.dp))
+        if(s.films.isEmpty()){
+            Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
+                Text("Per iniziare, aggiungi un film alla cineteca dalla sezione Archivio. Poi potrai selezionarlo qui e prendere appunti durante la visione.",Modifier.padding(15.dp),color=Ivory)
+            }
+        }else{
+            Box{
+                OutlinedButton(onClick={menuOpen=true},modifier=Modifier.fillMaxWidth()){
+                    Text(selected?.let{if(it.year.isBlank())it.title else "\${it.title} (\${it.year})"} ?: "Scegli un film",modifier=Modifier.weight(1f))
+                    Text("⌄")
+                }
+                DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
+                    s.films.forEach{film->
+                        DropdownMenuItem(
+                            text={Text(if(film.year.isBlank())film.title else "\${film.title} (\${film.year})")},
+                            onClick={selectedFilmId=film.id;menuOpen=false}
+                        )
+                    }
+                }
+            }
+            selected?.let{film->
+                Row(Modifier.fillMaxWidth().padding(top=7.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text("NUOVA ANNOTAZIONE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.weight(1f))
+                    Text("\${film.timeline.size} note salvate",color=Muted,style=MaterialTheme.typography.labelSmall)
+                }
+                OutlinedTextField(
+                    value=timecode,onValueChange={timecode=it},
+                    modifier=Modifier.fillMaxWidth().padding(top=5.dp),
+                    singleLine=true,label={Text("Minuto / timecode")},
+                    placeholder={Text("Es. 00:42:18 oppure 42:18")}
+                )
+                Box{
+                    OutlinedButton(onClick={categoryOpen=true},modifier=Modifier.fillMaxWidth()){
+                        Text(category,modifier=Modifier.weight(1f))
+                        Text("⌄")
+                    }
+                    DropdownMenu(expanded=categoryOpen,onDismissRequest={categoryOpen=false}){
+                        categories.forEach{value->
+                            DropdownMenuItem(text={Text(value)},onClick={category=value;categoryOpen=false})
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value=noteText,onValueChange={noteText=it},
+                    modifier=Modifier.fillMaxWidth(),
+                    minLines=3,maxLines=5,
+                    label={Text("Cosa vuoi ricordare?")},
+                    placeholder={Text("Descrivi prima ciò che hai visto o sentito. Aggiungi un'idea, una domanda o una reazione…")}
+                )
+                Button(
+                    onClick={
+                        val clean=noteText.trim()
+                        if(clean.isNotBlank()){
+                            onSave(film.id,FilmNote(
+                                id=UUID.randomUUID().toString(),
+                                timecode=timecode.trim(),
+                                category=category,
+                                text=clean,
+                                createdAt=java.time.Instant.now().toString()
+                            ))
+                            noteText=""
+                            timecode=""
+                        }
+                    },
+                    enabled=noteText.isNotBlank(),
+                    modifier=Modifier.fillMaxWidth()
+                ){Text("Salva appunto")}
+                Divider(color=Muted.copy(alpha=.35f),modifier=Modifier.padding(vertical=7.dp))
+                Text("APPUNTI DELLA VISIONE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                if(film.timeline.isEmpty()){
+                    Text("Ancora nessun appunto. Durante la visione puoi annotare una scena, un'inquadratura, un suono o una domanda.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                }else{
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp),contentPadding=PaddingValues(bottom=14.dp)){
+                        items(film.timeline.sortedBy{it.createdAt},key={it.id}){entry->
+                            Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(12.dp)){
+                                Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Row(verticalAlignment=Alignment.CenterVertically){
+                                        Text(entry.timecode.ifBlank{"Senza timecode"},color=Copper,fontWeight=FontWeight.Bold)
+                                        Text(" · \${entry.category}",color=Muted,style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                                        IconButton(onClick={onDelete(film.id,entry.id)}){Icon(Icons.Default.Delete,contentDescription="Elimina appunto",tint=Muted)}
+                                    }
+                                    Text(entry.text,color=Ivory)
+                                }
+                            }
                         }
                     }
                 }
