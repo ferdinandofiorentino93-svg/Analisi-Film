@@ -177,7 +177,6 @@
     <main id="main"></main>
   </div>
 </div>
-<input id="importFile" class="hidden" type="file" accept=".json,application/json" aria-label="Importa backup della cineteca">
 <div id="modalRoot"></div>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 <div id="toastRoot"></div>
@@ -206,7 +205,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){to
 function uid(){return 'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function filmById(id){return state.films.find(f=>f.id===id);}
-function activeWatchingFilm(){return filmById(state.activeFilm)||state.films.find(f=>f.status==='watching')||null;}
+function activeWatchingFilm(){const active=filmById(state.activeFilm);return active&&active.status==='watching'?active:state.films.find(f=>f.status==='watching')||null;}
 function sortedFilms(){return state.films.slice().sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));}
 function statusLabel(s){return s==='seen'?'Visto':s==='watching'?'In visione':'Da vedere';}
 function posterMarkup(f,extra){const src=(f.poster||'').trim();return src?'<img src="'+esc(src)+'" alt="Locandina di '+esc(f.title)+'" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><div class="poster-placeholder" style="display:none">'+esc(f.title)+'</div>':'<div class="poster-placeholder">'+esc(f.title||'Senza titolo')+'</div>';}
@@ -365,8 +364,8 @@ function showFilmForm(id){
   document.getElementById('modalRoot').innerHTML=content;
   document.getElementById('filmForm').addEventListener('submit',function(e){
     e.preventDefault();const fd=new FormData(e.target);const data=Object.fromEntries(fd.entries());data.year=data.year?Number(data.year):'';data.duration=data.duration?Number(data.duration):'';data.rating=selectedRating;
-    if(f){Object.assign(f,data,{updatedAt:new Date().toISOString()});if(f.status==='watching')state.activeFilm=f.id;else if(state.activeFilm===f.id)state.activeFilm=null;}
-    else{const film=Object.assign({id:uid(),notes:[],analysis:{},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()},data);state.films.push(film);activeFilmId=film.id;if(film.status==='watching')state.activeFilm=film.id;}
+    if(f){const previous=activeWatchingFilm();if(data.status==='watching'&&previous&&previous.id!==f.id)previous.status='watchlist';Object.assign(f,data,{updatedAt:new Date().toISOString()});if(f.status==='watching')state.activeFilm=f.id;else if(state.activeFilm===f.id)state.activeFilm=null;}
+    else{const film=Object.assign({id:uid(),notes:[],analysis:{},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()},data);if(film.status==='watching'){const previous=activeWatchingFilm();if(previous&&previous.id!==film.id)previous.status='watchlist';state.activeFilm=film.id;}state.films.push(film);activeFilmId=film.id;}
     save();closeModal();toast(f?'Scheda aggiornata':'Film aggiunto alla cineteca');render();
   });
   document.getElementById('ratingStars').addEventListener('click',function(e){const b=e.target.closest('[data-rating]');if(!b)return;selectedRating=Number(b.dataset.rating);this.querySelectorAll('.star').forEach(s=>s.classList.toggle('selected',Number(s.dataset.rating)<=selectedRating));});
@@ -468,7 +467,6 @@ function importData(file){
 }
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)setPage(b.dataset.page);});
 document.getElementById('newFilmBtn').addEventListener('click',()=>showFilmForm());
-const importInput=document.getElementById('importFile');if(importInput)importInput.addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)importData(file);e.target.value='';});
 document.getElementById('globalSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){librarySearch=e.target.value;setPage('library');}});
 document.getElementById('importFile').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)importData(file);e.target.value='';});
 document.getElementById('modalRoot').addEventListener('click',e=>{if(e.target.id==='filmModal')closeModal();});
