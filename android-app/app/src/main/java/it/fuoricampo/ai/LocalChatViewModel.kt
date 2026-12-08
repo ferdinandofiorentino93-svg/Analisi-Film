@@ -155,7 +155,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             withContext(modelDispatcher){
                 try{
                     val answer=StringBuilder()
-                    conversation!!.sendMessageAsync(prompt).collect{chunk->
+                    conversation!!.sendMessageAsync(prompt,maxOutputToken=320).collect{chunk->
                         answer.append(chunk.toString())
                         main{
                             val list=_ui.value.messages.toMutableList()
