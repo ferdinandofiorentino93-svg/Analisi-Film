@@ -27,7 +27,7 @@ data class AiUiState(
     val films:List<FilmEntry> = emptyList(),
     val filmSearchLoading:Boolean=false, val filmSearchResults:List<FilmSearchResult> = emptyList(),
     val filmSearchError:String?=null,
-    val completedLessons:Set<String> = emptySet(), val xp:Int=0,
+    val completedLessons:Set<String> = emptySet(),
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
     val streamingError:String?=null
 )
@@ -44,7 +44,6 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             messages=restoreMessages(),
             films=restoreFilms(),
             completedLessons=restoreLessons(),
-            xp=prefs.getInt("course_xp",0),
             online=prefs.getBoolean("online",true)
         )
     )
@@ -303,9 +302,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     fun completeLesson(id:String){
         if(_ui.value.completedLessons.contains(id))return
         val next=_ui.value.completedLessons+id
-        val xp=_ui.value.xp+20
-        _ui.update{it.copy(completedLessons=next,xp=xp)}
-        prefs.edit().putString("completed_lessons",JSONArray(next.toList()).toString()).putInt("course_xp",xp).apply()
+        _ui.update{it.copy(completedLessons=next)}
+        prefs.edit().putString("completed_lessons",JSONArray(next.toList()).toString()).apply()
     }
 
     fun clearChat(){
