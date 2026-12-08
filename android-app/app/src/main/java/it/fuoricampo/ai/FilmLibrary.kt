@@ -1,5 +1,26 @@
 package it.fuoricampo.ai
 
+data class FilmNote(
+    val id: String,
+    val timecode: String,
+    val category: String,
+    val text: String,
+    val createdAt: String
+)
+
+data class FilmSearchResult(
+    val id: String,
+    val title: String,
+    val originalTitle: String = "",
+    val year: String = "",
+    val director: String = "",
+    val genres: String = "",
+    val country: String = "",
+    val overview: String = "",
+    val posterUrl: String = "",
+    val sourceUrl: String = ""
+)
+
 data class FilmEntry(
     val id: String,
     val title: String,
@@ -8,7 +29,13 @@ data class FilmEntry(
     val opinion: String = "",
     val notes: String = "",
     val rating: Int = 0,
-    val watchedAt: String = ""
+    val watchedAt: String = "",
+    val genres: String = "",
+    val country: String = "",
+    val synopsis: String = "",
+    val posterUrl: String = "",
+    val sourceUrl: String = "",
+    val timeline: List<FilmNote> = emptyList()
 )
 
 data class CourseLesson(
