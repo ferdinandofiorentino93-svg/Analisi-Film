@@ -1,4 +1,4 @@
-name: Build Fuori Campo AI APK
+name: Build Alfred Android APK
 on:
   workflow_dispatch:
   push:
@@ -27,5 +27,5 @@ jobs:
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: FuoriCampoAI-debug-apk
+          name: Alfred-debug-apk
           path: android-app/app/build/outputs/apk/debug/app-debug.apk

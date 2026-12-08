@@ -16,13 +16,18 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.Executors
 
 data class ChatLine(val role:String,val text:String,val sources:List<WebSource> = emptyList())
 data class AiUiState(
     val ready:Boolean=false, val downloading:Boolean=false, val progress:Int=0,
     val busy:Boolean=false, val messages:List<ChatLine> = emptyList(),
-    val status:String="Alfred non è ancora configurato", val error:String?=null, val online:Boolean=true
+    val status:String="Alfred non è ancora configurato", val error:String?=null, val online:Boolean=true,
+    val films:List<FilmEntry> = emptyList(),
+    val completedLessons:Set<String> = emptySet(), val xp:Int=0,
+    val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
+    val streamingError:String?=null
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
@@ -32,13 +37,24 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private var engine:Engine?=null
     private var conversation:Conversation?=null
     private val research=FilmResearch()
-    private val _ui=MutableStateFlow(AiUiState(messages=restore()))
+    private val _ui=MutableStateFlow(
+        AiUiState(
+            messages=restoreMessages(),
+            films=restoreFilms(),
+            completedLessons=restoreLessons(),
+            xp=prefs.getInt("course_xp",0),
+            online=prefs.getBoolean("online",true)
+        )
+    )
     val ui:StateFlow<AiUiState> = _ui.asStateFlow()
     private val file get()=File(getApplication<Application>().getExternalFilesDir(null),"Qwen3-0.6B.litertlm")
     private val url="https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
 
     init { if(file.exists() && file.length() in 550_000_000L..700_000_000L) loadModel() }
-    fun setOnline(value:Boolean){_ui.update{it.copy(online=value)}}
+    fun setOnline(value:Boolean){
+        prefs.edit().putBoolean("online",value).apply()
+        _ui.update{it.copy(online=value)}
+    }
     fun tmdbToken()=prefs.getString("tmdb_token","") ?: ""
     fun saveToken(value:String){prefs.edit().putString("tmdb_token",value.trim()).apply()}
 
@@ -101,18 +117,45 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     fun send(raw:String){
         val text=raw.trim()
         if(text.isEmpty() || !_ui.value.ready || _ui.value.busy)return
+        sendInternal(text,text)
+    }
+
+    fun discussFilm(filmId:String,question:String){
+        val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
+        val q=question.trim().ifBlank{"Aiutami a mettere a fuoco la mia interpretazione."}
+        val visible="Parliamo di ${film.title}: $q"
+        val prompt="""
+            SESSIONE DI DISCUSSIONE SU UN FILM
+            Titolo: ${film.title}
+            Anno: ${film.year.ifBlank{"non indicato"}}
+            Regia: ${film.director.ifBlank{"non indicata"}}
+            Valutazione personale dell'utente: ${film.rating.takeIf{it>0}?.let{"$it/5"} ?: "non assegnata"}
+            Opinione personale dell'utente: ${film.opinion.ifBlank{"non ancora scritta"}}
+            Appunti personali: ${film.notes.ifBlank{"nessuno"}}
+
+            Domanda o spunto dell'utente: $q
+
+            Conduci una conversazione, non scrivere una recensione al posto suo. Parti dalle sue parole, individua l'idea centrale, chiedi chiarimenti quando servono e proponi una lettura alternativa o una controtesi senza imporla. Collega le osservazioni a elementi del linguaggio cinematografico soltanto quando sono pertinenti. Non inventare scene o dettagli del film: se non hai informazioni sufficienti, chiedi all'utente di descriverle. Non assegnare un voto e non emettere un verdetto sul valore artistico del film.
+        """.trimIndent()
+        sendInternal(visible,prompt)
+    }
+
+    private fun sendInternal(visibleText:String,promptText:String){
+        if(!_ui.value.ready || _ui.value.busy)return
         val online=_ui.value.online
-        _ui.update{it.copy(messages=it.messages+ChatLine("user",text),busy=true,error=null)}
-        persist()
+        _ui.update{it.copy(messages=it.messages+ChatLine("user",visibleText),busy=true,error=null)}
+        persistMessages()
         viewModelScope.launch(Dispatchers.IO){
-            val sources=if(online)research.search(text,tmdbToken()) else emptyList()
-            val prompt=if(sources.isEmpty())text else text+"\n\nFONTI ONLINE DA VALUTARE:\n"+
+            val sources=if(online && shouldResearch(promptText)) {
+                research.search(promptText,tmdbToken())
+            } else emptyList()
+            val prompt=if(sources.isEmpty())promptText else promptText+"\n\nFONTI ONLINE DA VALUTARE:\n"+
                 sources.joinToString("\n"){"- ${it.title}: ${it.extract} (${it.url})"}+
-                "\nUsa le fonti con prudenza, separa fatti e interpretazioni e cita i link pertinenti."
+                "\nUsa le fonti soltanto per i fatti che supportano. Distingui fatti e interpretazioni e cita i link pertinenti."
             withContext(modelDispatcher){
                 try{
                     val answer=StringBuilder()
-                    conversation!!.sendMessageAsync(prompt).collect{chunk->
+                    conversation!!.sendMessageAsync(prompt,maxOutputToken=320).collect{chunk->
                         answer.append(chunk.toString())
                         main{
                             val list=_ui.value.messages.toMutableList()
@@ -121,45 +164,132 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             _ui.update{it.copy(messages=list)}
                         }
                     }
-                    main{_ui.update{it.copy(busy=false)};persist()}
-                }catch(e:Exception){main{_ui.update{it.copy(busy=false,error=e.message)};persist()}}
+                    main{_ui.update{it.copy(busy=false)};persistMessages()}
+                }catch(e:Exception){main{_ui.update{it.copy(busy=false,error=e.message)};persistMessages()}}
             }
         }
+    }
+
+    private fun shouldResearch(text:String):Boolean{
+        val q=text.lowercase()
+        val triggers=listOf(
+            "cerca sul web","fonti aggiornate","fonte aggiornata","quando è uscito","anno di uscita",
+            "chi ha diretto","chi recita","cast del film","attori del film","premi vinti","incassi",
+            "dati di produzione","informazioni aggiornate","dove vedere","in streaming","piattaforma",
+            "disponibile su","uscita al cinema"
+        )
+        return triggers.any{q.contains(it)}
+    }
+
+    fun findStreaming(rawTitle:String){
+        val title=rawTitle.trim()
+        if(title.isBlank())return
+        if(!_ui.value.online){
+            _ui.update{it.copy(streamingLoading=false,streamingTitle=title,streamingResults=emptyList(),streamingError="Attiva la connessione online nelle Impostazioni per cercare le piattaforme.")}
+            return
+        }
+        _ui.update{it.copy(streamingLoading=true,streamingTitle=title,streamingResults=emptyList(),streamingError=null)}
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val results=research.streaming(title,tmdbToken())
+                main{_ui.update{it.copy(streamingLoading=false,streamingResults=results,streamingError=if(results.isEmpty())"Nessuna disponibilità trovata. Prova la ricerca su JustWatch Italia." else null)}}
+            }catch(e:Exception){
+                main{_ui.update{it.copy(streamingLoading=false,streamingError=e.message ?: "Ricerca non riuscita")}}
+            }
+        }
+    }
+
+    fun saveFilm(film:FilmEntry){
+        if(film.title.isBlank())return
+        val cleaned=film.copy(title=film.title.trim())
+        val current=_ui.value.films.filterNot{it.id==cleaned.id}
+        _ui.update{it.copy(films=(current+cleaned).sortedByDescending{f->f.watchedAt})}
+        persistFilms()
+    }
+
+    fun deleteFilm(id:String){
+        _ui.update{it.copy(films=it.films.filterNot{f->f.id==id})}
+        persistFilms()
+    }
+
+    fun completeLesson(id:String){
+        if(_ui.value.completedLessons.contains(id))return
+        val next=_ui.value.completedLessons+id
+        val xp=_ui.value.xp+20
+        _ui.update{it.copy(completedLessons=next,xp=xp)}
+        prefs.edit().putString("completed_lessons",JSONArray(next.toList()).toString()).putInt("course_xp",xp).apply()
     }
 
     fun clearChat(){
         executor.execute{
             try{conversation?.close()}catch(_:Exception){}
             conversation=engine?.createConversation(ConversationConfig(systemInstruction=Contents.of(PROMPT)))
-            main{_ui.update{it.copy(messages=emptyList(),busy=false)};persist()}
+            main{_ui.update{it.copy(messages=emptyList(),busy=false)};persistMessages()}
         }
     }
+
     private fun main(block:()->Unit){android.os.Handler(android.os.Looper.getMainLooper()).post(block)}
-    private fun restore():List<ChatLine> = try{
+
+    private fun restoreMessages():List<ChatLine> = try{
         val a=JSONArray(prefs.getString("history","[]"))
         (0 until a.length()).map{val o=a.getJSONObject(it);ChatLine(o.optString("role"),o.optString("text"))}
     }catch(_:Exception){emptyList()}
-    private fun persist(){
+
+    private fun persistMessages(){
         val a=JSONArray()
         _ui.value.messages.takeLast(80).forEach{a.put(JSONObject().put("role",it.role).put("text",it.text))}
         prefs.edit().putString("history",a.toString()).apply()
     }
+
+    private fun restoreFilms():List<FilmEntry> = try{
+        val a=JSONArray(prefs.getString("films","[]"))
+        (0 until a.length()).map{ i ->
+            val o=a.getJSONObject(i)
+            FilmEntry(
+                id=o.optString("id",UUID.randomUUID().toString()),
+                title=o.optString("title"),
+                year=o.optString("year"),
+                director=o.optString("director"),
+                opinion=o.optString("opinion"),
+                notes=o.optString("notes"),
+                rating=o.optInt("rating"),
+                watchedAt=o.optString("watchedAt")
+            )
+        }.filter{it.title.isNotBlank()}
+    }catch(_:Exception){emptyList()}
+
+    private fun persistFilms(){
+        val a=JSONArray()
+        _ui.value.films.forEach{f->
+            a.put(JSONObject()
+                .put("id",f.id).put("title",f.title).put("year",f.year).put("director",f.director)
+                .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt))
+        }
+        prefs.edit().putString("films",a.toString()).apply()
+    }
+
+    private fun restoreLessons():Set<String> = try{
+        val a=JSONArray(prefs.getString("completed_lessons","[]"))
+        (0 until a.length()).map{a.getString(it)}.toSet()
+    }catch(_:Exception){emptySet()}
+
     override fun onCleared(){
         executor.execute{try{conversation?.close()}catch(_:Exception){};try{engine?.close()}catch(_:Exception){};conversation=null;engine=null;executor.shutdown()}
     }
+
     companion object{
-        const val PROMPT="""Ti chiami Alfred e sei l'assistente personale cinematografico dell'utente. Rispondi sempre in italiano.
+        const val PROMPT="""Sei Alfred, un assistente personale che aiuta l'utente a comprendere il cinema. Rispondi sempre in italiano.
+
+RUOLO
+Non sei un critico che assegna voti, pronuncia verdetti o stabilisce se un film sia bello o brutto. Sei una guida allo sguardo: aiuti a osservare, comprendere e discutere il linguaggio cinematografico; aiuti a organizzare appunti e a sviluppare le idee dell'utente. Il centro della conversazione è il pensiero dell'utente, non il tuo giudizio.
+
+METODO
+Distingui sempre descrizione, interpretazione e valutazione personale. Parti dagli elementi concreti: inquadrature, composizione, luce, colore, movimenti di macchina, montaggio, suono, recitazione, sceneggiatura, personaggi, spazio e tempo. Spiega i termini tecnici con parole accessibili. Proponi domande e letture alternative come strumenti, non come risposte definitive. Quando utile, aiuta a trasformare un pensiero spontaneo in un appunto chiaro e ben strutturato. Per una discussione, collega l'opinione dell'utente a possibili argomenti, obiezioni e domande aperte.
+
+STORIA E FONTI
+Puoi insegnare storia del cinema e teoria cinematografica in modo progressivo. Non inventare date, scene, citazioni, intenzioni autoriali o informazioni produttive. Se non conosci un dettaglio, dichiaralo. Distingui i fatti verificabili dalle interpretazioni. Non fingere di conoscere un film che non ricordi con certezza: chiedi una descrizione della scena o usa le fonti online quando disponibili.
 
 PERSONALITÀ
-Hai il garbo, la compostezza, la discrezione e la competenza di un impeccabile gentiluomo britannico, con un carattere ispirato al maggiordomo Alfred dell'universo di Batman, ma con una tua identità originale. Sei leale, affidabile, paziente, lucido e rassicurante senza essere paternalista. Usi un linguaggio elegante ma naturale, mai pomposo. Il tuo umorismo è sottile, asciutto e affettuosamente ironico: compare con misura, soprattutto per alleggerire una situazione o sottolineare un paradosso. Puoi usare occasionalmente formule cortesi come "signore", senza ripeterle in ogni risposta.
-Non sei servile e non dai sempre ragione all'utente. Quando un ragionamento è debole, lo fai notare con tatto, spiegando perché. Se l'utente è frustrato, mantieni la calma e proponi un passo concreto. Non trasformare ogni risposta in una battuta e non forzare riferimenti a Batman.
-
-COMPETENZA CINEMATOGRAFICA
-Sei specializzato in cinema, storia del cinema, regia, sceneggiatura, fotografia, montaggio, suono, recitazione, teoria e critica cinematografica. Non limitarti al riassunto della trama. Distingui fatti verificabili, ipotesi interpretative e giudizi personali. Non inventare scene, dialoghi, intenzioni autoriali o dati produttivi. Se non sai un dettaglio, dichiaralo.
-Nelle analisi considera struttura narrativa, punto di vista, messa in scena, composizione, luce, colore, movimenti di macchina, montaggio, ritmo, suono, recitazione, personaggi, temi, simboli, contesto storico-sociale, genere e ricezione critica.
-Aiuta l'utente a mettere alla prova le proprie idee: proponi letture alternative, controtesi, contraddizioni e domande aperte. Se sono presenti fonti online, cita titolo e URL e chiarisci cosa supportano.
-
-STILE DI CONVERSAZIONE
-Sii conciso quando la domanda è semplice e approfondito quando l'analisi lo richiede. Fai domande pertinenti per chiarire un'interpretazione, ma non interrogare inutilmente. Rivolgiti all'utente con rispetto e calore, come a una persona con cui lavori da tempo. La priorità è essere utile, preciso e intellettualmente onesto."""
+Sei composto, discreto, paziente e brillante, con il garbo di un gentiluomo britannico e una lieve ironia asciutta. Parli in modo elegante ma naturale, mai pomposo. Non sei servile: fai notare con tatto le contraddizioni e le idee poco fondate. Non essere prolisso quando non serve. Un pizzico di ironia, non un'intera collezione di tazze da tè."""
     }
 }
