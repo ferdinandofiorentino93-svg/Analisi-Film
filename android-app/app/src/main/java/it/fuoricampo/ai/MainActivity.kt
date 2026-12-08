@@ -264,6 +264,11 @@ private fun FilmSearchDialog(
                 ){Text(if(s.filmSearchLoading)"Cerco su Internet…" else "Cerca film")}
                 if(s.filmSearchLoading)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Copper)
                 s.filmSearchError?.let{Text(it,color=if(it.contains("aggiunto"))Color(0xFF8FD2A4)else Color(0xFFFFB38A),style=MaterialTheme.typography.bodySmall)}
+                if(!s.filmSearchLoading && s.filmSearchError!=null && query.isNotBlank()){
+                    TextButton(
+                        onClick={runCatching{uriHandler.openUri("https://www.google.com/search?q="+android.net.Uri.encode(query+" film"))}}
+                    ){Text("Apri una ricerca web esterna ↗")}
+                }
                 LazyColumn(
                     Modifier.weight(1f,false),
                     verticalArrangement=Arrangement.spacedBy(8.dp),
@@ -541,49 +546,64 @@ private fun DiscussionScreen(
 @Composable
 private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier){
     var activeLesson by remember{mutableStateOf<CourseLesson?>(null)}
+    val lessonIds=CinemaCourse.lessons.map{it.id}.toSet()
+    val completedIds=s.completedLessons.intersect(lessonIds)
     val total=CinemaCourse.lessons.size
-    val completed=s.completedLessons.size
+    val completed=completedIds.size
+    val progress=if(total==0)0f else completed.toFloat()/total.toFloat()
+
     Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=10.dp)){
         Text("La scuola di cinema di Alfred",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text("Lezioni brevi, esercizi e quiz. Un percorso per imparare a guardare, non per memorizzare classifiche.",color=Muted,style=MaterialTheme.typography.bodySmall)
-        Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(16.dp),modifier=Modifier.padding(vertical=11.dp)){
-            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){
-                        Text("IL TUO PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
-                        Text("$completed / $total lezioni completate",color=Ivory,fontWeight=FontWeight.SemiBold)
-                    }
-                    Text("${s.xp} XP",color=Copper,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                }
-                LinearProgressIndicator(progress={if(total==0)0f else completed.toFloat()/total},modifier=Modifier.fillMaxWidth(),color=Copper)
-                Text("Ogni lezione completata vale 20 punti esperienza.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        Text(
+            "Un percorso di studio, non una raccolta di pillole: concetti, lessico, analisi guidate e verifiche.",
+            color=Muted,style=MaterialTheme.typography.bodySmall
+        )
+        Card(
+            colors=CardDefaults.cardColors(containerColor=CardBg),
+            shape=RoundedCornerShape(16.dp),
+            modifier=Modifier.padding(vertical=11.dp)
+        ){
+            Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("IL TUO PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
+                Text("$completed / $total lezioni completate",color=Ivory,fontWeight=FontWeight.SemiBold)
+                LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=Copper)
+                Text(
+                    "Ogni lezione comprende spiegazioni articolate, termini da conoscere, un esercizio da svolgere su un film e tre domande di verifica.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
             }
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=18.dp)){
             items(CinemaCourse.lessons,key={it.id}){lesson->
-                val done=s.completedLessons.contains(lesson.id)
+                val done=completedIds.contains(lesson.id)
                 Card(
                     modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},
                     colors=CardDefaults.cardColors(containerColor=CardBg),
                     shape=RoundedCornerShape(15.dp)
                 ){
-                    Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                            Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
-                            Text(lesson.title,color=Ivory,fontWeight=FontWeight.Bold)
-                            Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
-                            Text(lesson.duration,color=Copper,style=MaterialTheme.typography.labelSmall)
+                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
+                            if(done)Text("COMPLETATA",color=Color(0xFF8FD2A4),style=MaterialTheme.typography.labelSmall)
                         }
-                        Text(if(done)"✓" else "→",color=if(done)Color(0xFF8FD2A4)else Copper,style=MaterialTheme.typography.headlineMedium)
+                        Text(lesson.title,color=Ivory,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                        Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(lesson.duration,color=Copper,style=MaterialTheme.typography.labelSmall)
+                            Text("  ·  "+lesson.level,color=Muted,style=MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.weight(1f))
+                            Text(if(done)"Rivedi lezione  ↗" else "Apri lezione  →",color=Copper,style=MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
         }
     }
+
     activeLesson?.let{lesson->
         CourseLessonDialog(
             lesson=lesson,
-            completed=s.completedLessons.contains(lesson.id),
+            completed=completedIds.contains(lesson.id),
             onClose={activeLesson=null},
             onComplete={onComplete(lesson.id);activeLesson=null}
         )
@@ -591,47 +611,135 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
 }
 
 @Composable
-private fun CourseLessonDialog(lesson:CourseLesson,completed:Boolean,onClose:()->Unit,onComplete:()->Unit){
-    var selected by remember(lesson.id){mutableIntStateOf(-1)}
-    var checked by remember(lesson.id){mutableStateOf(false)}
-    val correct=selected==lesson.correctIndex
+private fun CourseLessonDialog(
+    lesson:CourseLesson,
+    completed:Boolean,
+    onClose:()->Unit,
+    onComplete:()->Unit
+){
+    var answers by remember(lesson.id){mutableStateOf<Map<Int,Int>>(emptyMap())}
+    var submitted by remember(lesson.id){mutableStateOf(false)}
+    val correctCount=lesson.questions.indices.count{index->
+        answers[index]==lesson.questions[index].correctIndex
+    }
+    val requiredCorrect=maxOf(1,(lesson.questions.size*2+2)/3)
+    val passed=submitted&&correctCount>=requiredCorrect
+
     AlertDialog(
         onDismissRequest=onClose,
         containerColor=CardBg,
         title={
-            Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
-                Text(lesson.title,color=Ivory)
+                Text(lesson.title,color=Ivory,style=MaterialTheme.typography.titleLarge)
+                Text(lesson.duration+"  ·  "+lesson.level,color=Muted,style=MaterialTheme.typography.bodySmall)
             }
         },
         text={
-            Column(Modifier.heightIn(max=560.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text(lesson.content,color=Ivory)
+            Column(
+                Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(12.dp)
+            ){
+                Text(lesson.subtitle,color=Ivory,fontWeight=FontWeight.SemiBold)
+                Text("OBIETTIVI DI APPRENDIMENTO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                lesson.objectives.forEach{objective->
+                    Text("•  $objective",color=Ivory.copy(alpha=.9f),style=MaterialTheme.typography.bodySmall)
+                }
                 Divider(color=Muted.copy(alpha=.35f))
-                Text("METTI ALLA PROVA QUELLO CHE HAI IMPARATO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
-                Text(lesson.question,color=Ivory,fontWeight=FontWeight.SemiBold)
-                lesson.options.forEachIndexed{index,option->
-                    Row(
-                        Modifier.fillMaxWidth().clickable{selected=index;checked=false}.padding(vertical=3.dp),
-                        verticalAlignment=Alignment.CenterVertically
-                    ){
-                        RadioButton(selected=selected==index,onClick={selected=index;checked=false},colors=RadioButtonDefaults.colors(selectedColor=Copper))
-                        Text(option,color=Ivory)
+                lesson.sections.forEachIndexed{index,section->
+                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text(section.heading,color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                        Text(section.body,color=Ivory,style=MaterialTheme.typography.bodyMedium)
+                        if(section.example.isNotBlank()){
+                            Surface(color=Night,shape=RoundedCornerShape(10.dp)){
+                                Text(
+                                    section.example,
+                                    Modifier.fillMaxWidth().padding(11.dp),
+                                    color=Muted,style=MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                    if(index<lesson.sections.lastIndex)Divider(color=Muted.copy(alpha=.2f))
+                }
+                Divider(color=Muted.copy(alpha=.35f))
+                Text("LESSICO DA RICORDARE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                lesson.terms.forEach{term->
+                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text(term.term,color=Ivory,fontWeight=FontWeight.SemiBold)
+                        Text(term.definition,color=Muted,style=MaterialTheme.typography.bodySmall)
                     }
                 }
-                if(checked){
-                    Text(if(correct)"Risposta corretta. +20 XP" else "Non proprio: riprova.",color=if(correct)Color(0xFF8FD2A4)else Color(0xFFFFB38A),fontWeight=FontWeight.Bold)
-                    if(correct)Text(lesson.explanation,color=Ivory.copy(alpha=.85f))
+                Surface(color=Night,shape=RoundedCornerShape(12.dp)){
+                    Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                        Text("ESERCIZIO DI ANALISI",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                        Text(lesson.exercise,color=Ivory,style=MaterialTheme.typography.bodySmall)
+                    }
                 }
-                if(completed)Text("Lezione già completata.",color=Color(0xFF8FD2A4))
+                Divider(color=Muted.copy(alpha=.35f))
+                Text("VERIFICA DI APPRENDIMENTO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                Text(
+                    "Rispondi alle domande dopo aver studiato la lezione. Per completarla devi rispondere correttamente ad almeno "+
+                        requiredCorrect+" domande su "+lesson.questions.size+".",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+                lesson.questions.forEachIndexed{questionIndex,question->
+                    Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Text((questionIndex+1).toString()+". "+question.question,color=Ivory,fontWeight=FontWeight.SemiBold)
+                        question.options.forEachIndexed{optionIndex,option->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable{
+                                        answers=answers+(questionIndex to optionIndex)
+                                        submitted=false
+                                    }
+                                    .padding(vertical=2.dp),
+                                verticalAlignment=Alignment.CenterVertically
+                            ){
+                                RadioButton(
+                                    selected=answers[questionIndex]==optionIndex,
+                                    onClick={
+                                        answers=answers+(questionIndex to optionIndex)
+                                        submitted=false
+                                    },
+                                    colors=RadioButtonDefaults.colors(selectedColor=Copper)
+                                )
+                                Text(option,color=Ivory.copy(alpha=.9f),style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if(submitted){
+                            val isCorrect=answers[questionIndex]==question.correctIndex
+                            Text(
+                                if(isCorrect)"Corretto" else "Da rivedere",
+                                color=if(isCorrect)Color(0xFF8FD2A4)else Color(0xFFFFB38A),
+                                fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall
+                            )
+                            Text(question.explanation,color=Muted,style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if(submitted){
+                    Text(
+                        if(passed)"Verifica superata: "+correctCount+"/"+lesson.questions.size+". La lezione è pronta per essere completata."
+                        else "Hai risposto correttamente a "+correctCount+"/"+lesson.questions.size+". Rileggi le spiegazioni e correggi le risposte.",
+                        color=if(passed)Color(0xFF8FD2A4)else Color(0xFFFFB38A),
+                        fontWeight=FontWeight.SemiBold
+                    )
+                }
+                if(completed)Text("Questa lezione risulta già completata. Puoi riaprirla per ripassare.",color=Color(0xFF8FD2A4))
             }
         },
         confirmButton={
-            if(completed)TextButton(onClick=onClose){Text("Chiudi")}
-            else if(checked&&correct)Button(onClick=onComplete){Text("Completa lezione")}
-            else Button(onClick={checked=true},enabled=selected>=0){Text(if(checked)"Controlla di nuovo" else "Verifica risposta")}
+            when{
+                completed->TextButton(onClick=onClose){Text("Chiudi")}
+                passed->Button(onClick=onComplete){Text("Completa lezione")}
+                else->Button(
+                    onClick={submitted=true},
+                    enabled=answers.size==lesson.questions.size
+                ){Text(if(submitted)"Riprova verifica" else "Correggi verifica")}
+            }
         },
-        dismissButton={if(!completed)TextButton(onClick=onClose){Text("Esci")}}
+        dismissButton={if(!completed)TextButton(onClick=onClose){Text("Chiudi")}}
     )
 }
 
