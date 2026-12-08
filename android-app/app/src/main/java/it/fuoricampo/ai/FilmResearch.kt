@@ -15,7 +15,7 @@ class FilmResearch {
         val encoded = URLEncoder.encode(query, "UTF-8")
         try {
             val url = "https://it.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&utf8=1&srlimit=4"
-            val request = Request.Builder().url(url).header("User-Agent", "FuoriCampoAI/0.1 Android").build()
+            val request = Request.Builder().url(url).header("User-Agent", "Alfred/0.2 Android").build()
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     val rows = JSONObject(response.body?.string().orEmpty()).optJSONObject("query")?.optJSONArray("search")
