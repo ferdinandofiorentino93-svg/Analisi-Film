@@ -32,3 +32,14 @@ Dopo la pubblicazione, apri il sito con Chrome o un browser compatibile e scegli
 Film, note e analisi sono conservati nel **localStorage del browser e del dispositivo**. Non vengono inviati a un server dall'app. Perciò i dati non si sincronizzano automaticamente tra dispositivi o browser e la cancellazione dei dati del browser può eliminarli. Usa periodicamente **Esporta archivio** e conserva il file JSON in un luogo sicuro.
 
 Le copertine vengono caricate dagli URL inseriti dall'utente. L'approfondimento con IA prepara un testo da copiare manualmente: non è un collegamento API né un servizio di analisi automatica eseguito dentro Fuori Campo.
+
+
+## App Android — Fuori Campo AI
+
+È disponibile anche il progetto Android nativo in `android-app/`: assistente cinematografico con modello linguistico LiteRT-LM eseguito sul dispositivo, ricerca online facoltativa e memoria chat locale.
+
+- [Apri il progetto Android](android-app/)
+- [Istruzioni di build e installazione](android-app/README.md)
+- [Stato della build APK](https://github.com/ferdinandofiorentino93-svg/Analisi-Film/actions/workflows/build-android-apk.yml)
+
+La prima versione usa Qwen3 0.6B, scaricato sul telefono al primo avvio. Il modello non è incluso nell'APK.
