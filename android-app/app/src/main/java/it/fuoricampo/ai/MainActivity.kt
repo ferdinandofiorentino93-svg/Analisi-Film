@@ -247,7 +247,7 @@ private fun FilmSearchDialog(
         title={
             Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text("Cerca un film da aggiungere",color=Copper)
-                Text("Prima recuperiamo la scheda. Il parere personale lo scriverai dopo.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                Text("Alfred consulta più cataloghi online. Verifica titolo e anno prima di aggiungere il film; il tuo parere resterà separato.",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
         },
         text={
@@ -264,7 +264,7 @@ private fun FilmSearchDialog(
                 ){Text(if(s.filmSearchLoading)"Cerco su Internet…" else "Cerca film")}
                 if(s.filmSearchLoading)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Copper)
                 s.filmSearchError?.let{Text(it,color=if(it.contains("aggiunto"))Color(0xFF8FD2A4)else Color(0xFFFFB38A),style=MaterialTheme.typography.bodySmall)}
-                if(!s.filmSearchLoading && s.filmSearchError!=null && query.isNotBlank()){
+                if(!s.filmSearchLoading && s.filmSearchError!=null && !s.filmSearchError!!.contains("aggiunto",true) && !s.filmSearchError!!.contains("già presente",true) && query.isNotBlank()){
                     TextButton(
                         onClick={runCatching{uriHandler.openUri("https://www.google.com/search?q="+android.net.Uri.encode(query+" film"))}}
                     ){Text("Apri una ricerca web esterna ↗")}
