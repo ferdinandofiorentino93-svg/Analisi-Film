@@ -815,7 +815,7 @@ private fun SettingsScreen(
                 Text("TMDB · Ricerca film e piattaforme streaming",fontWeight=FontWeight.SemiBold)
                 OutlinedTextField(value=token,onValueChange=onToken,modifier=Modifier.fillMaxWidth(),label={Text("TMDB Read Access Token")},singleLine=true)
                 Button(onClick=saveToken){Text("Salva token sul dispositivo")}
-                Text("Il token è facoltativo. Senza token, la sezione Streaming apre la ricerca su JustWatch Italia.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                Text("Il token è facoltativo. Senza token, l'Archivio cerca tramite Wikidata e Wikipedia; per lo streaming viene aperta la ricerca aggiornata su JustWatch Italia.",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
         }
         Text("Archivio, appunti, pareri, progressi del corso e chat sono conservati localmente sul telefono. Le richieste online inviano dati solo ai servizi necessari quando la modalità online è attiva.",color=Muted,style=MaterialTheme.typography.bodySmall)
