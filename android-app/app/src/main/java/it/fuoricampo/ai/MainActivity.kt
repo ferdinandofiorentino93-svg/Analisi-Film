@@ -39,8 +39,8 @@ fun FuoriCampoApp(vm:LocalChatViewModel=viewModel()){
     MaterialTheme(colorScheme=darkColorScheme(primary=Copper,secondary=Copper,background=Night,surface=CardBg,onPrimary=Night,onBackground=Ivory,onSurface=Ivory)){
         Scaffold(containerColor=Night,topBar={
             Column(Modifier.fillMaxWidth().background(Night).padding(horizontal=20.dp,vertical=15.dp)){
-                Text("FUORI CAMPO",color=Copper,fontWeight=FontWeight.Bold)
-                Text("Assistente cinematografico",style=MaterialTheme.typography.titleLarge,color=Ivory)
+                Text("ALFRED",color=Copper,fontWeight=FontWeight.Bold)
+                Text("Assistente personale · Cinema",style=MaterialTheme.typography.titleLarge,color=Ivory)
                 Text(if(state.ready)"IA in esecuzione sul dispositivo" else state.status,color=if(state.ready)Color(0xFF8FD2A4)else Copper,style=MaterialTheme.typography.labelSmall)
             }
         },bottomBar={
@@ -63,13 +63,13 @@ fun FuoriCampoApp(vm:LocalChatViewModel=viewModel()){
 private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->Unit,clear:()->Unit,modifier:Modifier){
     Column(modifier.fillMaxSize().padding(horizontal=14.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-            Text("Conversazione",color=Copper,fontWeight=FontWeight.SemiBold)
+            Text("Conversazione con Alfred",color=Copper,fontWeight=FontWeight.SemiBold)
             IconButton(onClick=clear){Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Copper)}
         }
         if(!s.ready)Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(18.dp)){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("La tua cinefilia, con un'IA privata",color=Ivory,style=MaterialTheme.typography.titleMedium)
-                Text("Scarica il modello una volta dalle Impostazioni. Dopo il download potrai conversare anche offline.",color=Ivory.copy(alpha=.78f))
+                Text("Buonasera. Sono Alfred, al suo servizio.",color=Ivory,style=MaterialTheme.typography.titleMedium)
+                Text("Una volta configurato il modello, potremo discutere di cinema anche senza connessione. Sarà un piacere occuparmene.",color=Ivory.copy(alpha=.78f))
                 if(s.downloading)LinearProgressIndicator(progress={s.progress/100f},modifier=Modifier.fillMaxWidth(),color=Copper)
                 s.error?.let{Text(it,color=Color(0xFFFF8A80))}
             }
@@ -77,7 +77,7 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             items(s.messages){line->
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=if(line.role=="user")Alignment.End else Alignment.Start){
-                    Text(if(line.role=="user")"TU" else "FUORI CAMPO AI",color=Copper,style=MaterialTheme.typography.labelSmall)
+                    Text(if(line.role=="user")"TU" else "ALFRED",color=Copper,style=MaterialTheme.typography.labelSmall)
                     Surface(color=if(line.role=="user")Color(0xFF3B3028)else CardBg,shape=RoundedCornerShape(16.dp)){
                         Text(line.text,Modifier.padding(13.dp),color=Ivory)
                     }
@@ -88,7 +88,7 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
         }
         s.error?.let{Text(it,color=Color(0xFFFF8A80),style=MaterialTheme.typography.bodySmall)}
         Row(Modifier.fillMaxWidth().padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
-            OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f),placeholder={Text("Parliamo di cinema…")},maxLines=4)
+            OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f),placeholder={Text("Mi dica, signore: di quale film parliamo?")},maxLines=4)
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick=send,enabled=s.ready&&!s.busy&&input.isNotBlank()){Icon(Icons.Default.Send,contentDescription="Invia")}
         }
@@ -98,11 +98,11 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
 @Composable
 private fun CinemaScreen(s:AiUiState,input:String,onInput:(String)->Unit,ask:()->Unit,modifier:Modifier){
     Column(modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("Laboratorio cinematografico",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text("Analizza un film, confronta interpretazioni, approfondisci un autore o prepara domande per un dibattito.",color=Ivory.copy(alpha=.8f))
+        Text("Studio cinematografico",color=Copper,style=MaterialTheme.typography.titleLarge)
+        Text("Mi lasci il titolo, signore. Preparerò un'analisi, confronterò le interpretazioni o organizzerò alcuni spunti per un dibattito.",color=Ivory.copy(alpha=.8f))
         OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.fillMaxWidth(),minLines=4,label={Text("Film, autore o domanda")})
-        Button(onClick=ask,enabled=s.ready&&!s.busy&&input.isNotBlank()){Text("Analizza con Fuori Campo")}
-        Text("Suggerimento: chiedi un'analisi di regia, fotografia, montaggio, personaggi, temi o contesto storico.",color=Copper,style=MaterialTheme.typography.bodySmall)
+        Button(onClick=ask,enabled=s.ready&&!s.busy&&input.isNotBlank()){Text("Chiedi ad Alfred")}
+        Text("A disposizione per regia, fotografia, montaggio, personaggi, temi e contesto storico.",color=Copper,style=MaterialTheme.typography.bodySmall)
     }
 }
 
