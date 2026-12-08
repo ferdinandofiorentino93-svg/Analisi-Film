@@ -10,9 +10,9 @@ data class WebSource(val title: String, val url: String, val extract: String)
 
 class FilmResearch {
     private val client = OkHttpClient.Builder()
-        .callTimeout(8, TimeUnit.SECONDS)
-        .connectTimeout(3, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
     fun search(query: String, tmdbToken: String = ""): List<WebSource> {
@@ -52,41 +52,259 @@ class FilmResearch {
     fun searchFilms(query: String, tmdbToken: String = ""): List<FilmSearchResult> {
         val clean = query.trim()
         if (clean.isBlank()) return emptyList()
+
+        val collected = mutableListOf<FilmSearchResult>()
+        var workingSources = 0
+
         if (tmdbToken.isNotBlank()) {
-            val fromTmdb = searchTmdbFilms(clean, tmdbToken)
-            if (fromTmdb.isNotEmpty()) return fromTmdb
+            runCatching { searchTmdbFilms(clean, tmdbToken) }
+                .onSuccess { collected.addAll(it); workingSources++ }
         }
-        return searchWikipediaFilms(clean)
+
+        // Wikidata provides a no-key catalogue fallback with release year, director,
+        // genres and production country when those fields are present.
+        runCatching { searchWikidataFilms(clean) }
+            .onSuccess { collected.addAll(it); workingSources++ }
+
+        // Wikipedia is queried in both languages: titles and summaries often differ
+        // between the Italian and original-language editions.
+        runCatching { searchWikipediaFilms(clean, "it") }
+            .onSuccess { collected.addAll(it); workingSources++ }
+        runCatching { searchWikipediaFilms(clean, "en") }
+            .onSuccess { collected.addAll(it); workingSources++ }
+
+        if (workingSources == 0) {
+            throw IllegalStateException(
+                "Non riesco a raggiungere i cataloghi online. Controlla la connessione e riprova."
+            )
+        }
+
+        return collected
+            .filter { it.title.isNotBlank() }
+            .distinctBy { normalizeTitle(it.title) }
+            .take(16)
     }
 
+    private fun normalizeTitle(value: String): String =
+        value.lowercase().replace(Regex("[^\\\\p{L}\\\\p{N}]"), "")
+
     private fun searchTmdbFilms(query: String, token: String): List<FilmSearchResult> {
-        return try {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val url = "https://api.themoviedb.org/3/search/movie?query=$encoded&language=it-IT&include_adult=false"
-            val request = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use emptyList<FilmSearchResult>()
-                val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                    ?: return@use emptyList<FilmSearchResult>()
-                (0 until minOf(rows.length(), 8)).mapNotNull { i ->
-                    val row = rows.optJSONObject(i) ?: return@mapNotNull null
-                    val id = row.optInt("id")
-                    val title = row.optString("title").trim()
-                    if (id <= 0 || title.isBlank()) return@mapNotNull null
-                    val release = row.optString("release_date")
-                    FilmSearchResult(
-                        id = "tmdb:$id",
-                        title = title,
-                        originalTitle = row.optString("original_title"),
-                        year = release.take(4),
-                        overview = row.optString("overview"),
-                        posterUrl = row.optString("poster_path").takeIf { it.isNotBlank() && it != "null" }
-                            ?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
-                        sourceUrl = "https://www.themoviedb.org/movie/$id"
-                    )
-                }
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = "https://api.themoviedb.org/3/search/movie?query=$encoded&language=it-IT&include_adult=false"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .build()
+
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("TMDB ha risposto con codice \${response.code}")
+            val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
+                ?: return@use emptyList()
+            (0 until minOf(rows.length(), 12)).mapNotNull { i ->
+                val row = rows.optJSONObject(i) ?: return@mapNotNull null
+                val id = row.optInt("id")
+                val title = row.optString("title").trim()
+                if (id <= 0 || title.isBlank()) return@mapNotNull null
+                val release = row.optString("release_date")
+                FilmSearchResult(
+                    id = "tmdb:$id",
+                    title = title,
+                    originalTitle = row.optString("original_title"),
+                    year = release.take(4),
+                    overview = row.optString("overview"),
+                    posterUrl = row.optString("poster_path")
+                        .takeIf { it.isNotBlank() && it != "null" }
+                        ?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
+                    sourceUrl = "https://www.themoviedb.org/movie/$id"
+                )
             }
-        } catch (_: Exception) { emptyList() }
+        }
+    }
+
+    private fun searchWikipediaFilms(query: String, language: String): List<FilmSearchResult> {
+        val term = if (query.contains(Regex("\\\\bfilm\\\\b", RegexOption.IGNORE_CASE))) query else "$query film"
+        val encodedTerm = URLEncoder.encode(term, "UTF-8")
+        val searchUrl =
+            "https://$language.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encodedTerm&srnamespace=0&srlimit=10&format=json&utf8=1"
+        val searchRequest = Request.Builder()
+            .url(searchUrl)
+            .header("User-Agent", "Alfred/0.5.0 (Android; film catalogue)")
+            .header("Accept", "application/json")
+            .build()
+
+        val candidates = client.newCall(searchRequest).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("Wikipedia $language: codice \${response.code}")
+            val rows = JSONObject(response.body?.string().orEmpty())
+                .optJSONObject("query")?.optJSONArray("search") ?: return@use emptyList()
+            (0 until rows.length()).mapNotNull { index ->
+                val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                val title = row.optString("title").trim()
+                if (title.isBlank()) null else title
+            }
+        }
+        if (candidates.isEmpty()) return emptyList()
+
+        val encodedTitles = URLEncoder.encode(candidates.joinToString("|"), "UTF-8")
+        val detailUrl =
+            "https://$language.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=6&titles=$encodedTitles&format=json&utf8=1"
+        val detailRequest = Request.Builder()
+            .url(detailUrl)
+            .header("User-Agent", "Alfred/0.5.0 (Android; film catalogue)")
+            .header("Accept", "application/json")
+            .build()
+
+        val pages = client.newCall(detailRequest).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("Wikipedia extracts: codice \${response.code}")
+            JSONObject(response.body?.string().orEmpty())
+                .optJSONObject("query")?.optJSONObject("pages")
+        } ?: return emptyList()
+
+        val pageRows = mutableListOf<JSONObject>()
+        val keys = pages.keys()
+        while (keys.hasNext()) pages.optJSONObject(keys.next())?.let { pageRows.add(it) }
+
+        return pageRows.mapNotNull { page ->
+            val title = page.optString("title").trim()
+            val extract = page.optString("extract").trim()
+            if (title.isBlank() || extract.isBlank()) return@mapNotNull null
+            val isPlausibleFilm = extract.contains("film", ignoreCase = true) ||
+                title.contains(query, ignoreCase = true)
+            if (!isPlausibleFilm) return@mapNotNull null
+
+            val pageId = page.optLong("pageid")
+            val year = Regex("\\\\b(?:18|19|20)\\\\d{2}\\\\b").find(extract)?.value.orEmpty()
+            val director = Regex(
+                "(?:diretto da|regia di|directed by)\\\\s+([A-ZÀ-Ú][^,.()]{2,55})",
+                RegexOption.IGNORE_CASE
+            ).find(extract)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            FilmSearchResult(
+                id = "wiki:$language:$pageId",
+                title = title,
+                year = year,
+                director = director,
+                overview = extract.take(1400),
+                sourceUrl = if (pageId > 0) "https://$language.wikipedia.org/?curid=$pageId"
+                    else "https://$language.wikipedia.org/wiki/" + title.replace(" ", "_")
+            )
+        }
+    }
+
+    private fun searchWikidataFilms(query: String): List<FilmSearchResult> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val searchUrl =
+            "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=it&uselang=it&type=item&limit=12&format=json"
+        val searchRequest = Request.Builder()
+            .url(searchUrl)
+            .header("User-Agent", "Alfred/0.5.0 (Android; film catalogue)")
+            .header("Accept", "application/json")
+            .build()
+
+        val candidates = client.newCall(searchRequest).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("Wikidata: codice \${response.code}")
+            val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("search")
+                ?: return@use emptyList()
+            (0 until rows.length()).mapNotNull { index ->
+                val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                val id = row.optString("id")
+                val label = row.optString("label")
+                val description = row.optString("description")
+                val filmDescription = description.contains("film", true) ||
+                    description.contains("movie", true) ||
+                    description.contains("lungometraggio", true) ||
+                    description.contains("cortometraggio", true)
+                if (id.startsWith("Q") && label.isNotBlank() && filmDescription) Triple(id, label, description)
+                else null
+            }
+        }
+        if (candidates.isEmpty()) return emptyList()
+
+        val ids = candidates.joinToString("|") { it.first }
+        val entityUrl =
+            "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=$ids&props=labels|descriptions|claims|sitelinks&languages=it|en&sitefilter=itwiki|enwiki&format=json"
+        val entityRequest = Request.Builder()
+            .url(entityUrl)
+            .header("User-Agent", "Alfred/0.5.0 (Android; film catalogue)")
+            .header("Accept", "application/json")
+            .build()
+
+        val entities = client.newCall(entityRequest).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("Wikidata dettagli: codice \${response.code}")
+            JSONObject(response.body?.string().orEmpty()).optJSONObject("entities")
+                ?: return@use JSONObject()
+        }
+
+        fun linkedIds(entity: JSONObject, property: String): List<String> {
+            val claims = entity.optJSONObject("claims")?.optJSONArray(property) ?: return emptyList()
+            return (0 until claims.length()).mapNotNull { i ->
+                claims.optJSONObject(i)?.optJSONObject("mainsnak")
+                    ?.optJSONObject("datavalue")?.optJSONObject("value")?.optString("id")
+                    ?.takeIf { it.startsWith("Q") }
+            }
+        }
+
+        fun releaseYear(entity: JSONObject): String {
+            val claims = entity.optJSONObject("claims")?.optJSONArray("P577") ?: return ""
+            for (i in 0 until claims.length()) {
+                val time = claims.optJSONObject(i)?.optJSONObject("mainsnak")
+                    ?.optJSONObject("datavalue")?.optJSONObject("value")?.optString("time").orEmpty()
+                Regex("[+-]?(?:18|19|20)\\\\d{2}").find(time)?.value?.trimStart('+', '-')?.let { return it }
+            }
+            return ""
+        }
+
+        val relatedIds = candidates.flatMap { (id, _, _) ->
+            val entity = entities.optJSONObject(id) ?: return@flatMap emptyList()
+            linkedIds(entity, "P57") + linkedIds(entity, "P136") + linkedIds(entity, "P495")
+        }.distinct()
+
+        val relatedLabels = if (relatedIds.isEmpty()) emptyMap() else {
+            val relatedUrl =
+                "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=\${relatedIds.joinToString("|")}&props=labels&languages=it|en&format=json"
+            val relatedRequest = Request.Builder()
+                .url(relatedUrl)
+                .header("User-Agent", "Alfred/0.5.0 (Android; film catalogue)")
+                .header("Accept", "application/json")
+                .build()
+            runCatching {
+                client.newCall(relatedRequest).execute().use { response ->
+                    if (!response.isSuccessful) emptyMap() else {
+                        val related = JSONObject(response.body?.string().orEmpty()).optJSONObject("entities")
+                            ?: JSONObject()
+                        related.keys().asSequence().mapNotNull { id ->
+                            val labels = related.optJSONObject(id)?.optJSONObject("labels")
+                            val label = labels?.optJSONObject("it")?.optString("value")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: labels?.optJSONObject("en")?.optString("value")
+                            if (label.isNullOrBlank()) null else id to label
+                        }.toMap()
+                    }
+                }
+            }.getOrDefault(emptyMap())
+        }
+
+        return candidates.mapNotNull { (id, label, description) ->
+            val entity = entities.optJSONObject(id) ?: return@mapNotNull null
+            val labels = entity.optJSONObject("labels")
+            val title = labels?.optJSONObject("it")?.optString("value")
+                ?.takeIf { it.isNotBlank() } ?: label
+            val original = labels?.optJSONObject("en")?.optString("value").orEmpty()
+            val directorId = linkedIds(entity, "P57").firstOrNull()
+            val genreNames = linkedIds(entity, "P136").mapNotNull { relatedLabels[it] }
+            val countryNames = linkedIds(entity, "P495").mapNotNull { relatedLabels[it] }
+            FilmSearchResult(
+                id = "wikidata:$id",
+                title = title,
+                originalTitle = original,
+                year = releaseYear(entity),
+                director = directorId?.let { relatedLabels[it] }.orEmpty(),
+                genres = genreNames.joinToString(", "),
+                country = countryNames.joinToString(", "),
+                overview = entity.optJSONObject("descriptions")?.optJSONObject("it")?.optString("value")
+                    ?.takeIf { it.isNotBlank() } ?: description,
+                sourceUrl = "https://www.wikidata.org/wiki/$id"
+            )
+        }
     }
 
     fun enrichFilm(result: FilmSearchResult, tmdbToken: String = ""): FilmSearchResult {
@@ -127,40 +345,6 @@ class FilmResearch {
                 )
             }
         } catch (_: Exception) { result }
-    }
-
-    private fun searchWikipediaFilms(query: String): List<FilmSearchResult> {
-        return try {
-            val encoded = URLEncoder.encode("$query film", "UTF-8")
-            val url = "https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&format=json&utf8=1"
-            val request = Request.Builder().url(url).header("User-Agent", "Alfred/0.4 Android").build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use emptyList<FilmSearchResult>()
-                val pages = JSONObject(response.body?.string().orEmpty())
-                    .optJSONObject("query")?.optJSONObject("pages") ?: return@use emptyList<FilmSearchResult>()
-                val results = mutableListOf<FilmSearchResult>()
-                val keys = pages.keys()
-                while (keys.hasNext() && results.size < 8) {
-                    val page = pages.optJSONObject(keys.next()) ?: continue
-                    val title = page.optString("title").trim()
-                    val extract = page.optString("extract").trim()
-                    if (title.isBlank() || extract.isBlank()) continue
-                    val year = Regex("\\b(?:19|20)\\d{2}\\b").find(extract)?.value.orEmpty()
-                    val directorMatch = Regex("(?:diretto|diretto\\s+da|regia\\s+di)\\s+([A-ZÀ-Ú][^,.()]{2,45})", RegexOption.IGNORE_CASE)
-                        .find(extract)
-                    val pageId = page.optLong("pageid")
-                    results += FilmSearchResult(
-                        id = "wiki:$pageId",
-                        title = title,
-                        year = year,
-                        director = directorMatch?.groupValues?.getOrNull(1)?.trim().orEmpty(),
-                        overview = extract.take(1100),
-                        sourceUrl = "https://it.wikipedia.org/?curid=$pageId"
-                    )
-                }
-                results
-            }
-        } catch (_: Exception) { emptyList() }
     }
 
     fun streaming(title: String, tmdbToken: String = ""): List<WebSource> {
