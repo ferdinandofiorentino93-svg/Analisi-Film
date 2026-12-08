@@ -226,6 +226,13 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     fun addFilmFromSearch(result:FilmSearchResult){
+        val duplicate=_ui.value.films.firstOrNull{
+            it.title.equals(result.title,ignoreCase=true) && (it.year.isBlank() || result.year.isBlank() || it.year==result.year)
+        }
+        if(duplicate!=null){
+            _ui.update{it.copy(filmSearchError="«"+duplicate.title+"» è già presente nella cineteca.")}
+            return
+        }
         if(!_ui.value.online){
             _ui.update{it.copy(filmSearchError="Attiva la connessione online per recuperare la scheda del film.")}
             return
