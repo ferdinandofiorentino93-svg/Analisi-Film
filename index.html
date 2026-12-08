@@ -109,6 +109,9 @@
     .form-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}
     .note-list{display:grid;gap:10px}
     .note-item{background:#141920;border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+    .note-top{align-items:center}.note-actions{display:flex;gap:5px;flex-shrink:0}.mini-action{border:0;background:transparent;color:#89939f;font-size:10px;padding:3px 5px;border-radius:5px}.mini-action:hover{background:#ffffff10;color:var(--accent2)}
+    .session-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.field .hint{display:block}.btn:disabled{opacity:.42;cursor:not-allowed;transform:none}
+    .backup-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.ai-hint{border-left:2px solid var(--accent);padding:9px 12px;color:var(--muted);font-size:11px;line-height:1.6;margin-top:13px}
     .note-top{display:flex;justify-content:space-between;gap:10px;margin-bottom:7px}
     .note-type{font:9px 'DM Mono',monospace;color:var(--accent2);text-transform:uppercase;letter-spacing:1px}
     .note-time{font:10px 'DM Mono',monospace;color:var(--muted)}
@@ -174,6 +177,7 @@
     <main id="main"></main>
   </div>
 </div>
+<input id="importFile" class="hidden" type="file" accept=".json,application/json" aria-label="Importa backup della cineteca">
 <div id="modalRoot"></div>
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 <div id="toastRoot"></div>
@@ -190,6 +194,8 @@ let debateOutput=null;
 let libraryFilter='all';
 let librarySearch='';
 let selectedRating=0;
+let debateFormat='pubblico';
+let analysisSaveTimer=null;
 let modalReturn=null;
 
 function loadState(){
@@ -200,6 +206,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){to
 function uid(){return 'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function filmById(id){return state.films.find(f=>f.id===id);}
+function activeWatchingFilm(){return filmById(state.activeFilm)||state.films.find(f=>f.status==='watching')||null;}
 function sortedFilms(){return state.films.slice().sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));}
 function statusLabel(s){return s==='seen'?'Visto':s==='watching'?'In visione':'Da vedere';}
 function posterMarkup(f,extra){const src=(f.poster||'').trim();return src?'<img src="'+esc(src)+'" alt="Locandina di '+esc(f.title)+'" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><div class="poster-placeholder" style="display:none">'+esc(f.title)+'</div>':'<div class="poster-placeholder">'+esc(f.title||'Senza titolo')+'</div>';}
@@ -224,7 +231,7 @@ function renderHome(){
   const rated=state.films.filter(f=>f.rating>0);
   const average=rated.length?(rated.reduce((s,f)=>s+Number(f.rating),0)/rated.length).toFixed(1):'—';
   const recent=sortedFilms().slice(0,4);
-  const current=state.films.find(f=>f.status==='watching');
+  const current=activeWatchingFilm();
   let recentHtml=recent.length?'<div class="film-grid">'+recent.map(cardMarkup).join('')+'</div>':emptyStateMarkup('La tua cineteca comincia da qui','Aggiungi il primo film che hai visto, che vuoi vedere o che stai guardando. Ogni scheda diventerà uno spazio per osservazioni, analisi e idee.','<button class="btn primary" data-action="new-film">＋ Aggiungi il primo film</button>');
   return pageHead('IL TUO SGUARDO, IN UN POSTO SOLO','Il cinema lascia tracce.','Un archivio personale per ricordare ciò che hai visto, capire cosa ti ha colpito e trasformare le impressioni in conversazioni.','<button class="btn primary" data-action="new-film">＋ Registra un film</button>')+
     '<div class="stats"><div class="stat"><div class="stat-label">Film visti</div><div class="stat-value">'+seen+'</div><div class="stat-note">NEL TUO ARCHIVIO</div></div><div class="stat"><div class="stat-label">In visione</div><div class="stat-value">'+watching+'</div><div class="stat-note">SESSIONI APERTE</div></div><div class="stat"><div class="stat-label">Da vedere</div><div class="stat-value">'+toWatch+'</div><div class="stat-note">PROSSIME VISIONI</div></div><div class="stat"><div class="stat-label">Voto medio</div><div class="stat-value">'+average+'</div><div class="stat-note">SU '+rated.length+' VALUTAZIONI</div></div></div>'+
@@ -242,16 +249,19 @@ function renderLibrary(){
     '<div class="footer-note">I FILM SONO ORDINATI DAL PIÙ RECENTE MODIFICATO</div>';
 }
 function renderSession(){
-  const active=state.films.find(f=>f.status==='watching')||null;
+  const active=activeWatchingFilm();
   const opts=state.films.map(f=>'<option value="'+esc(f.id)+'" '+(active&&active.id===f.id?'selected':'')+'>'+esc(f.title)+'</option>').join('');
   return pageHead('TACCUINO DI VISIONE','Resta dentro la scena.','Annota ciò che noti mentre guardi: una battuta, un movimento di macchina, un cambio di ritmo, un dubbio. Potrai ritrovare tutto nella scheda del film.','')+
     '<div class="session-layout"><div class="panel"><div class="field"><label>Film della sessione</label><select id="sessionFilm"><option value="">Seleziona un film...</option>'+opts+'</select></div><div class="divider"></div>'+
-    (active?'<div class="eyebrow">IN VISIONE</div><h2>'+esc(active.title)+'</h2><div class="detail-meta">'+esc(active.director||'')+(active.year?' · '+esc(active.year):'')+'</div>':'<div class="eyebrow">NESSUNA SESSIONE APERTA</div><h2>Quale film stai guardando?</h2><p class="smalltext muted">Seleziona un titolo dal menu oppure aggiungi un film e imposta lo stato su “In visione”.</p>')+
+    (active?'<div class="eyebrow">IN VISIONE</div><h2>'+esc(active.title)+'</h2><div class="detail-meta">'+esc(active.director||'')+(active.year?' · '+esc(active.year):'')+'</div><div class="session-controls"><button class="btn small" data-action="open-film-detail" data-id="'+esc(active.id)+'">Apri scheda completa</button><button class="btn small" data-action="finish-session">✓ Segna come visto</button></div><p class="hint" style="margin-top:9px">Puoi cambiare film in qualsiasi momento: la sessione precedente verrà messa in pausa, non segnata come completata.</p>':'<div class="eyebrow">NESSUNA SESSIONE APERTA</div><h2>Quale film stai guardando?</h2><p class="smalltext muted">Seleziona un titolo dal menu oppure aggiungi un film e imposta lo stato su “In visione”.</p>')+
     '<div class="divider"></div><div class="quick-note"><div class="form-grid"><div class="field"><label>Minuto / riferimento temporale</label><input id="sessionTime" placeholder="Es. 00:34:12 oppure scena del treno"></div><div class="field"><label>Tipo di appunto</label><select id="sessionType"><option value="Osservazione">Osservazione</option><option value="Scena">Scena da ricordare</option><option value="Domanda">Domanda</option><option value="Battuta">Dialogo / battuta</option><option value="Emozione">Reazione personale</option><option value="Dettaglio tecnico">Dettaglio tecnico</option></select></div></div><div class="field"><label>Che cosa vuoi annotare?</label><textarea id="sessionText" placeholder="Descrivi brevemente quello che hai notato. Non serve formulare subito un giudizio: registra ciò che ti colpisce..."></textarea></div><div style="display:flex;justify-content:flex-end"><button class="btn primary" data-action="save-session-note" '+(!active?'disabled':'')+'>＋ Salva appunto</button></div></div></div>'+
-    '<div class="panel"><div class="eyebrow">ULTIMI APPUNTI</div><h3>La tua memoria della visione</h3><div id="sessionNotes">'+(active&&active.notes&&active.notes.length?'<div class="note-list">'+active.notes.slice().reverse().slice(0,5).map(noteMarkup).join('')+'</div>':'<p class="smalltext muted">Gli appunti che salverai appariranno qui, in ordine cronologico.</p>')+'</div></div></div>'+
+    '<div class="panel"><div class="eyebrow">ULTIMI APPUNTI</div><h3>La tua memoria della visione</h3><div id="sessionNotes">'+(active&&active.notes&&active.notes.length?'<div class="note-list">'+active.notes.slice().reverse().slice(0,5).map(n=>noteMarkup(n,active.id)).join('')+'</div>':'<p class="smalltext muted">Gli appunti che salverai appariranno qui, in ordine cronologico.</p>')+'</div></div></div>'+
     '<div class="footer-note">PICCOLI DETTAGLI, GRANDI INTERPRETAZIONI · I TUOI APPUNTI VENGONO SALVATI NELLA SCHEDA DEL FILM</div>';
 }
-function noteMarkup(n){return '<div class="note-item"><div class="note-top"><span class="note-type">'+esc(n.type||'Appunto')+'</span><span class="note-time">'+esc(n.time||'')+'</span></div><div class="note-body">'+esc(n.text)+'</div></div>';}
+function noteMarkup(n,filmId){
+  const actions=filmId?'<span class="note-actions"><button class="mini-action" data-action="edit-note" data-id="'+esc(n.id)+'" data-film-id="'+esc(filmId)+'">Modifica</button><button class="mini-action" data-action="delete-note" data-id="'+esc(n.id)+'" data-film-id="'+esc(filmId)+'">Elimina</button></span>':'';
+  return '<div class="note-item"><div class="note-top"><span class="note-type">'+esc(n.type||'Appunto')+'</span><span style="display:flex;align-items:center;gap:8px"><span class="note-time">'+esc(n.time||'')+'</span>'+actions+'</span></div><div class="note-body">'+esc(n.text)+'</div></div>';
+}
 const analysisFields=[
   {section:'Storia e costruzione narrativa',items:[['story','Struttura narrativa','Come è costruito il racconto? Lineare, frammentato, circolare? Quali informazioni vengono trattenute o rivelate?'],['pacing','Ritmo e tensione','Dove accelera o rallenta? Ci sono tempi morti intenzionali? Come viene gestita l’attesa?'],['characters','Personaggi e relazioni','Chi cambia? Chi resta uguale? Quali desideri, contraddizioni e conflitti muovono i personaggi?'],['pointOfView','Punto di vista','Da chi vediamo la storia? Di chi condividiamo le informazioni e di chi ignoriamo la prospettiva?']]},
   {section:'Linguaggio cinematografico',items:[['direction','Regia e messa in scena','Come vengono organizzati corpi, oggetti, spazi e movimenti? Qual è la firma del regista?'],['cinematography','Fotografia e composizione','Luce, colore, inquadrature, profondità e movimenti di macchina contribuiscono al significato?'],['editing','Montaggio','Come si collegano le scene? Il montaggio crea continuità, shock, parallelismi o ambiguità?'],['sound','Suono e colonna sonora','Che ruolo hanno musica, silenzi, rumori e voce? Il suono anticipa o contraddice le immagini?'],['acting','Interpretazioni','Come lavorano gli attori con corpo, gesti, voce e pause? Le interpretazioni sono coerenti con il tono?']]},
@@ -264,7 +274,7 @@ function renderDetail(){
   let content='';
   if(detailTab==='overview')content='<div class="split"><div class="panel"><div class="eyebrow">LA TUA IMPRESSIONE</div><h3>Una prima lettura</h3><p class="smalltext">'+esc(f.synopsis||'Aggiungi una sinossi o una breve descrizione per ricordare di cosa parla il film.')+'</p><div class="divider"></div><div class="eyebrow">IL TUO GIUDIZIO</div><div style="font:30px Playfair Display,serif;color:var(--accent2)">'+(f.rating?'★ '+Number(f.rating).toFixed(1)+' / 5':'— / 5')+'</div><p class="smalltext muted">'+esc(f.reaction||'La tua reazione personale apparirà qui quando completerai l’analisi.')+'</p></div><div class="panel"><div class="eyebrow">SCHEDA TECNICA</div><div class="prompt-list">'+[['Regia',f.director],['Anno',f.year],['Durata',f.duration?f.duration+' min':''],['Paese',f.country],['Genere',f.genre],['Visione',f.watchedAt]].filter(x=>x[1]).map(x=>'<div class="prompt"><b>'+x[0]+'</b>'+esc(x[1])+'</div>').join('')+'</div><div class="divider"></div><button class="btn small" data-action="edit-film" data-id="'+esc(f.id)+'">✎ Modifica scheda</button></div></div>'+
     '<div class="panel" style="margin-top:15px"><div class="eyebrow">DA DOVE RIPARTIRE</div><div class="prompt-list"><div class="prompt"><b>Una domanda narrativa</b>Quale scelta del protagonista determina davvero il corso della storia?</div><div class="prompt"><b>Una scelta formale</b>Se togliessimo musica, colore o montaggio, cambierebbe il significato di una scena?</div><div class="prompt"><b>Una domanda critica</b>Quale punto di vista manca o viene dato per scontato nel film?</div></div></div>';
-  if(detailTab==='notes')content='<div class="panel"><div class="section-head" style="margin-top:0"><h2 style="font-size:21px">Taccuino del film</h2><span class="pill">'+(f.notes||[]).length+' APPUNTI</span></div><div class="form-grid"><div class="field"><label>Riferimento / minuto</label><input id="detailNoteTime" placeholder="Es. 00:42:10"></div><div class="field"><label>Categoria</label><select id="detailNoteType"><option>Osservazione</option><option>Scena</option><option>Domanda</option><option>Battuta</option><option>Emozione</option><option>Dettaglio tecnico</option></select></div><div class="field full"><label>Appunto</label><textarea id="detailNoteText" placeholder="Scrivi un'idea, una scena da ricordare, un dubbio..."></textarea></div></div><div class="form-actions"><button class="btn primary" data-action="save-detail-note">Salva appunto</button></div><div class="divider"></div><div class="note-list">'+((f.notes||[]).length?f.notes.slice().reverse().map(noteMarkup).join(''):'<p class="smalltext muted">Non hai ancora preso appunti su questo film.</p>')+'</div></div>';
+  if(detailTab==='notes')content='<div class="panel"><div class="section-head" style="margin-top:0"><h2 style="font-size:21px">Taccuino del film</h2><span class="pill">'+(f.notes||[]).length+' APPUNTI</span></div><div class="form-grid"><div class="field"><label>Riferimento / minuto</label><input id="detailNoteTime" placeholder="Es. 00:42:10"></div><div class="field"><label>Categoria</label><select id="detailNoteType"><option>Osservazione</option><option>Scena</option><option>Domanda</option><option>Battuta</option><option>Emozione</option><option>Dettaglio tecnico</option></select></div><div class="field full"><label>Appunto</label><textarea id="detailNoteText" placeholder="Scrivi un'idea, una scena da ricordare, un dubbio..."></textarea></div></div><div class="form-actions"><button class="btn primary" data-action="save-detail-note">Salva appunto</button></div><div class="divider"></div><div class="note-list">'+((f.notes||[]).length?f.notes.slice().reverse().map(n=>noteMarkup(n,f.id)).join(''):'<p class="smalltext muted">Non hai ancora preso appunti su questo film.</p>')+'</div></div>';
   if(detailTab==='analysis')content=renderAnalysis(f);
   if(detailTab==='debate')content=renderFilmDebate(f);
   return '<button class="text-link" data-page-link="library" style="padding:0;margin-bottom:22px">← Torna alla cineteca</button><div class="detail-hero"><div class="detail-poster">'+posterMarkup(f)+'</div><div><div class="eyebrow">'+statusLabel(f.status).toUpperCase()+' · SCHEDA DEL FILM</div><h1 class="detail-title">'+esc(f.title)+'</h1><div class="detail-meta">'+[f.director,f.year,f.duration?f.duration+' min':'',f.country].filter(Boolean).map(esc).join(' · ')+'</div><p class="detail-meta" style="margin-top:8px">'+esc(f.genre||'Genere non indicato')+'</p><div class="detail-actions"><button class="btn primary" data-action="edit-film" data-id="'+esc(f.id)+'">✎ Modifica film</button><button class="btn" data-action="open-session">◷ Appunti di visione</button><button class="btn" data-action="delete-film" data-id="'+esc(f.id)+'">Elimina</button></div></div></div><div class="tabbar">'+tabs.map(t=>'<button data-detail-tab="'+t[0]+'" class="'+(detailTab===t[0]?'active':'')+'">'+t[1]+'</button>').join('')+'</div>'+content+'<div class="footer-note">SCHEDA PERSONALE · MODIFICHE SALVATE AUTOMATICAMENTE QUANDO CONFERMI UN APPUNTO O UN’ANALISI</div>';
@@ -272,7 +282,7 @@ function renderDetail(){
 function renderAnalysis(f){
   let fields='';
   analysisFields.forEach(group=>{fields+='<div class="analysis-section-title">'+group.section+'</div>';group.items.forEach(item=>{fields+='<div class="analysis-field"><div class="field"><label>'+item[1]+'</label><textarea data-analysis="'+item[0]+'" placeholder="'+esc(item[2])+'">'+esc((f.analysis||{})[item[0]]||'')+'</textarea></div></div>';});});
-  return '<div class="panel"><div class="section-head" style="margin-top:0"><div><h2 style="font-size:21px">Laboratorio di analisi</h2><p class="smalltext muted">Non è una griglia da riempire per forza: scegli le domande che ti aiutano a costruire una lettura personale.</p></div><span class="pill">16 LENTI DI LETTURA</span></div><div class="analysis-grid">'+fields+'</div><div class="form-actions"><button class="btn primary" data-action="save-analysis">Salva analisi</button></div></div>';
+  return '<div class="panel"><div class="section-head" style="margin-top:0"><div><h2 style="font-size:21px">Laboratorio di analisi</h2><p class="smalltext muted">Non è una griglia da riempire per forza: scegli le domande che ti aiutano a costruire una lettura personale.</p></div><span class="pill">16 LENTI DI LETTURA</span></div><div class="analysis-grid">'+fields+'</div><div class="form-actions"><button class="btn" data-action="copy-analysis-prompt" data-id="'+esc(f.id)+'">✳ Prepara un approfondimento con IA</button><button class="btn primary" data-action="save-analysis">Salva analisi</button></div><div class="ai-hint">Il pulsante prepara un prompt personalizzato con scheda, appunti e analisi. Copialo e incollalo in un assistente IA: l’app non invia i tuoi dati a servizi esterni.</div></div>';
 }
 function reflectionQuestions(f){
   const a=f.analysis||{},notes=f.notes||[];
@@ -285,7 +295,7 @@ function reflectionQuestions(f){
   if(a.ending)questions.push('Il finale è una conclusione coerente o una provocazione? Quali elementi del film permettono di sostenerlo?');
   if(a.weaknesses)questions.push('Le criticità che hai individuato in "'+f.title+'" compromettono il messaggio oppure rendono il film più interessante da discutere?');
   if(a.thesis)questions.push('La tua interpretazione è: "'+short(a.thesis,150)+'". Quale elemento del film potrebbe smentirla?');
-  if(notes.length)questions.push('Tra gli appunti raccolti c’è "'+short(notes[0].text,95)+'". Perché questo dettaglio potrebbe essere più importante di quanto sembri?');
+  if(notes.length){const latest=notes.slice().sort((x,y)=>(y.createdAt||'').localeCompare(x.createdAt||''))[0];questions.push('Nel tuo appunto'+(latest.time?' (riferimento '+latest.time+')':'')+' annoti: "'+short(latest.text,95)+'". Come potrebbe questo dettaglio modificare la lettura del film?');}
   const generic=[
     'Qual è la scena che condensa meglio il senso del film? Tutti nel gruppo le attribuiscono lo stesso significato?',
     'Il film chiede allo spettatore di identificarsi con qualcuno oppure di mantenere una distanza critica?',
@@ -299,24 +309,41 @@ function reflectionQuestions(f){
 function short(s,n){s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s;}
 function filmThesis(f){const a=f.analysis||{};return a.thesis||a.themes||f.reaction||('Una possibile chiave di lettura di "'+f.title+'" può partire dal rapporto tra le scelte narrative e l’esperienza dello spettatore.');}
 function renderFilmDebate(f){
-  return '<div class="split"><div class="debate-card"><div class="eyebrow">TESI DA METTERE ALLA PROVA</div><h3>La tua interpretazione</h3><p>'+esc(filmThesis(f))+'</p></div><div class="debate-card"><div class="eyebrow">MATERIALE DI PARTENZA</div><h3>'+(f.notes||[]).length+' appunti · '+Object.values(f.analysis||{}).filter(Boolean).length+' riflessioni</h3><p>Il dibattito è più ricco quando parte da dettagli concreti, non solo da giudizi generali.</p></div></div><div class="section-head"><h2>Domande per il confronto</h2><button class="btn small" data-action="print-debate">Stampa / PDF</button></div><div class="question-list">'+reflectionQuestions(f).map(q=>'<div class="question">'+esc(q)+'</div>').join('')+'</div><div class="form-actions"><button class="btn" data-action="copy-debate" data-id="'+esc(f.id)+'">⧉ Copia traccia</button><button class="btn primary" data-page-link="debate">Apri officina del dibattito →</button></div>';
+  return '<div class="split"><div class="debate-card"><div class="eyebrow">TESI DA METTERE ALLA PROVA</div><h3>La tua interpretazione</h3><p>'+esc(filmThesis(f))+'</p></div><div class="debate-card"><div class="eyebrow">MATERIALE DI PARTENZA</div><h3>'+(f.notes||[]).length+' appunti · '+Object.values(f.analysis||{}).filter(Boolean).length+' riflessioni</h3><p>Il dibattito è più ricco quando parte da dettagli concreti, non solo da giudizi generali.</p></div></div><div class="section-head"><h2>Domande per il confronto</h2><button class="btn small" data-action="print-debate">Stampa / PDF</button></div><div class="question-list">'+reflectionQuestions(f).map(q=>'<div class="question">'+esc(q)+'</div>').join('')+'</div><div class="form-actions"><button class="btn" data-action="copy-debate" data-id="'+esc(f.id)+'">⧉ Copia traccia</button><button class="btn" data-action="copy-analysis-prompt" data-id="'+esc(f.id)+'">✳ Approfondisci con IA</button><button class="btn primary" data-page-link="debate">Apri officina del dibattito →</button></div>';
 }
 function renderDebate(){
   const candidates=sortedFilms().filter(f=>f.status==='seen'||Object.keys(f.analysis||{}).some(k=>f.analysis[k])||(f.notes||[]).length);
   let selected=filmById(activeFilmId)||candidates[0]||state.films[0];
   const options=state.films.map(f=>'<option value="'+esc(f.id)+'" '+(selected&&selected.id===f.id?'selected':'')+'>'+esc(f.title)+'</option>').join('');
-  const output=selected?buildDebatePack(selected):null;
+  const output=selected?buildDebatePack(selected,debateFormat):null;
   return pageHead('OFFICINA DEL DIBATTITO','Le domande aprono il film.','Trasforma appunti e interpretazioni in una traccia per un confronto pubblico: domande aperte, tesi da verificare, punti di vista alternativi e una possibile scaletta.','')+
-    (state.films.length?'<div class="panel"><div class="form-grid"><div class="field"><label>Film da discutere</label><select id="debateFilm">'+options+'</select></div><div class="field"><label>Tipo di incontro</label><select id="debateFormat"><option value="pubblico">Dibattito pubblico</option><option value="gruppo">Discussione informale</option><option value="circolo">Circolo cinematografico</option><option value="didattico">Incontro didattico</option></select></div></div><div class="form-actions"><button class="btn primary" data-action="generate-debate">✳ Prepara la traccia</button></div></div>'+
+    (state.films.length?'<div class="panel"><div class="form-grid"><div class="field"><label>Film da discutere</label><select id="debateFilm">'+options+'</select></div><div class="field"><label>Tipo di incontro</label><select id="debateFormat"><option value="pubblico" '+(debateFormat==="pubblico"?"selected":"") +'>Dibattito pubblico</option><option value="gruppo" '+(debateFormat==="gruppo"?"selected":"") +'>Discussione informale</option><option value="circolo" '+(debateFormat==="circolo"?"selected":"") +'>Circolo cinematografico</option><option value="didattico" '+(debateFormat==="didattico"?"selected":"") +'>Incontro didattico</option></select></div></div><div class="form-actions"><button class="btn primary" data-action="generate-debate">✳ Prepara la traccia</button></div></div>'+
     (output?'<div id="debateOutput">'+output+'</div>':''):'<div class="empty"><div class="symbol">✳</div><h3>Un dibattito comincia da un film.</h3><p>Registra un titolo e raccogli qualche appunto. Potrai costruire una traccia di confronto partendo dalle tue osservazioni.</p><button class="btn primary" data-action="new-film">＋ Registra il primo film</button></div>')+
     '<div class="panel" style="margin-top:20px"><div class="eyebrow">COME USARE LA TRACCIA</div><div class="prompt-list"><div class="prompt"><b>Aprire</b>Parti da una domanda che non abbia una sola risposta corretta. Evita di anticipare subito la tua interpretazione.</div><div class="prompt"><b>Mettere a confronto</b>Chiedi ai partecipanti di citare scene, inquadrature, battute o scelte formali a sostegno delle proprie letture.</div><div class="prompt"><b>Rilanciare</b>Proponi una lettura opposta: quale elemento del film la sostiene? Che cosa non riesce a spiegare?</div><div class="prompt"><b>Chiudere</b>Raccogli ciò che è cambiato nella percezione del film dopo il confronto.</div></div></div>'+
     '<div class="footer-note">LE DOMANDE SONO SPUNTI GUIDATI COSTRUITI DAI TUOI APPUNTI E DALLA TUA ANALISI, NON UN GIUDIZIO AUTOMATICO SUL FILM</div>';
 }
-function buildDebatePack(f){
-  const qs=reflectionQuestions(f);
-  const a=f.analysis||{};
-  const thesis=filmThesis(f);
-  return '<div class="section-head"><h2>Traccia di discussione</h2><span class="pill">'+esc(f.title.toUpperCase())+'</span></div><div class="debate-card"><div class="eyebrow">APERTURA · 5 MINUTI</div><h3>Una domanda per rompere il ghiaccio</h3><p>Qual è l’immagine, la scena o la sensazione che vi è rimasta più impressa? Provate a descriverla senza interpretarla subito.</p></div><div class="split" style="margin-top:13px"><div class="debate-card"><div class="eyebrow">IPOTESI INTERPRETATIVA</div><h3>Una tesi da discutere</h3><p>'+esc(thesis)+'</p></div><div class="debate-card"><div class="eyebrow">CONTROTESI</div><h3>Provate a ribaltarla</h3><p>Un’altra lettura potrebbe sostenere che il film non affermi una tesi precisa, ma metta in scena una contraddizione senza risolverla. Quali dettagli confermano o indeboliscono questa posizione?</p></div></div><div class="section-head"><h2>Domande guida</h2><span class="muted smalltext">Scegli quelle più adatte al gruppo</span></div><div class="question-list">'+qs.map(q=>'<div class="question">'+esc(q)+'</div>').join('')+'</div><div class="section-head"><h2>Possibili piste di approfondimento</h2></div><div class="split"><div class="panel"><div class="eyebrow">LINGUAGGIO</div><p class="smalltext">'+esc(a.cinematography||a.direction||'Scegliete una scena e discutete come inquadratura, luce, colore e movimento guidano lo sguardo dello spettatore.')+'</p></div><div class="panel"><div class="eyebrow">CONTESTO E SGUARDO</div><p class="smalltext">'+esc(a.context||a.themes||'Quali valori e quali rapporti di potere vengono rappresentati? Chi ha voce e chi resta ai margini?')+'</p></div></div><div class="panel" style="margin-top:14px"><div class="eyebrow">CHIUSURA · 5 MINUTI</div><h3>Una domanda finale</h3><p class="smalltext">Dopo aver ascoltato le altre interpretazioni, c’è un elemento del film che oggi leggereste diversamente? Quale e perché?</p></div><div class="form-actions"><button class="btn" data-action="copy-debate" data-id="'+esc(f.id)+'">⧉ Copia traccia completa</button><button class="btn" data-action="print-debate">Stampa / salva PDF</button></div>';
+function buildDebatePack(f,format){
+  const a=f.analysis||{}, qs=reflectionQuestions(f), thesis=filmThesis(f);
+  const formats={
+    pubblico:{label:'Dibattito pubblico',duration:'45–60 minuti',plan:[['Apertura','5 min · Una scena o un’immagine rimasta impressa, senza interpretarla subito.'],['Lettura condivisa','10 min · Ricostruite i temi e le scelte formali a partire da esempi concreti.'],['Confronto','20–30 min · Mettete in dialogo tesi opposte e prospettive dei personaggi.'],['Chiusura','5–10 min · Che cosa è cambiato nella vostra interpretazione?']]},
+    gruppo:{label:'Discussione informale',duration:'25–35 minuti',plan:[['Giro iniziale','5 min · Ognuno sceglie una scena o un’impressione.'],['Scambio libero','10–20 min · Confrontate reazioni, motivazioni e momenti controversi.'],['Rilancio','5 min · Cercate una lettura alternativa.'],['Chiusura','5 min · Una cosa che vi portate via dal film.']]},
+    circolo:{label:'Circolo cinematografico',duration:'60–75 minuti',plan:[['Contesto e forma','10 min · Inquadrate il film e il suo linguaggio.'],['Analisi collettiva','15 min · Narrazione, regia, recitazione, montaggio e suono.'],['Tesi e controtesi','25–35 min · Discutete i significati e le ambiguità con esempi.'],['Sintesi critica','10 min · Valutate cosa funziona, cosa resiste e cosa resta aperto.']]},
+    didattico:{label:'Incontro didattico',duration:'45–55 minuti',plan:[['Osservazione','8 min · Descrivete una scena senza formulare giudizi.'],['Lettura guidata','12 min · Collegate scelte tecniche ed effetti sullo spettatore.'],['Discussione','20 min · Argomentate interpretazioni diverse con prove dal film.'],['Restituzione','5–10 min · Una domanda ancora aperta e una conclusione personale.']]}
+  };
+  const cfg=formats[format]||formats.pubblico;
+  const noteList=(f.notes||[]).slice().sort((x,y)=>(y.createdAt||'').localeCompare(x.createdAt||'')).slice(0,4);
+  const evidence=noteList.length?'<div class="panel" style="margin-top:14px"><div class="eyebrow">APPUNTI DA PORTARE NELLA DISCUSSIONE</div><div class="note-list">'+noteList.map(n=>'<div class="note-item"><div class="note-top"><span class="note-type">'+esc(n.type||'Appunto')+'</span><span class="note-time">'+esc(n.time||'')+'</span></div><div class="note-body">'+esc(n.text)+'</div></div>').join('')+'</div></div>':'';
+  const plan=cfg.plan.map(p=>'<div class="prompt"><b>'+p[0]+'</b>'+p[1]+'</div>').join('');
+  return '<div class="section-head"><div><h2>Traccia di discussione</h2><p class="smalltext muted">'+esc(cfg.label)+' · '+esc(cfg.duration)+'</p></div><span class="pill">'+esc(f.title.toUpperCase())+'</span></div>'+
+    '<div class="debate-card"><div class="eyebrow">APERTURA · DOMANDA PER TUTTI</div><h3>Da quale immagine cominciamo?</h3><p>Qual è la scena, il suono o il gesto che vi è rimasto più impresso? Descrivetelo prima di spiegare che cosa significa per voi.</p></div>'+
+    '<div class="split" style="margin-top:13px"><div class="debate-card"><div class="eyebrow">IPOTESI INTERPRETATIVA</div><h3>Una tesi da mettere alla prova</h3><p>'+esc(thesis)+'</p></div><div class="debate-card"><div class="eyebrow">CONTROTESI</div><h3>Provate a ribaltarla</h3><p>Un’altra lettura potrebbe sostenere che il film non proponga una tesi univoca, ma metta in scena una contraddizione senza risolverla. Quali dettagli confermano o indeboliscono questa posizione?</p></div></div>'+
+    '<div class="section-head"><h2>Domande guida</h2><span class="muted smalltext">Scegli quelle adatte al gruppo</span></div><div class="question-list">'+qs.map(q=>'<div class="question">'+esc(q)+'</div>').join('')+'</div>'+
+    evidence+
+    '<div class="section-head"><h2>Scaletta suggerita</h2><span class="pill">'+esc(cfg.duration)+'</span></div><div class="panel"><div class="prompt-list">'+plan+'</div></div>'+
+    '<div class="split" style="margin-top:14px"><div class="panel"><div class="eyebrow">LINGUAGGIO CINEMATOGRAFICO</div><p class="smalltext">'+esc(a.cinematography||a.direction||'Scegliete una scena e discutete come inquadratura, luce, colore e movimento guidano lo sguardo dello spettatore.')+'</p></div><div class="panel"><div class="eyebrow">CONTESTO E SGUARDO</div><p class="smalltext">'+esc(a.context||a.themes||'Quali valori e quali rapporti di potere vengono rappresentati? Chi ha voce e chi resta ai margini?')+'</p></div></div>'+
+    '<div class="panel" style="margin-top:14px"><div class="eyebrow">CHIUSURA</div><h3>Una domanda da lasciare aperta</h3><p class="smalltext">Dopo aver ascoltato le altre interpretazioni, c’è un elemento del film che oggi leggereste diversamente? Quale e perché?</p></div>'+
+    '<div class="ai-hint">La traccia collega le tue annotazioni e le tue risposte alle domande di analisi. Non pretende di stabilire un significato definitivo del film: le ipotesi sono materiale da discutere.</div>'+
+    '<div class="form-actions"><button class="btn" data-action="copy-debate" data-id="'+esc(f.id)+'">⧉ Copia traccia completa</button><button class="btn" data-action="copy-analysis-prompt" data-id="'+esc(f.id)+'">✳ Approfondisci con IA</button><button class="btn" data-action="print-debate">Stampa / salva PDF</button></div>';
 }
 function showFilmForm(id){
   const f=id?filmById(id):null;selectedRating=f?Number(f.rating||0):0;
@@ -338,8 +365,8 @@ function showFilmForm(id){
   document.getElementById('modalRoot').innerHTML=content;
   document.getElementById('filmForm').addEventListener('submit',function(e){
     e.preventDefault();const fd=new FormData(e.target);const data=Object.fromEntries(fd.entries());data.year=data.year?Number(data.year):'';data.duration=data.duration?Number(data.duration):'';data.rating=selectedRating;
-    if(f){Object.assign(f,data,{updatedAt:new Date().toISOString()});}
-    else{const film=Object.assign({id:uid(),notes:[],analysis:{},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()},data);state.films.push(film);activeFilmId=film.id;}
+    if(f){Object.assign(f,data,{updatedAt:new Date().toISOString()});if(f.status==='watching')state.activeFilm=f.id;else if(state.activeFilm===f.id)state.activeFilm=null;}
+    else{const film=Object.assign({id:uid(),notes:[],analysis:{},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()},data);state.films.push(film);activeFilmId=film.id;if(film.status==='watching')state.activeFilm=film.id;}
     save();closeModal();toast(f?'Scheda aggiornata':'Film aggiunto alla cineteca');render();
   });
   document.getElementById('ratingStars').addEventListener('click',function(e){const b=e.target.closest('[data-rating]');if(!b)return;selectedRating=Number(b.dataset.rating);this.querySelectorAll('.star').forEach(s=>s.classList.toggle('selected',Number(s.dataset.rating)<=selectedRating));});
@@ -349,23 +376,28 @@ function toast(msg){const root=document.getElementById('toastRoot');root.innerHT
 function bindPageEvents(){
   const ls=document.getElementById('librarySearch');if(ls)ls.addEventListener('input',e=>{librarySearch=e.target.value;const pos=e.target.selectionStart;render();const n=document.getElementById('librarySearch');n.focus();n.setSelectionRange(pos,pos);});
   const lf=document.getElementById('libraryFilter');if(lf)lf.addEventListener('change',e=>{libraryFilter=e.target.value;render();});
-  const sf=document.getElementById('sessionFilm');if(sf)sf.addEventListener('change',e=>{const f=filmById(e.target.value);if(f){state.films.forEach(x=>{if(x.status==='watching'&&x.id!==f.id)x.status='seen';});f.status='watching';state.activeFilm=f.id;save();render();}});
+  const sf=document.getElementById('sessionFilm');if(sf)sf.addEventListener('change',e=>{const f=filmById(e.target.value);if(f){const previous=activeWatchingFilm();if(previous&&previous.id!==f.id&&previous.status==='watching')previous.status='watchlist';f.status='watching';state.activeFilm=f.id;save();render();}});
   const df=document.getElementById('debateFilm');if(df)df.addEventListener('change',e=>{activeFilmId=e.target.value;render();});
   document.querySelectorAll('[data-page-link]').forEach(b=>b.addEventListener('click',()=>setPage(b.dataset.pageLink)));
   document.querySelectorAll('[data-detail-tab]').forEach(b=>b.addEventListener('click',()=>{detailTab=b.dataset.detailTab;render();}));
   document.querySelectorAll('[data-open-film]').forEach(b=>b.addEventListener('click',()=>{activeFilmId=b.dataset.openFilm;detailTab='overview';page='detail';render();}));
-  document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>handleAction(b.dataset.action,b.dataset.id)));
-  const dnt=document.querySelectorAll('[data-analysis]');dnt.forEach(el=>el.addEventListener('blur',()=>saveAnalysis(false)));
+  document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>handleAction(b.dataset.action,b.dataset.id,b.dataset.filmId)));
+  const dnt=document.querySelectorAll('[data-analysis]');dnt.forEach(el=>{el.addEventListener('input',()=>{clearTimeout(analysisSaveTimer);analysisSaveTimer=setTimeout(()=>saveAnalysis(false),450);});el.addEventListener('blur',()=>saveAnalysis(false));});
 }
-function handleAction(action,id){
+function handleAction(action,id,filmId){
   if(action==='new-film')showFilmForm();
   if(action==='edit-film')showFilmForm(id||activeFilmId);
   if(action==='close-modal')closeModal();
-  if(action==='open-session'){const f=filmById(activeFilmId);if(f&&f.status!=='watching'){state.films.forEach(x=>{if(x.status==='watching'&&x.id!==f.id)x.status='seen';});f.status='watching';state.activeFilm=f.id;save();}page='session';render();}
+  if(action==='open-session'){const f=filmById(activeFilmId);if(f&&f.status!=='watching'){const previous=activeWatchingFilm();if(previous&&previous.id!==f.id&&previous.status==='watching')previous.status='watchlist';f.status='watching';state.activeFilm=f.id;save();}page='session';render();}
+  if(action==='open-film-detail'){activeFilmId=id||activeFilmId;detailTab='overview';page='detail';render();}
+  if(action==='finish-session')finishSession();
+  if(action==='edit-note')editNote(id,filmId);
+  if(action==='delete-note')deleteNote(id,filmId);
+  if(action==='copy-analysis-prompt')copyAnalysisPrompt(id||activeFilmId);
   if(action==='save-session-note')saveSessionNote();
   if(action==='save-detail-note')saveDetailNote();
   if(action==='save-analysis')saveAnalysis(true);
-  if(action==='generate-debate'){const f=filmById(document.getElementById('debateFilm').value);if(f){activeFilmId=f.id;render();toast('Traccia aggiornata');}}
+  if(action==='generate-debate'){const f=filmById(document.getElementById('debateFilm').value);if(f){activeFilmId=f.id;debateFormat=document.getElementById('debateFormat').value;render();toast('Traccia aggiornata');}}
   if(action==='delete-film')deleteFilm(id||activeFilmId);
   if(action==='export')exportData();
   if(action==='import')document.getElementById('importFile').click();
@@ -373,9 +405,22 @@ function handleAction(action,id){
   if(action==='copy-debate')copyDebate(id||activeFilmId);
 }
 function saveSessionNote(){
-  const f=state.films.find(x=>x.status==='watching');if(!f){toast('Apri prima una sessione selezionando un film');return;}
+  const f=activeWatchingFilm();if(!f){toast('Apri prima una sessione selezionando un film');return;}
   const text=document.getElementById('sessionText').value.trim();if(!text){toast('Scrivi prima il tuo appunto');return;}
   f.notes=f.notes||[];f.notes.push({id:uid(),time:document.getElementById('sessionTime').value.trim()||new Date().toLocaleString('it-IT'),type:document.getElementById('sessionType').value,text:text,createdAt:new Date().toISOString()});f.updatedAt=new Date().toISOString();save();render();toast('Appunto salvato nella scheda di '+f.title);
+}
+function finishSession(){
+  const f=activeWatchingFilm();if(!f){toast('Non c’è una sessione da concludere');return;}
+  f.status='seen';if(!f.watchedAt)f.watchedAt=new Date().toISOString().slice(0,10);f.updatedAt=new Date().toISOString();state.activeFilm=null;save();render();toast('Visione conclusa: '+f.title+' è stato segnato come visto');
+}
+function editNote(noteId,filmId){
+  const f=filmById(filmId),n=f&&(f.notes||[]).find(x=>x.id===noteId);if(!n)return;
+  const updated=prompt('Modifica il tuo appunto',n.text||'');if(updated===null)return;if(!updated.trim()){toast('L’appunto non può essere vuoto');return;}
+  n.text=updated.trim();n.updatedAt=new Date().toISOString();f.updatedAt=new Date().toISOString();save();render();toast('Appunto aggiornato');
+}
+function deleteNote(noteId,filmId){
+  const f=filmById(filmId);if(!f)return;const n=(f.notes||[]).find(x=>x.id===noteId);if(!n)return;
+  if(!confirm('Eliminare questo appunto?'))return;f.notes=f.notes.filter(x=>x.id!==noteId);f.updatedAt=new Date().toISOString();save();render();toast('Appunto eliminato');
 }
 function saveDetailNote(){
   const f=filmById(activeFilmId),text=document.getElementById('detailNoteText').value.trim();if(!f||!text){toast('Scrivi prima il tuo appunto');return;}
@@ -392,6 +437,16 @@ function deleteFilm(id){
   if(!confirm('Eliminare "'+f.title+'" e tutti i suoi appunti?'))return;
   state.films=state.films.filter(x=>x.id!==id);if(state.activeFilm===id)state.activeFilm=null;activeFilmId=null;page='library';save();render();toast('Film eliminato');
 }
+function buildAnalysisPrompt(f){
+  const a=f.analysis||{};const populated=Object.entries(a).filter(([,v])=>String(v||'').trim()).map(([k,v])=>k+': '+v);
+  const notes=(f.notes||[]).slice().sort((x,y)=>(x.createdAt||'').localeCompare(y.createdAt||'')).map(n=>'['+(n.time||'senza riferimento')+' · '+(n.type||'appunto')+'] '+n.text);
+  return 'Agisci come un critico cinematografico e facilitatore di discussione, con attenzione al linguaggio del cinema. Aiutami ad approfondire il film qui sotto partendo dai miei appunti.\n\nFILM\nTitolo: '+f.title+'\nRegia: '+(f.director||'non indicata')+'\nAnno: '+(f.year||'non indicato')+'\nPaese: '+(f.country||'non indicato')+'\nGenere: '+(f.genre||'non indicato')+'\nDurata: '+(f.duration?f.duration+' minuti':'non indicata')+'\nSinossi inserita da me: '+(f.synopsis||'non disponibile')+'\n\nMIA REAZIONE\n'+(f.reaction||'non inserita')+'\n\nAPPUNTI DURANTE LA VISIONE\n'+(notes.length?notes.join('\n'):'nessun appunto')+'\n\nANALISI PERSONALE\n'+(populated.length?populated.join('\n'):'non ancora compilata')+'\n\nIL TUO COMPITO\n1. Restituisci una lettura critica articolata senza limitarti a riassumere la trama.\n2. Distingui sempre i fatti verificabili dalle interpretazioni possibili; non inventare scene, dialoghi, intenzioni del regista o dati produttivi. Se mancano elementi, dichiaralo e fammi domande.\n3. Collega le osservazioni sul linguaggio cinematografico ai temi e all’esperienza dello spettatore.\n4. Individua almeno due interpretazioni alternative e una controtesi credibile rispetto alla mia.\n5. Evidenzia eventuali contraddizioni, punti ciechi o aspetti che potrei aver trascurato, con tono costruttivo.\n6. Prepara 8 domande aperte adatte a un dibattito pubblico, ciascuna collegata a un elemento concreto riportato nei miei appunti o nella mia analisi.\n7. Concludi con una scaletta di discussione di 45 minuti e 3 domande di approfondimento per il moderatore.\n\nNon dare per scontato che la mia interpretazione sia corretta: aiutami a metterla alla prova.';
+}
+async function copyAnalysisPrompt(id){const f=filmById(id);if(!f)return;await copyText(buildAnalysisPrompt(f),'Prompt di analisi copiato');}
+async function copyText(text,message){
+  try{await navigator.clipboard.writeText(text);toast(message||'Testo copiato negli appunti');}
+  catch(e){const area=document.createElement('textarea');area.value=text;document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();toast(ok?(message||'Testo copiato negli appunti'):'Copia non riuscita: seleziona e copia il testo manualmente');}
+}
 function debateText(f){
   const qs=reflectionQuestions(f),a=f.analysis||[];
   let text='FUORI CAMPO — TRACCIA DI DIBATTITO\n'+f.title+(f.year?' ('+f.year+')':'')+'\n\nTESI DA DISCUTERE\n'+filmThesis(f)+'\n\nDOMANDE GUIDA\n';
@@ -405,14 +460,15 @@ async function copyDebate(id){
   catch(e){const area=document.createElement('textarea');area.value=text;document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();toast('Traccia copiata');}
 }
 function exportData(){
-  const blob=new Blob([JSON.stringify({app:'Fuori Campo',version:1,exportedAt:new Date().toISOString(),films:state.films},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'Fuori Campo',version:2,exportedAt:new Date().toISOString(),films:state.films},null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fuori-campo-archivio-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href);toast('Archivio esportato');
 }
 function importData(file){
-  const reader=new FileReader();reader.onload=function(){try{const data=JSON.parse(reader.result);if(!data||!Array.isArray(data.films))throw new Error('Formato non valido');if(!confirm('Importare '+data.films.length+' film? I titoli con lo stesso ID verranno aggiornati.'))return;const map=new Map(state.films.map(f=>[f.id,f]));data.films.forEach(f=>{if(!f.id)f.id=uid();map.set(f.id,f);});state.films=Array.from(map.values());save();render();toast('Archivio importato');}catch(e){toast('File non valido: impossibile importare');}};reader.readAsText(file);
+  const reader=new FileReader();reader.onload=function(){try{const data=JSON.parse(reader.result);if(!data||!Array.isArray(data.films))throw new Error('Formato non valido');const incoming=data.films.filter(f=>f&&typeof f==='object'&&String(f.title||'').trim());if(!confirm('Importare '+incoming.length+' film? Le schede con lo stesso ID verranno aggiornate; le altre saranno aggiunte.'))return;const map=new Map(state.films.map(f=>[f.id||uid(),f]));incoming.forEach(raw=>{const f=Object.assign({notes:[],analysis:{}},raw);if(!f.id)f.id=uid();if(!Array.isArray(f.notes))f.notes=[];if(!f.analysis||typeof f.analysis!=='object')f.analysis={};map.set(f.id,f);});state.films=Array.from(map.values());save();render();toast('Archivio importato');}catch(e){toast('File non valido: impossibile importare');}};reader.readAsText(file);
 }
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)setPage(b.dataset.page);});
 document.getElementById('newFilmBtn').addEventListener('click',()=>showFilmForm());
+const importInput=document.getElementById('importFile');if(importInput)importInput.addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)importData(file);e.target.value='';});
 document.getElementById('globalSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){librarySearch=e.target.value;setPage('library');}});
 document.getElementById('importFile').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)importData(file);e.target.value='';});
 document.getElementById('modalRoot').addEventListener('click',e=>{if(e.target.id==='filmModal')closeModal();});
