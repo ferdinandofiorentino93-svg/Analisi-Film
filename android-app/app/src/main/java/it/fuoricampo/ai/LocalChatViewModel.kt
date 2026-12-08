@@ -126,7 +126,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
         val q=question.trim().ifBlank{"Aiutami a mettere a fuoco la mia interpretazione."}
         val visible="Parliamo di ${film.title}: $q"
-        val viewingNotes=film.timeline.sortedBy{it.createdAt}.joinToString("\\n"){note->
+        val viewingNotes=film.timeline.sortedBy{it.createdAt}.joinToString("\n"){note->
             "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text}"
         }
         val prompt="""
