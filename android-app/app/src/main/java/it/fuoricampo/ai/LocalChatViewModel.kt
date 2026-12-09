@@ -40,11 +40,14 @@ data class AiUiState(
     val filmDiscussionFilmId:String="",
     val filmDiscussionMessages:List<ChatLine> = emptyList(),
     val dialogueSessions:List<DialogueSession> = emptyList(),
+    val courseNotes:List<CourseNote> = emptyList(),
     val activeDialogueSessionId:String="",
     val modelName:String="Nessun modello",
     val canUpgradeModel:Boolean=true,
     val hasModelFile:Boolean=false,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
+    val streamingDetail:StreamingTitleDetail?=null,
+    val streamingMediaType:String="movie",
     val streamingError:String?=null
 )
 
@@ -179,6 +182,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             filmDiscussionMessages=initialActiveDialogueSession?.takeIf{it.mode=="film"}?.messages.orEmpty(),
             dialogueSessions=restoredDialogueSessions,
             activeDialogueSessionId=initialActiveDialogueSessionId,
+            courseNotes=restoreCourseNotes(),
             online=prefs.getBoolean("online",true),
             modelName=preferredModel()?.second ?: "Nessun modello",
             canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
@@ -493,24 +497,39 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         return triggers.any{q.contains(it)}
     }
 
-    fun findStreaming(rawTitle:String){
+    fun findStreaming(rawTitle:String,mediaType:String="movie"){
         val title=rawTitle.trim()
         if(title.isBlank())return
+        val normalizedType=if(mediaType=="tv")"tv" else "movie"
         if(!_ui.value.online){
-            _ui.update{it.copy(streamingLoading=false,streamingTitle=title,streamingResults=emptyList(),streamingError="Attiva la connessione online nelle Impostazioni per cercare le piattaforme.")}
+            _ui.update{it.copy(
+                streamingLoading=false,streamingTitle=title,streamingMediaType=normalizedType,
+                streamingDetail=null,streamingResults=emptyList(),
+                streamingError="Attiva la connessione online nelle Impostazioni per cercare le piattaforme."
+            )}
             return
         }
-        _ui.update{it.copy(streamingLoading=true,streamingTitle=title,streamingResults=emptyList(),streamingError=null)}
+        _ui.update{it.copy(
+            streamingLoading=true,streamingTitle=title,streamingMediaType=normalizedType,
+            streamingDetail=null,streamingResults=emptyList(),streamingError=null
+        )}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val results=research.streaming(title,tmdbToken())
-                main{_ui.update{it.copy(streamingLoading=false,streamingResults=results,streamingError=if(results.isEmpty())"Nessuna disponibilità trovata. Prova la ricerca su JustWatch Italia." else null)}}
+                val lookup=research.streaming(title,normalizedType,tmdbToken())
+                main{_ui.update{it.copy(
+                    streamingLoading=false,
+                    streamingDetail=lookup.detail,
+                    streamingResults=lookup.providers,
+                    streamingError=if(lookup.providers.isEmpty())"Nessuna disponibilità trovata. Prova la ricerca su JustWatch Italia." else null
+                )}}
             }catch(e:Exception){
-                main{_ui.update{it.copy(streamingLoading=false,streamingError=e.message ?: "Ricerca non riuscita")}}
+                main{_ui.update{it.copy(
+                    streamingLoading=false,streamingDetail=null,
+                    streamingError=e.message ?: "Ricerca non riuscita"
+                )}}
             }
         }
     }
-
     fun searchFilmCatalog(rawQuery:String){
         val query=rawQuery.trim()
         if(query.isBlank())return
@@ -537,7 +556,9 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     fun addFilmFromSearch(result:FilmSearchResult){
         val duplicate=_ui.value.films.firstOrNull{
-            it.title.equals(result.title,ignoreCase=true) && (it.year.isBlank() || result.year.isBlank() || it.year==result.year)
+            it.mediaType==result.mediaType &&
+                it.title.equals(result.title,ignoreCase=true) &&
+                (it.year.isBlank() || result.year.isBlank() || it.year==result.year)
         }
         if(duplicate!=null){
             _ui.update{it.copy(filmSearchError="«"+duplicate.title+"» è già presente nella cineteca.")}
@@ -554,6 +575,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 val film=FilmEntry(
                     id=UUID.randomUUID().toString(),
                     title=enriched.title,
+                    mediaType=enriched.mediaType,
                     year=enriched.year,
                     director=enriched.director,
                     watchedAt=java.time.LocalDate.now().toString(),
@@ -610,6 +632,56 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(completedLessons=next)}
         prefs.edit().putString("completed_lessons",JSONArray(next.toList()).toString()).apply()
     }
+
+    fun saveCourseNote(lessonId:String,rawText:String){
+        val text=rawText.trim()
+        if(text.isBlank())return
+        val lessonExists=(CinemaCourse.lessons+WorldCinemaCourse.regions.flatMap{it.countries}.flatMap{it.lessons})
+            .any{it.id==lessonId}
+        if(!lessonExists)return
+        val note=CourseNote(
+            id=UUID.randomUUID().toString(),
+            lessonId=lessonId,
+            text=text,
+            createdAt=java.time.Instant.now().toString()
+        )
+        val next=listOf(note)+_ui.value.courseNotes
+        _ui.update{it.copy(courseNotes=next)}
+        persistCourseNotes(next)
+    }
+
+    fun deleteCourseNote(noteId:String){
+        val next=_ui.value.courseNotes.filterNot{it.id==noteId}
+        _ui.update{it.copy(courseNotes=next)}
+        persistCourseNotes(next)
+    }
+
+    private fun persistCourseNotes(notes:List<CourseNote>){
+        val array=JSONArray()
+        notes.forEach{note->
+            array.put(JSONObject()
+                .put("id",note.id)
+                .put("lessonId",note.lessonId)
+                .put("text",note.text)
+                .put("createdAt",note.createdAt))
+        }
+        prefs.edit().putString("course_notes",array.toString()).apply()
+    }
+
+    private fun restoreCourseNotes():List<CourseNote> = try{
+        val array=JSONArray(prefs.getString("course_notes","[]"))
+        (0 until array.length()).mapNotNull{index->
+            val row=array.optJSONObject(index)?:return@mapNotNull null
+            val lessonId=row.optString("lessonId")
+            val text=row.optString("text")
+            if(lessonId.isBlank()||text.isBlank())null else CourseNote(
+                id=row.optString("id").ifBlank{UUID.randomUUID().toString()},
+                lessonId=lessonId,
+                text=text,
+                createdAt=row.optString("createdAt").ifBlank{java.time.Instant.now().toString()}
+            )
+        }.sortedByDescending{it.createdAt}
+    }catch(_:Exception){emptyList()}
 
     fun startNewDialogue(mode:String="free",title:String="",filmId:String=""):String{
         if(_ui.value.busy)return ""
@@ -855,6 +927,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             FilmEntry(
                 id=o.optString("id",UUID.randomUUID().toString()),
                 title=o.optString("title"),
+                mediaType=o.optString("mediaType","movie").ifBlank{"movie"},
                 year=o.optString("year"),
                 director=o.optString("director"),
                 opinion=o.optString("opinion"),
@@ -880,7 +953,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val a=JSONArray()
         _ui.value.films.forEach{f->
             a.put(JSONObject()
-                .put("id",f.id).put("title",f.title).put("year",f.year).put("director",f.director)
+                .put("id",f.id).put("title",f.title).put("mediaType",f.mediaType).put("year",f.year).put("director",f.director)
                 .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt)
                 .put("genres",f.genres).put("country",f.country).put("synopsis",f.synopsis)
                 .put("posterUrl",f.posterUrl).put("sourceUrl",f.sourceUrl)
