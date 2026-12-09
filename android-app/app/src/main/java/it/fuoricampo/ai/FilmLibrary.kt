@@ -19,6 +19,10 @@ data class FilmSearchResult(
     val country: String = "",
     val overview: String = "",
     val posterUrl: String = "",
+    val runtimeLabel: String = "",
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+    val seriesStatus: String = "",
     val sourceUrl: String = ""
 )
 
@@ -31,8 +35,14 @@ data class StreamingTitleDetail(
     val overview: String = "",
     val posterUrl: String = "",
     val genres: String = "",
+    val country: String = "",
+    val creators: String = "",
     val rating: Double = 0.0,
-    val runtimeLabel: String = ""
+    val runtimeLabel: String = "",
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+    val seriesStatus: String = "",
+    val catalogId: String = ""
 )
 
 data class StreamingLookup(
@@ -62,6 +72,11 @@ data class FilmEntry(
     val synopsis: String = "",
     val posterUrl: String = "",
     val sourceUrl: String = "",
+    val catalogId: String = "",
+    val runtimeLabel: String = "",
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+    val seriesStatus: String = "",
     val timeline: List<FilmNote> = emptyList()
 )
 
