@@ -382,6 +382,8 @@ class FilmResearch {
                     val result = mutableListOf<WebSource>()
                     val categories = listOf(
                         "flatrate" to "Incluso in abbonamento",
+                        "free" to "Gratuito",
+                        "ads" to "Gratuito con pubblicità",
                         "rent" to "Noleggio",
                         "buy" to "Acquisto digitale"
                     )
