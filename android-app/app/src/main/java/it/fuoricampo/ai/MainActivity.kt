@@ -100,6 +100,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var dialogueHub by remember{mutableStateOf(true)}
     var showDialogueFilmPicker by remember{mutableStateOf(false)}
     var requestedCourseLessonId by remember{mutableStateOf("")}
+    var archiveSearchQuery by remember{mutableStateOf("")}
     var showOnboarding by remember{
         mutableStateOf(!context.getSharedPreferences("fuori_campo_ai",android.content.Context.MODE_PRIVATE)
             .getBoolean("onboarding_completed",false))
@@ -163,7 +164,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         modifier=Modifier.fillMaxSize()
                     )
                     tab==1->ArchiveScreen(
-                        state,
+                        s=state,
                         onAdd={showFilmSearch=true},
                         onEdit={editingFilm=it},
                         onDelete={vm.deleteFilm(it)},
@@ -173,7 +174,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                                 discussionFilmId=it;dialogueMode="film";dialogueHub=false;tab=3
                             }
                         },
-                        Modifier.fillMaxSize()
+                        onStreaming={title,type->vm.findStreaming(title,type);tab=5},
+                        initialSearch=archiveSearchQuery,
+                        onSearchConsumed={archiveSearchQuery=""},
+                        modifier=Modifier.fillMaxSize()
                     )
                     tab==2->ViewingNotesScreen(
                         state,
@@ -255,7 +259,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                                 dialogueMode="free";dialogueHub=false;tab=3
                             }
                         },
-                        onOpenArchive={tab=1},
+                        onOpenArchive={
+                            archiveSearchQuery=state.streamingDetail?.title?.takeIf{it.isNotBlank()} ?: state.streamingTitle
+                            tab=1
+                        },
                         modifier=Modifier.fillMaxSize()
                     )
                 }
@@ -1157,9 +1164,18 @@ private fun ArchiveScreen(
     onEdit:(FilmEntry)->Unit,
     onDelete:(String)->Unit,
     onDiscuss:(String)->Unit,
+    onStreaming:(String,String)->Unit,
+    initialSearch:String,
+    onSearchConsumed:()->Unit,
     modifier:Modifier
 ){
-    var search by remember{mutableStateOf("")}
+    var search by remember(initialSearch){mutableStateOf(initialSearch)}
+    LaunchedEffect(initialSearch){
+        if(initialSearch.isNotBlank()){
+            search=initialSearch
+            onSearchConsumed()
+        }
+    }
     var filter by remember{mutableStateOf("Tutti")}
     var typeFilter by remember{mutableStateOf("Tutti")}
     val ratedCount=s.films.count{it.rating>0}
@@ -1376,6 +1392,10 @@ private fun ArchiveScreen(
                                         onClick={onDiscuss(film.id)},
                                         contentPadding=PaddingValues(horizontal=5.dp,vertical=3.dp)
                                     ){Text("Dialoga",color=Copper,style=MaterialTheme.typography.labelMedium)}
+                                    TextButton(
+                                        onClick={onStreaming(film.title,film.mediaType)},
+                                        contentPadding=PaddingValues(horizontal=5.dp,vertical=3.dp)
+                                    ){Text("Dove vederlo",color=Copper,style=MaterialTheme.typography.labelMedium)}
                                     Spacer(Modifier.weight(1f))
                                     IconButton(onClick={onEdit(film)},modifier=Modifier.size(38.dp)){
                                         Icon(Icons.Default.Edit,contentDescription="Modifica scheda",tint=Copper,modifier=Modifier.size(19.dp))
