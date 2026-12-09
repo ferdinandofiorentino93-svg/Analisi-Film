@@ -3,6 +3,7 @@ package it.fuoricampo.ai
 import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -203,6 +204,125 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
     fun tmdbToken()=prefs.getString("tmdb_token","") ?: ""
     fun saveToken(value:String){prefs.edit().putString("tmdb_token",value.trim()).apply()}
+
+    fun exportBackup():String {
+        val streamingPrefs=getApplication<Application>()
+            .getSharedPreferences("alfred_streaming",Context.MODE_PRIVATE)
+        return JSONObject()
+            .put("format","alfred-backup")
+            .put("schemaVersion",1)
+            .put("applicationId","it.fuoricampo.alfred")
+            .put("exportedAt",java.time.Instant.now().toString())
+            .put("stores",JSONObject()
+                .put("assistant",encodePreferenceStore(prefs))
+                .put("streaming",encodePreferenceStore(streamingPrefs)))
+            .toString(2)
+    }
+
+    fun importBackup(raw:String):String? {
+        if(_ui.value.busy)return "Attendi la fine della risposta di Alfred prima di ripristinare un backup."
+        return try {
+            val root=JSONObject(raw)
+            require(root.optString("format")=="alfred-backup") {
+                "Il file selezionato non è un backup di Alfred."
+            }
+            require(root.optInt("schemaVersion")==1) {
+                "La versione di questo backup non è compatibile."
+            }
+            require(root.optString("applicationId")=="it.fuoricampo.alfred") {
+                "Il backup appartiene a un'applicazione diversa."
+            }
+            val stores=root.getJSONObject("stores")
+            val assistantValues=decodePreferenceStore(stores.getJSONObject("assistant"))
+            val streamingValues=decodePreferenceStore(stores.getJSONObject("streaming"))
+            val streamingPrefs=getApplication<Application>()
+                .getSharedPreferences("alfred_streaming",Context.MODE_PRIVATE)
+
+            applyPreferenceStore(prefs,assistantValues)
+            applyPreferenceStore(streamingPrefs,streamingValues)
+
+            val sessions=restoreDialogueSessions()
+            val activeId=prefs.getString("active_dialogue_session_id","")
+                ?.takeIf{id->sessions.any{it.id==id}}
+                ?: sessions.maxByOrNull{it.updatedAt}?.id.orEmpty()
+            val active=sessions.firstOrNull{it.id==activeId}
+            conversationSessionId=null
+            _ui.update{old->old.copy(
+                messages=active?.takeIf{it.mode!="film"}?.messages.orEmpty(),
+                films=restoreFilms(),
+                completedLessons=restoreLessons(),
+                filmDiscussionFilmId=active?.filmId.orEmpty(),
+                filmDiscussionMessages=active?.takeIf{it.mode=="film"}?.messages.orEmpty(),
+                dialogueSessions=sessions,
+                activeDialogueSessionId=activeId,
+                courseNotes=restoreCourseNotes(),
+                online=prefs.getBoolean("online",true),
+                modelName=preferredModel()?.second ?: "Nessun modello",
+                canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
+                hasModelFile=preferredModel()!=null,
+                error=null
+            )}
+            null
+        } catch(e:Exception) {
+            "Ripristino non riuscito: ${e.message ?: "backup non valido"}"
+        }
+    }
+
+    private fun encodePreferenceStore(store:SharedPreferences):JSONObject {
+        val entries=JSONObject()
+        store.all.forEach{(key,value)->
+            val entry=JSONObject()
+            when(value){
+                is String->entry.put("type","string").put("value",value)
+                is Boolean->entry.put("type","boolean").put("value",value)
+                is Int->entry.put("type","int").put("value",value)
+                is Long->entry.put("type","long").put("value",value)
+                is Float->entry.put("type","float").put("value",value.toDouble())
+                is Set<*>->entry.put("type","string_set").put(
+                    "value",JSONArray().apply{value.filterIsInstance<String>().forEach{add->put(add)}}
+                )
+            }
+            if(entry.length()>0)entries.put(key,entry)
+        }
+        return entries
+    }
+
+    private fun decodePreferenceStore(entries:JSONObject):Map<String,Any> {
+        val values=linkedMapOf<String,Any>()
+        val keys=entries.keys()
+        while(keys.hasNext()){
+            val key=keys.next()
+            val entry=entries.getJSONObject(key)
+            values[key]=when(entry.optString("type")){
+                "string"->entry.getString("value")
+                "boolean"->entry.getBoolean("value")
+                "int"->entry.getInt("value")
+                "long"->entry.getLong("value")
+                "float"->entry.getDouble("value").toFloat()
+                "string_set"->{
+                    val array=entry.getJSONArray("value")
+                    (0 until array.length()).map{array.getString(it)}.toSet()
+                }
+                else->throw IllegalArgumentException("Tipo di dato non supportato per la voce '$key'.")
+            }
+        }
+        return values
+    }
+
+    private fun applyPreferenceStore(store:SharedPreferences,values:Map<String,Any>){
+        val editor=store.edit().clear()
+        values.forEach{(key,value)->
+            when(value){
+                is String->editor.putString(key,value)
+                is Boolean->editor.putBoolean(key,value)
+                is Int->editor.putInt(key,value)
+                is Long->editor.putLong(key,value)
+                is Float->editor.putFloat(key,value)
+                is Set<*>->editor.putStringSet(key,value.filterIsInstance<String>().toSet())
+            }
+        }
+        check(editor.commit()){"Impossibile salvare i dati ripristinati."}
+    }
 
     fun downloadModel(){
         if(_ui.value.downloading || _ui.value.busy || _ui.value.modelName=="Qwen3 1.7B INT4")return
