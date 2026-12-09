@@ -335,11 +335,16 @@ private fun DialogueHubScreen(
     onDeepen:()->Unit,
     onAdvice:()->Unit,
     onFree:()->Unit,
-    onResumeFree:()->Unit,
-    onResumeFilm:(String)->Unit,
+    onOpenSession:(String)->Unit,
+    onRename:(String,String)->Unit,
+    onDelete:(String)->Unit,
     modifier:Modifier
 ){
-    val recentFilm=s.films.firstOrNull{it.id==s.filmDiscussionFilmId}
+    var renameTarget by remember{mutableStateOf<DialogueSession?>(null)}
+    var renameValue by remember{mutableStateOf("")}
+    var deleteTarget by remember{mutableStateOf<DialogueSession?>(null)}
+    val sessions=s.dialogueSessions.sortedByDescending{it.updatedAt}
+
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=12.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)
@@ -360,7 +365,7 @@ private fun DialogueHubScreen(
                 Text("LA TUA CONVERSAZIONE SUL CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.1.sp))
                 Text("Da una scena a un'idea.",color=Ivory,style=MaterialTheme.typography.titleLarge)
                 Text(
-                    "Scegli un punto di partenza. Alfred può discutere le tue interpretazioni, mettere alla prova le ipotesi e suggerire nuove prospettive.",
+                    "Ogni discussione ha il proprio spazio e la propria cronologia. Puoi riprendere una sessione, rinominarla o eliminarla senza modificare le altre.",
                     color=Muted,style=MaterialTheme.typography.bodySmall
                 )
             }
@@ -391,30 +396,180 @@ private fun DialogueHubScreen(
             onFree
         )
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text("CONVERSAZIONI RECENTI",color=Ivory,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-            Text("Sul dispositivo",color=Muted,style=MaterialTheme.typography.labelSmall)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("ARCHIVIO DELLE CONVERSAZIONI",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                Text("Salvato su questo dispositivo · ${sessions.size} sessioni",color=Muted,style=MaterialTheme.typography.labelSmall)
+            }
         }
-        if(recentFilm!=null&&s.filmDiscussionMessages.isNotEmpty()){
-            DialogueRecentCard(
-                title=recentFilm.title,
-                subtitle=if(recentFilm.year.isBlank())"Analisi di un film" else "Analisi · ${recentFilm.year}",
-                preview=s.filmDiscussionMessages.lastOrNull()?.text.orEmpty(),
-                onClick={onResumeFilm(recentFilm.id)}
-            )
+        if(sessions.isEmpty()){
+            Surface(
+                modifier=Modifier.fillMaxWidth(),
+                color=CardBg,
+                shape=RoundedCornerShape(10.dp),
+                border=BorderStroke(1.dp,FineLine)
+            ){
+                Column(
+                    Modifier.fillMaxWidth().padding(15.dp),
+                    verticalArrangement=Arrangement.spacedBy(4.dp)
+                ){
+                    Text("Nessuna conversazione salvata",color=Ivory,fontWeight=FontWeight.SemiBold)
+                    Text(
+                        "Quando inizi una nuova discussione, Alfred la conserverà qui. Le conversazioni precedenti restano separate.",
+                        color=Muted,style=MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }else{
+            sessions.forEach{session->
+                val film=s.films.firstOrNull{it.id==session.filmId}
+                DialogueSessionCard(
+                    session=session,
+                    relatedFilm=film?.title.orEmpty(),
+                    active=session.id==s.activeDialogueSessionId,
+                    onOpen={onOpenSession(session.id)},
+                    onRename={
+                        renameTarget=session
+                        renameValue=session.title
+                    },
+                    onDelete={deleteTarget=session}
+                )
+            }
         }
-        if(s.messages.isNotEmpty()){
-            DialogueRecentCard(
-                title="Conversazione libera",
-                subtitle="${s.messages.size} messaggi",
-                preview=s.messages.lastOrNull()?.text.orEmpty(),
-                onClick=onResumeFree
+    }
+
+    renameTarget?.let{session->
+        AlertDialog(
+            onDismissRequest={renameTarget=null},
+            containerColor=CardBg,
+            title={Text("Rinomina conversazione",color=Ivory)},
+            text={
+                OutlinedTextField(
+                    value=renameValue,
+                    onValueChange={renameValue=it.take(80)},
+                    modifier=Modifier.fillMaxWidth(),
+                    singleLine=true,
+                    label={Text("Nome della conversazione")},
+                    placeholder={Text("Es. Il montaggio in Hitchcock")}
+                )
+            },
+            confirmButton={
+                TextButton(
+                    onClick={
+                        onRename(session.id,renameValue)
+                        renameTarget=null
+                    },
+                    enabled=renameValue.isNotBlank()
+                ){Text("Salva",color=Copper)}
+            },
+            dismissButton={TextButton(onClick={renameTarget=null}){Text("Annulla",color=Muted)}}
+        )
+    }
+
+    deleteTarget?.let{session->
+        AlertDialog(
+            onDismissRequest={deleteTarget=null},
+            containerColor=CardBg,
+            title={Text("Eliminare la conversazione?",color=Ivory)},
+            text={
+                Text(
+                    "La sessione «${session.title}» e i suoi messaggi verranno rimossi da questo dispositivo. L'operazione non elimina le altre conversazioni.",
+                    color=Muted
+                )
+            },
+            confirmButton={
+                TextButton(
+                    onClick={
+                        onDelete(session.id)
+                        deleteTarget=null
+                    }
+                ){Text("Elimina",color=Color(0xFFE59B89))}
+            },
+            dismissButton={TextButton(onClick={deleteTarget=null}){Text("Annulla",color=Muted)}}
+        )
+    }
+}
+
+@Composable
+private fun DialogueSessionCard(
+    session:DialogueSession,
+    relatedFilm:String,
+    active:Boolean,
+    onOpen:()->Unit,
+    onRename:()->Unit,
+    onDelete:()->Unit
+){
+    var menuOpen by remember(session.id){mutableStateOf(false)}
+    val subtitle=when(session.mode){
+        "film"->"Analisi film"+if(relatedFilm.isNotBlank())" · $relatedFilm" else ""
+        else->"Conversazione libera"
+    }
+    val preview=session.messages.lastOrNull()?.text.orEmpty()
+    Card(
+        colors=CardDefaults.cardColors(containerColor=if(active)Wine.copy(alpha=.22f)else CardBg),
+        shape=RoundedCornerShape(10.dp),
+        border=BorderStroke(1.dp,if(active)Copper.copy(alpha=.62f)else FineLine)
+    ){
+        Row(
+            Modifier.fillMaxWidth().padding(start=11.dp,end=4.dp,top=9.dp,bottom=9.dp),
+            verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(9.dp)
+        ){
+            Icon(
+                if(session.mode=="film")Icons.Default.Movie else Icons.Default.Chat,
+                contentDescription=null,
+                tint=Copper,
+                modifier=Modifier.size(25.dp)
             )
-        }
-        if((recentFilm==null||s.filmDiscussionMessages.isEmpty())&&s.messages.isEmpty()){
-            Text(
-                "Le conversazioni che inizierai compariranno qui. Potrai riprenderle tornando a questa sezione.",
-                color=Muted,style=MaterialTheme.typography.bodySmall
-            )
+            Column(
+                Modifier.weight(1f).clickable(onClick=onOpen),
+                verticalArrangement=Arrangement.spacedBy(2.dp)
+            ){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    Text(
+                        session.title,
+                        color=Ivory,
+                        fontWeight=FontWeight.SemiBold,
+                        maxLines=1,
+                        overflow=TextOverflow.Ellipsis,
+                        modifier=Modifier.weight(1f,false)
+                    )
+                    if(active){
+                        Text("ATTIVA",color=Copper,style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Text(subtitle,color=Copper,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(
+                    if(preview.isNotBlank())preview else "Conversazione non ancora iniziata",
+                    color=Muted,
+                    style=MaterialTheme.typography.bodySmall,
+                    maxLines=2,
+                    overflow=TextOverflow.Ellipsis
+                )
+                Text(
+                    session.messages.size.toString()+" messaggi",
+                    color=Muted.copy(alpha=.8f),
+                    style=MaterialTheme.typography.labelSmall
+                )
+            }
+            Box{
+                IconButton(onClick={menuOpen=true},modifier=Modifier.size(40.dp)){
+                    Text("⋮",color=Copper,style=MaterialTheme.typography.titleLarge)
+                }
+                DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
+                    DropdownMenuItem(
+                        text={Text("Apri conversazione")},
+                        onClick={menuOpen=false;onOpen()}
+                    )
+                    DropdownMenuItem(
+                        text={Text("Rinomina")},
+                        onClick={menuOpen=false;onRename()}
+                    )
+                    DropdownMenuItem(
+                        text={Text("Elimina")},
+                        onClick={menuOpen=false;onDelete()}
+                    )
+                }
+            }
         }
     }
 }
