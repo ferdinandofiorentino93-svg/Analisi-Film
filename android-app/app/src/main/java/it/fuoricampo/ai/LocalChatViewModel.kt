@@ -422,7 +422,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                         ?: error("La conversazione selezionata non è più disponibile.")
                     if(conversation==null || conversationSessionId!=sessionId){
                         try{conversation?.close()}catch(_:Exception){}
-                        val replay=sessionNow.messages.dropLast(1).map{line->
+                        val replay=sessionNow.messages.takeLast(25).dropLast(1).map{line->
                             if(line.role=="user")Message.user(line.text) else Message.model(line.text)
                         }
                         val systemPrompt=if(sessionNow.mode=="film")
