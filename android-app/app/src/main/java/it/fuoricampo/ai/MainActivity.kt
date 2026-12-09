@@ -2053,7 +2053,14 @@ private fun DiscussionScreen(
 }
 
 @Composable
-private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier){
+private fun CourseScreen(
+    s:AiUiState,
+    onComplete:(String)->Unit,
+    onSaveNote:(String,String)->Unit,
+    requestedLessonId:String,
+    onLessonRequestHandled:()->Unit,
+    modifier:Modifier
+){
     var activeLesson by remember{mutableStateOf<CourseLesson?>(null)}
     var activeRegion by remember{mutableStateOf<CinemaMacroRegion?>(null)}
     var activeCountry by remember{mutableStateOf<CinemaCountryPath?>(null)}
@@ -2071,6 +2078,12 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
     val expandedPathState=remember{mutableStateOf(nextPath.ifBlank{corePaths.firstOrNull()?.key.orEmpty()})}
     val expandedPath=expandedPathState.value
     val worldLessons=WorldCinemaCourse.regions.flatMap{it.countries}.flatMap{it.lessons}
+    LaunchedEffect(requestedLessonId){
+        if(requestedLessonId.isNotBlank()){
+            activeLesson=(CinemaCourse.lessons+worldLessons).firstOrNull{it.id==requestedLessonId}
+            onLessonRequestHandled()
+        }
+    }
     val worldCompleted=s.completedLessons.intersect(worldLessons.map{it.id}.toSet()).size
     val worldTotal=worldLessons.size
     val regionsUnlocked=totalCore>0&&coreCompleted==totalCore
@@ -2409,7 +2422,8 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
             lesson=lesson,
             completed=s.completedLessons.contains(lesson.id),
             onClose={activeLesson=null},
-            onComplete={onComplete(lesson.id);activeLesson=null}
+            onComplete={onComplete(lesson.id);activeLesson=null},
+            onSaveNote=onSaveNote
         )
     }
     activeRegion?.let{region->
@@ -2432,7 +2446,8 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
             lesson=lesson,
             completed=s.completedLessons.contains(lesson.id),
             onClose={activeCountryLesson=null},
-            onComplete={onComplete(lesson.id);activeCountryLesson=null}
+            onComplete={onComplete(lesson.id);activeCountryLesson=null},
+            onSaveNote=onSaveNote
         )
     }
 }
@@ -2522,9 +2537,12 @@ private fun CourseLessonDialog(
     lesson:CourseLesson,
     completed:Boolean,
     onClose:()->Unit,
-    onComplete:()->Unit
+    onComplete:()->Unit,
+    onSaveNote:(String,String)->Unit
 ){
     var answers by remember(lesson.id){mutableStateOf<Map<Int,Int>>(emptyMap())}
+    var personalNote by remember(lesson.id){mutableStateOf("")}
+    var noteSaved by remember(lesson.id){mutableStateOf(false)}
     var submitted by remember(lesson.id){mutableStateOf(false)}
     var stage by remember(lesson.id){mutableStateOf("STUDIA")}
     val correctCount=lesson.questions.indices.count{index->
@@ -2652,6 +2670,48 @@ private fun CourseLessonDialog(
                             ){
                                 Text("ESERCIZIO GUIDATO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
                                 Text(lesson.exercise,color=Ivory,style=MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Surface(
+                            color=Color(0xFF211B20),
+                            shape=RoundedCornerShape(10.dp),
+                            border=BorderStroke(1.dp,Copper.copy(alpha=.32f))
+                        ){
+                            Column(
+                                Modifier.fillMaxWidth().padding(11.dp),
+                                verticalArrangement=Arrangement.spacedBy(7.dp)
+                            ){
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Icon(Icons.Default.Edit,contentDescription=null,tint=Copper,modifier=Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("IL TUO TACCUINO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                                }
+                                Text(
+                                    "Collega un'osservazione direttamente a questa lezione. La ritroverai nel Taccuino, nella categoria Lezioni.",
+                                    color=Muted,style=MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedTextField(
+                                    value=personalNote,
+                                    onValueChange={personalNote=it;noteSaved=false},
+                                    modifier=Modifier.fillMaxWidth(),
+                                    minLines=2,
+                                    maxLines=4,
+                                    label={Text("Appunto personale")}
+                                )
+                                Button(
+                                    onClick={
+                                        val clean=personalNote.trim()
+                                        if(clean.isNotBlank()){
+                                            onSaveNote(lesson.id,clean)
+                                            personalNote=""
+                                            noteSaved=true
+                                        }
+                                    },
+                                    enabled=personalNote.isNotBlank(),
+                                    modifier=Modifier.fillMaxWidth(),
+                                    colors=ButtonDefaults.buttonColors(containerColor=Wine,contentColor=Ivory)
+                                ){Text("Salva nel Taccuino")}
+                                if(noteSaved)Text("Appunto collegato alla lezione e salvato.",color=Color(0xFF9FC6A4),style=MaterialTheme.typography.labelSmall)
                             }
                         }
                         Text("Prima della verifica",color=Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
