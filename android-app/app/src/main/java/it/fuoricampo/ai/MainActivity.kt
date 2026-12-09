@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import android.view.View
+import android.view.WindowInsetsController
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -82,6 +84,20 @@ private val Ink = AlfredPalette.Charcoal
 class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        window.navigationBarColor = android.graphics.Color.rgb(11, 11, 14)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                0,
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+        }
         setContent{AlfredApp()}
     }
 }
@@ -179,6 +195,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     )
                     tab==0->HomeScreen(
                         state,
+                        tmdbToken = token,
                         onOpenArchive={tab=1},
                         onOpenNotebook={tab=2},
                         onOpenDialogue={prompt->
