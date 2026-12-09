@@ -1472,7 +1472,7 @@ private fun StreamingScreen(
             placeholder={Text("Es. La Dolce Vita")}
         )
         Button(
-            onClick={ { runSearch(title) } },
+            onClick={runSearch(title)},
             enabled=title.isNotBlank()&&!s.streamingLoading,
             modifier=Modifier.fillMaxWidth(),
             shape=RoundedCornerShape(11.dp),
