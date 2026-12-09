@@ -339,6 +339,29 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         sendInternal(visible,prompt,filmId)
     }
 
+    private fun filmDiscussionSystemPrompt(filmId:String):String {
+        val film=_ui.value.films.firstOrNull{it.id==filmId}
+            ?: return PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT
+        val viewingNotes=film.timeline.sortedBy{it.createdAt}.joinToString("\n"){note->
+            "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text}"
+        }
+        val context="""
+            FILM UNICO AL CENTRO DELLA CONVERSAZIONE
+            Titolo: ${film.title}
+            Anno: ${film.year.ifBlank{"non indicato"}}
+            Regia: ${film.director.ifBlank{"non indicata"}}
+            Genere: ${film.genres.ifBlank{"non indicato"}}
+            Paese: ${film.country.ifBlank{"non indicato"}}
+            Sinossi: ${film.synopsis.ifBlank{"non disponibile"}}
+            Fonte: ${film.sourceUrl.ifBlank{"non indicata"}}
+            Parere utente: ${film.opinion.ifBlank{"non ancora scritto"}}
+            Appunti utente: ${film.notes.ifBlank{"nessuno"}}
+            Taccuino:
+            ${viewingNotes.ifBlank{"nessuna annotazione"}}
+        """.trimIndent()
+        return PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT+"\n\n"+context
+    }
+
     private fun sendInternal(visibleText:String,promptText:String,discussionFilmId:String?=null){
         if(!_ui.value.ready || _ui.value.busy)return
         val online=_ui.value.online
@@ -376,7 +399,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             }
                             filmConversation=engine?.createConversation(
                                 newConversationConfig(
-                                    systemPrompt=PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT,
+                                    systemPrompt=filmDiscussionSystemPrompt(discussionFilmId),
                                     initialMessages=replay
                                 )
                             ) ?: error("Il modello locale non è pronto.")
