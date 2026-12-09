@@ -1,5 +1,11 @@
 # Alfred — Android
 
+## Versione 0.8.0
+- Dialogo cinematografico meno compiacente: Alfred valuta le tesi dell'utente e non dà ragione in automatico.
+- Analisi più propositive: spiega il rapporto tra scelte formali ed effetto sullo spettatore, propone letture alternative e dettagli da osservare.
+- Prompt più esplicito contro parafrasi, approvazioni automatiche e interpretazioni non supportate.
+- Nuova icona launcher: monogramma “A” avorio con dettaglio oro su fondo antracite.
+
 ## Versione 0.7.0
 - Chat generale e dialogo sul film ora usano sessioni del modello separate.
 - La discussione sul film riceve anche sinossi e fonte della scheda, oltre a opinione, appunti e timecode.
