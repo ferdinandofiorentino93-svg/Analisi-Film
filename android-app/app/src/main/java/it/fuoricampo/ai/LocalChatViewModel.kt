@@ -376,7 +376,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             }
                             filmConversation=engine?.createConversation(
                                 newConversationConfig(
-                                    systemPrompt=PROMPT+"\\n\\n"+FILM_DISCUSSION_PROMPT,
+                                    systemPrompt=PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT,
                                     initialMessages=replay
                                 )
                             ) ?: error("Il modello locale non è pronto.")
