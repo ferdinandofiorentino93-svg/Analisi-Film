@@ -15,11 +15,13 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -35,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +87,7 @@ fun HomeScreen(
     onOpenStreaming: (String) -> Unit,
     onResumeFilm: (String) -> Unit,
     onResumeDialogue: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -96,12 +101,49 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(19.dp)
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("LA TUA SALA PRIVATA", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.3.sp))
-            Text("Scopri il cinema", color = AlfredPalette.Ivory, style = MaterialTheme.typography.headlineMedium)
-            Text("Una selezione da guardare, studiare e discutere.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    "Alfred",
+                    color = AlfredPalette.Ivory,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 39.sp,
+                        lineHeight = 40.sp,
+                        fontWeight = FontWeight.Normal
+                    )
+                )
+                Canvas(Modifier.width(126.dp).height(4.dp)) {
+                    drawLine(
+                        color = AlfredPalette.Burgundy,
+                        start = Offset(0f, size.height / 2f),
+                        end = Offset(size.width, size.height / 2f),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+                Text(
+                    "Il tuo compagno di cinema",
+                    color = AlfredPalette.MutedText,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic
+                    )
+                )
+            }
+            IconButton(onClick = onSettings) {
+                Icon(
+                    Icons.Default.Settings,
+                    contentDescription = "Impostazioni",
+                    tint = AlfredPalette.AntiqueGold,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
 
         DailyFilmHero(
@@ -166,40 +208,22 @@ fun HomeScreen(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Accessi rapidi", color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Accesso rapido", color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 QuickAccessCard("Archivio", "La tua cineteca", Icons.Default.Movie, Modifier.weight(1f), onOpenArchive)
                 QuickAccessCard("Taccuino", "Appunti e idee", Icons.Default.Edit, Modifier.weight(1f), onOpenNotebook)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAccessCard("Corso", "Studia il cinema", Icons.Default.School, Modifier.weight(1f), onOpenCourse)
-                QuickAccessCard("Streaming", "Dove vederli", Icons.Default.Search, Modifier.weight(1f), { onOpenStreaming("") })
-            }
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
-                onOpenDialogue("Vorrei parlare di cinema. Proponimi un argomento interessante da cui iniziare.")
-            },
-            color = AlfredPalette.Surface,
-            shape = RoundedCornerShape(14.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, AlfredPalette.Divider.copy(alpha = 0.8f))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(24.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Parla di cinema con Alfred", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
-                    Text("Apri una conversazione libera", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+                QuickAccessCard(
+                    "Dialogo",
+                    "Parla con Alfred",
+                    Icons.Default.ChatBubbleOutline,
+                    Modifier.weight(1f)
+                ) {
+                    onOpenDialogue("Vorrei parlare di cinema. Proponimi un argomento interessante da cui iniziare.")
                 }
-                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = AlfredPalette.AntiqueGold)
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
     }
 }
 
@@ -320,17 +344,34 @@ private fun ResumeCard(title: String, subtitle: String, detail: String, actionLa
 @Composable
 private fun QuickAccessCard(title: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        modifier = modifier.height(94.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        modifier = modifier.height(88.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
         color = AlfredPalette.Surface,
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AlfredPalette.Divider.copy(alpha = 0.85f))
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AlfredPalette.AntiqueGold.copy(alpha = 0.52f))
     ) {
-        Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(icon, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(25.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(23.dp))
+            Spacer(Modifier.height(5.dp))
+            Text(
+                title,
+                color = AlfredPalette.Ivory,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                color = AlfredPalette.MutedText,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
