@@ -204,107 +204,70 @@ private fun NoirPageHeader(
     modifier:Modifier=Modifier,
     stamp:String="01"
 ){
-    Surface(
-        modifier=modifier,
-        color=CardBg.copy(alpha=.88f),
-        shape=RoundedCornerShape(9.dp),
-        border=BorderStroke(1.dp,FineLine.copy(alpha=.9f))
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ){
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal=11.dp,vertical=10.dp),
-            verticalAlignment=Alignment.CenterVertically
-        ){
-            Box(
-                Modifier.width(3.dp).height(48.dp)
-                    .background(Brush.verticalGradient(listOf(Copper,Wine)))
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text(eyebrow,color=Copper,style=MaterialTheme.typography.labelSmall)
-                Text(title,color=Ivory,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(subtitle,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(5.dp))
-            Text(
-                stamp,
-                color=Copper.copy(alpha=.22f),
-                style=MaterialTheme.typography.headlineLarge.copy(fontFamily=FontFamily.Serif,fontSize=34.sp)
-            )
-        }
+        Text(
+            eyebrow,
+            color = Copper,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            title,
+            color = Ivory,
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            subtitle,
+            color = Muted,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(5.dp))
+        Divider(color = FineLine.copy(alpha = 0.8f), thickness = 1.dp)
     }
 }
 
 @Composable
 private fun CinemaBackdrop(modifier:Modifier=Modifier){
     Canvas(modifier.fillMaxSize()){
-        val center=Offset(size.width*.52f,size.height*.42f)
-        drawRect(brush=Brush.verticalGradient(listOf(Color(0xFF24191F),Color(0xFF151318),Color(0xFF0D0D11))))
-        drawRect(brush=Brush.radialGradient(
-            colors=listOf(Color(0xFF8A4148).copy(alpha=.25f),Color(0xFF502A35).copy(alpha=.10f),Color.Transparent),
-            center=Offset(size.width*.92f,size.height*.10f),
-            radius=size.maxDimension*.92f
-        ))
-        drawRect(brush=Brush.radialGradient(
-            colors=listOf(Color(0xFFC09A62).copy(alpha=.13f),Color.Transparent),
-            center=Offset(size.width*.08f,size.height*.72f),
-            radius=size.maxDimension*.72f
-        ))
-        drawLine(
-            Color(0xFFD8B27C).copy(alpha=.075f),
-            Offset(size.width*1.05f,-size.height*.08f),
-            Offset(size.width*.34f,size.height*.52f),
-            strokeWidth=size.width*.24f
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    AlfredPalette.Charcoal,
+                    Color(0xFF101014),
+                    AlfredPalette.Charcoal
+                )
+            )
         )
-        drawLine(
-            Color(0xFFB17C67).copy(alpha=.045f),
-            Offset(size.width*.88f,-size.height*.04f),
-            Offset(size.width*.39f,size.height*.40f),
-            strokeWidth=size.width*.10f
+        // Very restrained burgundy light: the atmosphere stays in the background.
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    AlfredPalette.Burgundy.copy(alpha = 0.12f),
+                    AlfredPalette.Burgundy.copy(alpha = 0.035f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * 0.04f, size.height * 0.08f),
+                radius = size.maxDimension * 0.82f
+            )
         )
-
-        // Faint projector reel watermark in the upper-right field.
-        val reelCenter=Offset(size.width*.87f,size.height*.17f)
-        drawCircle(Color(0xFFD7B77F).copy(alpha=.085f),size.width*.29f,reelCenter,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.2.dp.toPx()))
-        drawCircle(Color(0xFFD7B77F).copy(alpha=.055f),size.width*.22f,reelCenter,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.dp.toPx()))
-        drawCircle(Color(0xFFD7B77F).copy(alpha=.045f),size.width*.045f,reelCenter)
-        repeat(5){i->
-            val angle=(i*72.0-90.0)*Math.PI/180.0
-            val inner=size.width*.075f
-            val outer=size.width*.205f
-            val a=Offset(reelCenter.x+kotlin.math.cos(angle).toFloat()*inner,reelCenter.y+kotlin.math.sin(angle).toFloat()*inner)
-            val b=Offset(reelCenter.x+kotlin.math.cos(angle).toFloat()*outer,reelCenter.y+kotlin.math.sin(angle).toFloat()*outer)
-            drawLine(Color(0xFFD7B77F).copy(alpha=.075f),a,b,1.dp.toPx())
-            drawCircle(Color(0xFFD7B77F).copy(alpha=.055f),size.width*.033f,Offset(reelCenter.x+kotlin.math.cos(angle).toFloat()*size.width*.14f,reelCenter.y+kotlin.math.sin(angle).toFloat()*size.width*.14f))
-        }
-
-        // Two perforated film edges and frame divisions.
-        val left=13.dp.toPx()
-        val right=size.width-13.dp.toPx()
-        drawLine(Copper.copy(alpha=.30f),Offset(left,0f),Offset(left,size.height),1.dp.toPx())
-        drawLine(Copper.copy(alpha=.22f),Offset(left+9.dp.toPx(),0f),Offset(left+9.dp.toPx(),size.height),1.dp.toPx())
-        drawLine(Copper.copy(alpha=.22f),Offset(right-9.dp.toPx(),0f),Offset(right-9.dp.toPx(),size.height),1.dp.toPx())
-        drawLine(Copper.copy(alpha=.30f),Offset(right,0f),Offset(right,size.height),1.dp.toPx())
-        val frameStep=94.dp.toPx()
-        repeat((size.height/frameStep).toInt()+1){i->
-            val y=i*frameStep+17.dp.toPx()
-            drawCircle(Copper.copy(alpha=.30f),2.dp.toPx(),Offset(left+4.5.dp.toPx(),y))
-            drawCircle(Copper.copy(alpha=.24f),2.dp.toPx(),Offset(right-4.5.dp.toPx(),y))
-            drawLine(Copper.copy(alpha=.105f),Offset(left+13.dp.toPx(),y),Offset(left+28.dp.toPx(),y),1.dp.toPx())
-            drawLine(Copper.copy(alpha=.08f),Offset(right-28.dp.toPx(),y),Offset(right-13.dp.toPx(),y),1.dp.toPx())
-            if(i%2==0){
-                drawLine(Copper.copy(alpha=.12f),Offset(left+17.dp.toPx(),y+34.dp.toPx()),Offset(right-17.dp.toPx(),y+34.dp.toPx()),1.dp.toPx())
-            }
-        }
-        // Soft vignette keeps the central reading area calm while preserving the atmosphere.
-        drawRect(brush=Brush.radialGradient(
-            colors=listOf(Color.Transparent,Color(0xFF09090C).copy(alpha=.54f)),
-            center=center,
-            radius=size.maxDimension*.82f
-        ))
-        repeat(32){i->
-            val y=size.height*(i/32f)
-            drawLine(Color.White.copy(alpha=.018f),Offset(left+14.dp.toPx(),y),Offset(right-14.dp.toPx(),y),.55f)
-        }
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    AlfredPalette.AntiqueGold.copy(alpha = 0.035f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * 0.96f, size.height * 0.90f),
+                radius = size.maxDimension * 0.66f
+            )
+        )
     }
 }
 
