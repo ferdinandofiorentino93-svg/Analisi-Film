@@ -1160,6 +1160,7 @@ private fun ArchiveScreen(
 ){
     var search by remember{mutableStateOf("")}
     var filter by remember{mutableStateOf("Tutti")}
+    var typeFilter by remember{mutableStateOf("Tutti")}
     val ratedCount=s.films.count{it.rating>0}
     val noteCount=s.films.count{it.timeline.isNotEmpty()}
     val matching=s.films.filter{film->
@@ -1170,10 +1171,17 @@ private fun ArchiveScreen(
             film.genres.contains(search,true) ||
             film.country.contains(search,true)
     }
+    val typeMatched=matching.filter{film->
+        when(typeFilter){
+            "Film"->film.mediaType!="tv"
+            "Serie"->film.mediaType=="tv"
+            else->true
+        }
+    }
     val films=when(filter){
-        "Valutati"->matching.filter{it.rating>0}
-        "Con appunti"->matching.filter{it.timeline.isNotEmpty()||it.notes.isNotBlank()||it.opinion.isNotBlank()}
-        else->matching
+        "Valutati"->typeMatched.filter{it.rating>0}
+        "Con appunti"->typeMatched.filter{it.timeline.isNotEmpty()||it.notes.isNotBlank()||it.opinion.isNotBlank()}
+        else->typeMatched
     }
 
     Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=12.dp)){
@@ -1200,7 +1208,7 @@ private fun ArchiveScreen(
         ){
             Icon(Icons.Default.Add,contentDescription=null)
             Spacer(Modifier.width(7.dp))
-            Text("Aggiungi dalla ricerca online")
+            Text("Aggiungi film o serie")
         }
         OutlinedTextField(
             value=search,
@@ -1208,9 +1216,25 @@ private fun ArchiveScreen(
             modifier=Modifier.fillMaxWidth().padding(top=9.dp,bottom=5.dp),
             singleLine=true,
             shape=RoundedCornerShape(11.dp),
-            label={Text("Cerca titolo, regista, anno o genere")},
+            label={Text("Cerca titolo, autore, anno o genere")},
             leadingIcon={Icon(Icons.Default.Search,contentDescription=null,tint=Copper)}
         )
+        Row(
+            horizontalArrangement=Arrangement.spacedBy(7.dp),
+            modifier=Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom=4.dp)
+        ){
+            listOf("Tutti","Film","Serie").forEach{option->
+                FilterChip(
+                    selected=typeFilter==option,
+                    onClick={typeFilter=option},
+                    label={Text(option)},
+                    colors=FilterChipDefaults.filterChipColors(
+                        selectedContainerColor=Wine,
+                        selectedLabelColor=Ivory
+                    )
+                )
+            }
+        }
         Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.padding(bottom=9.dp)){
             listOf("Tutti","Valutati","Con appunti").forEach{option->
                 FilterChip(
@@ -1232,14 +1256,16 @@ private fun ArchiveScreen(
                         when{
                             s.films.isEmpty()->"La tua cineteca è ancora vuota."
                             search.isNotBlank()->"Nessun titolo corrisponde alla ricerca."
+                            typeFilter=="Film"->"Non hai ancora aggiunto film."
+                            typeFilter=="Serie"->"Non hai ancora aggiunto serie."
                             filter=="Valutati"->"Non hai ancora assegnato valutazioni."
                             else->"Non ci sono ancora titoli con appunti."
                         },
                         color=Ivory,style=MaterialTheme.typography.titleMedium
                     )
                     if(s.films.isEmpty()){
-                        Text("Cerca un film e aggiungilo alla tua collezione personale.",color=Muted,style=MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick=onAdd){Text("Cerca un film")}
+                        Text("Cerca un film o una serie e aggiungilo alla tua collezione personale.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick=onAdd){Text("Cerca un titolo")}
                     }
                 }
             }
@@ -1275,6 +1301,11 @@ private fun ArchiveScreen(
                                 verticalArrangement=Arrangement.spacedBy(4.dp)
                             ){
                                 Text(
+                                    if(film.mediaType=="tv")"SERIE" else "FILM",
+                                    color=Copper,
+                                    style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.sp)
+                                )
+                                Text(
                                     film.title,
                                     color=Ivory,
                                     fontWeight=FontWeight.SemiBold,
@@ -1286,7 +1317,7 @@ private fun ArchiveScreen(
                                     listOfNotNull(
                                         film.year.takeIf{it.isNotBlank()},
                                         film.director.takeIf{it.isNotBlank()}
-                                    ).joinToString(" · ").ifBlank{"Regia e anno da completare"},
+                                    ).joinToString(" · ").ifBlank{"Autori e anno da completare"},
                                     color=Muted,
                                     style=MaterialTheme.typography.bodySmall,
                                     maxLines=2,
