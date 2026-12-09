@@ -28,6 +28,8 @@ data class AiUiState(
     val filmSearchLoading:Boolean=false, val filmSearchResults:List<FilmSearchResult> = emptyList(),
     val filmSearchError:String?=null,
     val completedLessons:Set<String> = emptySet(),
+    val filmDiscussionFilmId:String="",
+    val filmDiscussionMessages:List<ChatLine> = emptyList(),
     val modelName:String="Nessun modello",
     val canUpgradeModel:Boolean=true,
     val hasModelFile:Boolean=false,
@@ -41,6 +43,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private val modelDispatcher=executor.asCoroutineDispatcher()
     private var engine:Engine?=null
     private var conversation:Conversation?=null
+    private var filmConversation:Conversation?=null
+    private var filmConversationFilmId:String?=null
     private val research=FilmResearch()
 
     private val modelDirectory:File
@@ -77,8 +81,12 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val warning:String?=null
     )
 
-    private fun newConversationConfig()=ConversationConfig(
-        systemInstruction=Contents.of(PROMPT),
+    private fun newConversationConfig(
+        systemPrompt:String=PROMPT,
+        initialMessages:List<Message> = emptyList()
+    )=ConversationConfig(
+        systemInstruction=Contents.of(systemPrompt),
+        initialMessages=initialMessages,
         samplerConfig=SamplerConfig(topK=20,topP=0.8,temperature=0.7)
     )
 
@@ -115,8 +123,11 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     private fun closeCurrentModel() {
         try{conversation?.close()}catch(_:Exception){}
+        try{filmConversation?.close()}catch(_:Exception){}
         try{engine?.close()}catch(_:Exception){}
         conversation=null
+        filmConversation=null
+        filmConversationFilmId=null
         engine=null
     }
 
@@ -146,6 +157,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             messages=restoreMessages(),
             films=restoreFilms(),
             completedLessons=restoreLessons(),
+            filmDiscussionFilmId=prefs.getString("film_discussion_id","") ?: "",
+            filmDiscussionMessages=restoreFilmDiscussionMessages(),
             online=prefs.getBoolean("online",true),
             modelName=preferredModel()?.second ?: "Nessun modello",
             canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
@@ -297,29 +310,52 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text}"
         }
         val prompt="""
-            SESSIONE DI DISCUSSIONE SU UN FILM
+            SCHEDA DEL FILM AL CENTRO DELLA DISCUSSIONE
             Titolo: ${film.title}
             Anno: ${film.year.ifBlank{"non indicato"}}
             Regia: ${film.director.ifBlank{"non indicata"}}
             Generi: ${film.genres.ifBlank{"non indicati"}}
-            Valutazione personale dell'utente: ${film.rating.takeIf{it>0}?.let{"$it/5"} ?: "non assegnata"}
-            Opinione personale dell'utente: ${film.opinion.ifBlank{"non ancora scritta"}}
+            Paese: ${film.country.ifBlank{"non indicato"}}
+            Sinossi disponibile: ${film.synopsis.ifBlank{"non disponibile"}}
+            Fonte della scheda: ${film.sourceUrl.ifBlank{"non indicata"}}
+
+            VALUTAZIONE E MATERIALI DELL'UTENTE
+            Valutazione personale: ${film.rating.takeIf{it>0}?.let{"$it/5"} ?: "non assegnata"}
+            Opinione personale: ${film.opinion.ifBlank{"non ancora scritta"}}
             Appunti generali: ${film.notes.ifBlank{"nessuno"}}
-            Taccuino durante la visione:
+            Annotazioni durante la visione:
             ${viewingNotes.ifBlank{"nessuna annotazione con timecode"}}
 
-            Domanda o spunto dell'utente: $q
+            DOMANDA ATTUALE
+            $q
 
-            Conduci una conversazione, non scrivere una recensione al posto suo. Non ripetere la domanda dell'utente e non limitarti a parafrasare la sua opinione: aggiungi un'osservazione, una distinzione, un collegamento o una domanda che faccia avanzare il ragionamento. Parti dal punto centrale, poi sviluppalo con elementi pertinenti del linguaggio cinematografico. Proponi letture alternative o controtesi senza imporle. Non inventare scene o dettagli del film: se non hai informazioni sufficienti, chiedi all'utente di descriverle. Non assegnare un voto e non emettere un verdetto sul valore artistico del film.
+            ISTRUZIONI PER QUESTA RISPOSTA
+            Rispondi alla domanda riferendoti prima di tutto a questo film: ${film.title}. Rimani sul film selezionato e sul punto preciso sollevato dall'utente. Non trasformare la risposta in una lezione generale di cinema, in una digressione teorica o in un discorso su altri film. Introduci un concetto generale soltanto quando serve a chiarire un elemento concreto di quest'opera, e torna subito al film.
+            Usa in modo prioritario la sinossi, l'opinione, gli appunti e i timecode forniti. Distingui sempre i fatti contenuti nella scheda dalle interpretazioni dell'utente e dalle tue ipotesi. La sinossi non autorizza a inventare dettagli di singole scene.
+            Non attribuire al film sequenze, dialoghi, scelte di regia o intenzioni autoriali che non puoi verificare. Se la domanda riguarda una scena che non è descritta nei materiali disponibili, chiedi una descrizione o un timecode invece di improvvisare.
+            Non ripetere la domanda e non limitarti a parafrasare l'opinione. Aggiungi un'osservazione nuova, ma strettamente pertinente al film. Non assegnare voti e non pronunciare verdetti sul valore artistico dell'opera.
+            Mantieni una risposta concentrata, normalmente di uno o due paragrafi. Fai al massimo una domanda di approfondimento, soltanto quando è utile a proseguire il ragionamento.
         """.trimIndent()
-        sendInternal(visible,prompt)
+        sendInternal(visible,prompt,filmId)
     }
 
-    private fun sendInternal(visibleText:String,promptText:String){
+    private fun sendInternal(visibleText:String,promptText:String,discussionFilmId:String?=null){
         if(!_ui.value.ready || _ui.value.busy)return
         val online=_ui.value.online
-        _ui.update{it.copy(messages=it.messages+ChatLine("user",visibleText),busy=true,error=null)}
-        persistMessages()
+        val previousDiscussionId=_ui.value.filmDiscussionFilmId
+        val previousDiscussionMessages=_ui.value.filmDiscussionMessages
+        if(discussionFilmId==null){
+            _ui.update{it.copy(messages=it.messages+ChatLine("user",visibleText),busy=true,error=null)}
+            persistMessages()
+        }else{
+            val startingMessages=if(previousDiscussionId==discussionFilmId)previousDiscussionMessages else emptyList()
+            _ui.update{it.copy(
+                filmDiscussionFilmId=discussionFilmId,
+                filmDiscussionMessages=startingMessages+ChatLine("user",visibleText),
+                busy=true,error=null
+            )}
+            persistFilmDiscussionMessages()
+        }
         viewModelScope.launch(Dispatchers.IO){
             val sources=if(online && shouldResearch(promptText)) {
                 research.search(promptText,tmdbToken())
@@ -329,28 +365,61 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 "\nUsa le fonti soltanto per i fatti che supportano. Distingui fatti e interpretazioni e cita i link pertinenti."
             withContext(modelDispatcher){
                 try{
+                    val activeConversation=if(discussionFilmId==null){
+                        conversation ?: error("La chat non è inizializzata.")
+                    }else{
+                        if(filmConversation==null || filmConversationFilmId!=discussionFilmId){
+                            try{filmConversation?.close()}catch(_:Exception){}
+                            val previous=if(previousDiscussionId==discussionFilmId)previousDiscussionMessages else emptyList()
+                            val replay=previous.takeLast(12).map{line->
+                                if(line.role=="user")Message.user(line.text) else Message.model(line.text)
+                            }
+                            filmConversation=engine?.createConversation(
+                                newConversationConfig(
+                                    systemPrompt=PROMPT+"\\n\\n"+FILM_DISCUSSION_PROMPT,
+                                    initialMessages=replay
+                                )
+                            ) ?: error("Il modello locale non è pronto.")
+                            filmConversationFilmId=discussionFilmId
+                        }
+                        filmConversation ?: error("La sessione di discussione non è disponibile.")
+                    }
                     val answer=StringBuilder()
-                    conversation!!.sendMessageAsync(
-                prompt,
-                repetitionPenaltyConfig=RepetitionPenaltyConfig(
-                    repetitionPenalty=1.05f,
-                    presencePenalty=0.08f,
-                    frequencyPenalty=0.05f,
-                    windowSize=256
-                ),
-                maxOutputToken=720,
-                thinkingConfig=ThinkingConfig(enableThinking=false)
-            ).collect{chunk->
+                    activeConversation.sendMessageAsync(
+                        prompt,
+                        repetitionPenaltyConfig=RepetitionPenaltyConfig(
+                            repetitionPenalty=1.05f,
+                            presencePenalty=0.08f,
+                            frequencyPenalty=0.05f,
+                            windowSize=256
+                        ),
+                        maxOutputToken=720,
+                        thinkingConfig=ThinkingConfig(enableThinking=false)
+                    ).collect{chunk->
                         answer.append(chunk.toString())
                         main{
-                            val list=_ui.value.messages.toMutableList()
                             val line=ChatLine("assistant",answer.toString(),sources)
-                            if(list.lastOrNull()?.role=="assistant")list[list.lastIndex]=line else list.add(line)
-                            _ui.update{it.copy(messages=list)}
+                            if(discussionFilmId==null){
+                                val list=_ui.value.messages.toMutableList()
+                                if(list.lastOrNull()?.role=="assistant")list[list.lastIndex]=line else list.add(line)
+                                _ui.update{it.copy(messages=list)}
+                            }else{
+                                val list=_ui.value.filmDiscussionMessages.toMutableList()
+                                if(list.lastOrNull()?.role=="assistant")list[list.lastIndex]=line else list.add(line)
+                                _ui.update{it.copy(filmDiscussionMessages=list)}
+                            }
                         }
                     }
-                    main{_ui.update{it.copy(busy=false)};persistMessages()}
-                }catch(e:Exception){main{_ui.update{it.copy(busy=false,error=e.message)};persistMessages()}}
+                    main{
+                        _ui.update{it.copy(busy=false)}
+                        if(discussionFilmId==null)persistMessages() else persistFilmDiscussionMessages()
+                    }
+                }catch(e:Exception){
+                    main{
+                        _ui.update{it.copy(busy=false,error=e.message)}
+                        if(discussionFilmId==null)persistMessages() else persistFilmDiscussionMessages()
+                    }
+                }
             }
         }
     }
@@ -505,6 +574,25 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         prefs.edit().putString("history",a.toString()).apply()
     }
 
+    private fun restoreFilmDiscussionMessages():List<ChatLine> = try{
+        val a=JSONArray(prefs.getString("film_discussion_history","[]"))
+        (0 until a.length()).map{index->
+            val row=a.getJSONObject(index)
+            ChatLine(row.optString("role"),row.optString("text"))
+        }
+    }catch(_:Exception){emptyList()}
+
+    private fun persistFilmDiscussionMessages(){
+        val a=JSONArray()
+        _ui.value.filmDiscussionMessages.takeLast(60).forEach{line->
+            a.put(JSONObject().put("role",line.role).put("text",line.text))
+        }
+        prefs.edit()
+            .putString("film_discussion_id",_ui.value.filmDiscussionFilmId)
+            .putString("film_discussion_history",a.toString())
+            .apply()
+    }
+
     private fun restoreFilms():List<FilmEntry> = try{
         val a=JSONArray(prefs.getString("films","[]"))
         (0 until a.length()).map{ i ->
@@ -556,10 +644,21 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }catch(_:Exception){emptySet()}
 
     override fun onCleared(){
-        executor.execute{try{conversation?.close()}catch(_:Exception){};try{engine?.close()}catch(_:Exception){};conversation=null;engine=null;executor.shutdown()}
+        executor.execute{
+            try{conversation?.close()}catch(_:Exception){}
+            try{filmConversation?.close()}catch(_:Exception){}
+            try{engine?.close()}catch(_:Exception){}
+            conversation=null;filmConversation=null;engine=null
+            executor.shutdown()
+        }
     }
 
     companion object{
+        const val FILM_DISCUSSION_PROMPT="""DISCUSSIONE VINCOLATA AL FILM SELEZIONATO
+Questa sessione riguarda un solo film, quello identificato nella scheda inviata dall'app. Mantieni sempre quel film come oggetto principale. Rispondi alla domanda concreta prima di introdurre teoria o contesto. Non allargare spontaneamente il tema a storia generale del cinema, ad altri registi o ad altre opere. Un confronto con un altro film è ammesso solo se richiesto dall'utente o se serve davvero a chiarire un punto, e deve tornare subito all'opera in discussione.
+Non fingere di ricordare scene, dialoghi o dettagli che non sono presenti nella scheda o nelle parole dell'utente. Usa la sinossi soltanto per orientarti sulla trama generale; per interpretare una singola scena chiedi dettagli se mancano. Non dare per scontato che l'utente condivida la tua interpretazione.
+Rispondi in modo concentrato, normalmente in uno o due paragrafi. Non ripetere la domanda. Aggiungi un'osservazione nuova ma pertinente. Concludi senza aprire digressioni; fai una sola domanda mirata quando è davvero utile.""";
+
         const val PROMPT="""Sei Alfred, un assistente personale che aiuta l'utente a comprendere il cinema. Rispondi sempre in italiano.
 
 RUOLO
