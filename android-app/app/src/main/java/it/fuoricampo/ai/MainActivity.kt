@@ -137,14 +137,26 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         state,
                         onOpenArchive={tab=1},
                         onOpenNotebook={tab=2},
-                        onOpenDialogue={prompt->vm.startNewDialogue("free");input=prompt;dialogueMode="free";dialogueHub=false;tab=3},
+                        onOpenDialogue={prompt->
+                            if(!state.busy){
+                                vm.startNewDialogue("free")
+                                input=prompt;dialogueMode="free";dialogueHub=false;tab=3
+                            }
+                        },
                         onOpenCourse={tab=4},
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
-                        onResumeFilm={filmId->vm.openOrCreateFilmDialogue(filmId);discussionFilmId=filmId;dialogueMode="film";dialogueHub=false;tab=3},
+                        onResumeFilm={filmId->
+                            if(!state.busy){
+                                vm.openOrCreateFilmDialogue(filmId)
+                                discussionFilmId=filmId;dialogueMode="film";dialogueHub=false;tab=3
+                            }
+                        },
                         onResumeDialogue={
-                            val latest=state.dialogueSessions.filter{it.mode=="free"}.maxByOrNull{it.updatedAt}
-                            if(latest!=null)vm.openDialogueSession(latest.id) else vm.startNewDialogue("free")
-                            dialogueMode="free";dialogueHub=false;tab=3
+                            if(!state.busy){
+                                val latest=state.dialogueSessions.filter{it.mode=="free"}.maxByOrNull{it.updatedAt}
+                                if(latest!=null)vm.openDialogueSession(latest.id) else vm.startNewDialogue("free")
+                                dialogueMode="free";dialogueHub=false;tab=3
+                            }
                         },
                         onSettings={showSettings=true},
                         modifier=Modifier.fillMaxSize()
@@ -154,7 +166,12 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onAdd={showFilmSearch=true},
                         onEdit={editingFilm=it},
                         onDelete={vm.deleteFilm(it)},
-                        onDiscuss={vm.openOrCreateFilmDialogue(it);discussionFilmId=it;dialogueMode="film";dialogueHub=false;tab=3},
+                        onDiscuss={
+                            if(!state.busy){
+                                vm.openOrCreateFilmDialogue(it)
+                                discussionFilmId=it;dialogueMode="film";dialogueHub=false;tab=3
+                            }
+                        },
                         Modifier.fillMaxSize()
                     )
                     tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
@@ -162,23 +179,28 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         state,
                         onAnalyze={showDialogueFilmPicker=true},
                         onDeepen={
-                            vm.startNewDialogue("free","Approfondimento")
-                            input="Vorrei approfondire questo argomento cinematografico: "
-                            dialogueMode="free";dialogueHub=false
+                            if(!state.busy){
+                                vm.startNewDialogue("free","Approfondimento")
+                                input="Vorrei approfondire questo argomento cinematografico: "
+                                dialogueMode="free";dialogueHub=false
+                            }
                         },
                         onAdvice={
-                            vm.startNewDialogue("free","Consiglio cinematografico")
-                            input="Vorrei un consiglio cinematografico personalizzato. Aiutami a scegliere cosa vedere."
-                            dialogueMode="free";dialogueHub=false
+                            if(!state.busy){
+                                vm.startNewDialogue("free","Consiglio cinematografico")
+                                input="Vorrei un consiglio cinematografico personalizzato. Aiutami a scegliere cosa vedere."
+                                dialogueMode="free";dialogueHub=false
+                            }
                         },
                         onFree={
-                            vm.startNewDialogue("free")
-                            input="";dialogueMode="free";dialogueHub=false
+                            if(!state.busy){
+                                vm.startNewDialogue("free")
+                                input="";dialogueMode="free";dialogueHub=false
+                            }
                         },
                         onOpenSession={sessionId->
                             val session=state.dialogueSessions.firstOrNull{it.id==sessionId}
-                            if(session!=null){
-                                vm.openDialogueSession(sessionId)
+                            if(session!=null&&!state.busy&&vm.openDialogueSession(sessionId)){
                                 dialogueMode=if(session.mode=="film")"film" else "free"
                                 discussionFilmId=session.filmId
                                 input=""
@@ -209,9 +231,11 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         state,
                         onSearch={vm.findStreaming(it)},
                         onDiscuss={filmTitle->
-                            vm.startNewDialogue("free","Approfondimento streaming")
-                            input="Vorrei analizzare $filmTitle: temi, stile, regia e contesto."
-                            dialogueMode="free";dialogueHub=false;tab=3
+                            if(!state.busy){
+                                vm.startNewDialogue("free","Approfondimento streaming")
+                                input="Vorrei analizzare $filmTitle: temi, stile, regia e contesto."
+                                dialogueMode="free";dialogueHub=false;tab=3
+                            }
                         },
                         onOpenArchive={tab=1},
                         modifier=Modifier.fillMaxSize()
@@ -236,12 +260,14 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             state=state,
             onDismiss={showDialogueFilmPicker=false},
             onSelect={filmId->
-                vm.openOrCreateFilmDialogue(filmId)
-                discussionFilmId=filmId
-                dialogueMode="film"
-                dialogueHub=false
-                showDialogueFilmPicker=false
-                tab=3
+                if(!state.busy){
+                    vm.openOrCreateFilmDialogue(filmId)
+                    discussionFilmId=filmId
+                    dialogueMode="film"
+                    dialogueHub=false
+                    showDialogueFilmPicker=false
+                    tab=3
+                }
             },
             onOpenArchive={showDialogueFilmPicker=false;tab=1}
         )
@@ -375,26 +401,43 @@ private fun DialogueHubScreen(
             "Analizza un film o una serie",
             "Temi, stile, regia e significati",
             Icons.Default.Movie,
-            onAnalyze
+            onAnalyze,
+            enabled=!s.busy
         )
         DialogueActionCard(
             "Approfondisci un argomento",
             "Autori, generi, movimenti e teorie",
             Icons.Default.School,
-            onDeepen
+            onDeepen,
+            enabled=!s.busy
         )
         DialogueActionCard(
             "Chiedi un consiglio",
             "Cosa vedere e percorsi di visione",
             Icons.Default.Search,
-            onAdvice
+            onAdvice,
+            enabled=!s.busy
         )
         DialogueActionCard(
             "Conversazione libera",
             "Parla di cinema senza un tema prestabilito",
             Icons.Default.Chat,
-            onFree
+            onFree,
+            enabled=!s.busy
         )
+        if(s.busy){
+            Surface(
+                modifier=Modifier.fillMaxWidth(),
+                color=Wine.copy(alpha=.28f),
+                shape=RoundedCornerShape(9.dp),
+                border=BorderStroke(1.dp,Copper.copy(alpha=.35f))
+            ){
+                Row(Modifier.padding(11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    CircularProgressIndicator(modifier=Modifier.size(18.dp),color=Copper,strokeWidth=2.dp)
+                    Text("Alfred sta rispondendo. Puoi consultare l'archivio, ma le sessioni restano bloccate fino al termine della risposta.",color=Ivory,style=MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         Row(verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 Text("ARCHIVIO DELLE CONVERSAZIONI",color=Ivory,style=MaterialTheme.typography.titleLarge)
@@ -431,7 +474,8 @@ private fun DialogueHubScreen(
                         renameTarget=session
                         renameValue=session.title
                     },
-                    onDelete={deleteTarget=session}
+                    onDelete={deleteTarget=session},
+                    enabled=!s.busy
                 )
             }
         }
@@ -496,7 +540,8 @@ private fun DialogueSessionCard(
     active:Boolean,
     onOpen:()->Unit,
     onRename:()->Unit,
-    onDelete:()->Unit
+    onDelete:()->Unit,
+    enabled:Boolean=true
 ){
     var menuOpen by remember(session.id){mutableStateOf(false)}
     val subtitle=when(session.mode){
@@ -521,7 +566,7 @@ private fun DialogueSessionCard(
                 modifier=Modifier.size(25.dp)
             )
             Column(
-                Modifier.weight(1f).clickable(onClick=onOpen),
+                Modifier.weight(1f).clickable(enabled=enabled,onClick=onOpen),
                 verticalArrangement=Arrangement.spacedBy(2.dp)
             ){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -552,20 +597,23 @@ private fun DialogueSessionCard(
                 )
             }
             Box{
-                IconButton(onClick={menuOpen=true},modifier=Modifier.size(40.dp)){
+                IconButton(onClick={menuOpen=true},enabled=enabled,modifier=Modifier.size(40.dp)){
                     Text("⋮",color=Copper,style=MaterialTheme.typography.titleLarge)
                 }
                 DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
                     DropdownMenuItem(
                         text={Text("Apri conversazione")},
+                        enabled=enabled,
                         onClick={menuOpen=false;onOpen()}
                     )
                     DropdownMenuItem(
                         text={Text("Rinomina")},
+                        enabled=enabled,
                         onClick={menuOpen=false;onRename()}
                     )
                     DropdownMenuItem(
                         text={Text("Elimina")},
+                        enabled=enabled,
                         onClick={menuOpen=false;onDelete()}
                     )
                 }
@@ -579,10 +627,11 @@ private fun DialogueActionCard(
     title:String,
     subtitle:String,
     icon:ImageVector,
-    onClick:()->Unit
+    onClick:()->Unit,
+    enabled:Boolean=true
 ){
     Card(
-        modifier=Modifier.fillMaxWidth().clickable(onClick=onClick),
+        modifier=Modifier.fillMaxWidth().clickable(enabled=enabled,onClick=onClick),
         colors=CardDefaults.cardColors(containerColor=CardBg),
         shape=RoundedCornerShape(11.dp),
         border=BorderStroke(1.dp,Copper.copy(alpha=.38f))
@@ -657,7 +706,7 @@ private fun DialogueFilmPickerDialog(
                 ){
                     items(state.films,key={it.id}){film->
                         Card(
-                            modifier=Modifier.fillMaxWidth().clickable{onSelect(film.id)},
+                            modifier=Modifier.fillMaxWidth().clickable(enabled=!state.busy){onSelect(film.id)},
                             colors=CardDefaults.cardColors(containerColor=Night),
                             shape=RoundedCornerShape(9.dp),
                             border=BorderStroke(1.dp,FineLine)
