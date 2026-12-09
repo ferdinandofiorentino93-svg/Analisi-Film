@@ -1992,9 +1992,21 @@ private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmE
         },
         confirmButton={Button(onClick={
             if(title.isNotBlank()){
+                val identityChanged=initial!=null&&
+                    (!title.trim().equals(initial.title,true)||mediaType!=initial.mediaType)
                 val updated=initial?.copy(
                     title=title.trim(),mediaType=mediaType,year=year,director=director,
-                    opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt
+                    opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt,
+                    catalogId=if(identityChanged)"" else initial.catalogId,
+                    sourceUrl=if(identityChanged)"" else initial.sourceUrl,
+                    posterUrl=if(identityChanged)"" else initial.posterUrl,
+                    genres=if(identityChanged)"" else initial.genres,
+                    country=if(identityChanged)"" else initial.country,
+                    synopsis=if(identityChanged)"" else initial.synopsis,
+                    runtimeLabel=if(identityChanged)"" else initial.runtimeLabel,
+                    seasonCount=if(identityChanged)0 else initial.seasonCount,
+                    episodeCount=if(identityChanged)0 else initial.episodeCount,
+                    seriesStatus=if(identityChanged)"" else initial.seriesStatus
                 ) ?: FilmEntry(
                     id=UUID.randomUUID().toString(),
                     title=title.trim(),mediaType=mediaType,year=year,director=director,
