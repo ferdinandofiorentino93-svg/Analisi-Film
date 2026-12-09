@@ -1,10 +1,10 @@
 # Alfred — Android
 
-## Versione 0.12.0
-- Allineamento della schermata Home alla reference Alfred v0.12.0: marchio, payoff, Film del giorno e accessi rapidi compatti ad Archivio, Taccuino e Dialogo.
-- Rimozione del masthead globale dalle schermate interne: ogni sezione mantiene la propria intestazione e il proprio spazio di lavoro.
-- Aggiornamento della versione Android a 0.12.0 (versionCode 12).
-- La navigazione inferiore mantiene le sei destinazioni principali: Home, Archivio, Taccuino, Dialogo, Corso e Streaming.
+## Release 1.0.0 in preparazione
+- Consolidamento delle funzioni della versione 0.12.0 senza introdurre nuove sezioni.
+- Versione Android impostata a 1.0.0 (versionCode 13); applicationId invariato: `it.fuoricampo.alfred`.
+- La pipeline produce sia APK debug sia APK release. La release viene firmata solo quando sono configurati i quattro secret `ALFRED_RELEASE_*`; in assenza di tali secret viene prodotta esclusivamente una APK release non firmata per verificare la compilazione.
+- La firma definitiva e i test reali sul Galaxy A35 restano condizioni necessarie prima della distribuzione.
 
 ## Versione 0.9.0
 - Dettatura vocale in chat e nella discussione dei film tramite il servizio Android SpeechRecognizer.
@@ -53,11 +53,22 @@ Samsung Galaxy A35 5G (Exynos 1380). Il modello 1.7B INT4 è più grande e richi
 
 ## Build
 
-Aprire la cartella `android-app` in Android Studio con JDK 17 e Android SDK 36. Da terminale eseguire `gradle assembleDebug`. L'APK sarà in `app/build/outputs/apk/debug/app-debug.apk`.
+Aprire la cartella `android-app` in Android Studio con JDK 17 e Android SDK 36.
+
+```bash
+gradle assembleDebug
+gradle assembleRelease
+```
+
+- APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+- APK release firmata: `app/build/outputs/apk/release/app-release.apk`, solo quando sono disponibili tutti i parametri di firma.
+- APK release senza firma: `app/build/outputs/apk/release/app-release-unsigned.apk`; serve per verificare la build, non è la consegna definitiva.
+
+La firma viene letta esclusivamente da variabili d'ambiente: `ALFRED_RELEASE_STORE_FILE`, `ALFRED_RELEASE_STORE_PASSWORD`, `ALFRED_RELEASE_KEY_ALIAS` e `ALFRED_RELEASE_KEY_PASSWORD`. La procedura GitHub Actions è descritta in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 ## Installazione e aggiornamento
 
-La versione 0.6 mantiene l'identificativo dell'app Alfred (`it.fuoricampo.alfred`) e la chiave debug stabile configurata nella workflow GitHub Actions. Può essere installata come aggiornamento della versione precedente. Non disinstallare l'app: così restano disponibili archivio, appunti, cronologia e modello 0.6B. Il nuovo 1.7B si scarica separatamente dalle Impostazioni.
+L'identificativo dell'app resta `it.fuoricampo.alfred`. Android consente l'aggiornamento in-place solo se APK installata e nuova APK sono firmate con lo stesso certificato. La chiave debug usata per le build di prova e la futura chiave privata di release sono diverse: non disinstallare una versione già in uso e non installare la release definitiva sopra la debug prima di aver predisposto e verificato il trasferimento dei dati locali. Conservare sempre una copia sicura dei dati prima del passaggio.
 
 ## TMDB e ricerca
 
