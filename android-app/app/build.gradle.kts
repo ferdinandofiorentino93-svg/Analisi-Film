@@ -10,6 +10,24 @@ kotlin {
     }
 }
 
+val releaseStoreFile = System.getenv("ALFRED_RELEASE_STORE_FILE")
+val releaseStorePassword = System.getenv("ALFRED_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ALFRED_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("ALFRED_RELEASE_KEY_PASSWORD")
+val releaseSigningValues = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+)
+val releaseSigningConfigured = releaseSigningValues.all { !it.isNullOrBlank() }
+val releaseSigningPartiallyConfigured =
+    releaseSigningValues.any { !it.isNullOrBlank() } && !releaseSigningConfigured
+
+check(!releaseSigningPartiallyConfigured) {
+    "Configurazione firma release incompleta: servono tutti gli environment variables ALFRED_RELEASE_*."
+}
+
 android {
     namespace = "it.fuoricampo.ai"
     compileSdk = 36
@@ -17,10 +35,27 @@ android {
         applicationId = "it.fuoricampo.alfred"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.12.0"
+        versionCode = 13
+        versionName = "1.0.0"
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    signingConfigs {
+        create("release") {
+            if (releaseSigningConfigured) {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
