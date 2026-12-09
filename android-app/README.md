@@ -2,27 +2,42 @@
 
 Assistente cinematografico personale: aiuta a osservare il linguaggio dei film, conservare appunti durante la visione, sviluppare le proprie interpretazioni e imparare storia e teoria del cinema. Alfred non assegna verdetti al posto dell'utente: facilita la comprensione e il confronto.
 
-## Funzioni della versione 0.4
-- **Chat locale:** Qwen3 0.6B tramite LiteRT-LM, con cronologia locale.
-- **Cineteca:** ricerca online del film prima dell'inserimento. Se è configurato un TMDB Read Access Token, Alfred recupera titolo, anno, sinossi, regia, generi, paese e locandina. Senza token usa la ricerca e le schede disponibili su Wikipedia, con i dati che la fonte rende reperibili.
+## Modello locale — versione 0.6
+
+- **Modello principale:** Qwen3 1.7B INT4 in formato LiteRT-LM, circa 932 MB, scaricato separatamente dall'APK.
+- **Compatibilità:** LiteRT-LM Android 0.18.0; accelerazione GPU con ripiego su CPU se il backend GPU non si inizializza.
+- **Modello precedente:** Qwen3 0.6B resta sul dispositivo come fallback, se l'1.7B non riesce ad avviarsi.
+- **Generazione:** modalità thinking disattivata per le risposte standard, temperatura 0.7, top-k 20, top-p 0.8, limite di 720 token per risposta e penalità leggera contro le ripetizioni.
+- **Dati:** modello, archivio, taccuino, note e cronologia restano locali. Il download del nuovo modello avviene solo quando l'utente lo avvia dalle Impostazioni.
+
+La famiglia Qwen3 supporta la modalità thinking; LiteRT-LM permette di configurarla per singolo messaggio. In Alfred la modalità diretta è scelta per ridurre latenza e impedire che il budget di risposta venga consumato dal ragionamento prima del testo visibile.
+
+## Funzioni
+
+- **Chat locale:** conversazione con Alfred e cronologia locale.
+- **Cineteca:** ricerca online del film prima dell'inserimento. Se è configurato un TMDB Read Access Token, Alfred recupera titolo, anno, sinossi, regia, generi, paese e locandina. Senza token usa Wikidata e Wikipedia italiana/inglese.
 - **Inserimento tra i visti:** il film viene registrato soltanto quando l'utente seleziona il risultato corretto. Il parere personale resta vuoto e viene aggiunto successivamente, a scelta dell'utente.
-- **Taccuino di visione:** sezione separata per annotazioni durante la proiezione, con timecode, categoria (scena, regia, fotografia, montaggio, suono, dialogo, personaggi, tema, domanda o reazione) e testo libero. Ogni appunto è collegato al film e modificabile/eliminabile.
+- **Taccuino di visione:** annotazioni durante la proiezione con timecode, categoria e testo libero, collegate al film.
 - **Discussione con Alfred:** usa anche le annotazioni timecode del taccuino per avviare il confronto.
-- **Scuola di cinema:** 8 micro-lezioni iniziali con quiz e progressi.
+- **Scuola di cinema:** lezioni strutturate, glossario, esercizi e verifiche.
 - **Dove vedere un film:** provider italiani tramite TMDB quando è configurato il token, oppure collegamento alla ricerca JustWatch Italia.
-- **Modalità ibrida:** ricerca online soltanto quando serve; progressi e dati personali restano sul dispositivo.
 
 ## Dispositivo target
-Samsung Galaxy A35 5G (Exynos 1380). Modello Qwen3-0.6B LiteRT-LM, circa 614 MB. Compatibilità e velocità effettiva dipendono dal backend GPU/CPU e devono essere verificate sul dispositivo fisico.
+
+Samsung Galaxy A35 5G (Exynos 1380). Il modello 1.7B INT4 è più grande e richiede più memoria del vecchio 0.6B. Le prestazioni effettive del backend GPU sul Galaxy A35 non sono state ancora misurate; se il backend GPU non si inizializza, Alfred prova la CPU. Le prestazioni possono variare con RAM disponibile, temperatura e carico del telefono.
 
 ## Build
+
 Aprire la cartella `android-app` in Android Studio con JDK 17 e Android SDK 36. Da terminale eseguire `gradle assembleDebug`. L'APK sarà in `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Installazione
-La versione 0.4 mantiene lo stesso identificativo dell'app Alfred 0.3 (`it.fuoricampo.alfred`) e usa la stessa chiave debug stabile configurata nella workflow GitHub Actions. Può essere installata come aggiornamento della 0.3 consegnata con la build stabile. Non disinstallare l'app per non perdere modello locale e dati.
+## Installazione e aggiornamento
+
+La versione 0.6 mantiene l'identificativo dell'app Alfred (`it.fuoricampo.alfred`) e la chiave debug stabile configurata nella workflow GitHub Actions. Può essere installata come aggiornamento della versione precedente. Non disinstallare l'app: così restano disponibili archivio, appunti, cronologia e modello 0.6B. Il nuovo 1.7B si scarica separatamente dalle Impostazioni.
 
 ## TMDB e ricerca
-Il token TMDB è facoltativo e va inserito nelle Impostazioni. Con il token Alfred può recuperare dati strutturati e crediti del film. Senza token usa Wikipedia come fonte alternativa; alcuni campi, come regia o anno, potrebbero non essere disponibili o richiedere verifica. I dati recuperati mostrano sempre un collegamento alla fonte.
+
+Il token TMDB è facoltativo e va inserito nelle Impostazioni. Con il token Alfred può recuperare dati strutturati e crediti del film. Senza token usa Wikidata e Wikipedia come fonti alternative; alcuni campi potrebbero non essere disponibili o richiedere verifica. I dati recuperati mostrano sempre un collegamento alla fonte.
 
 ## Limiti noti
-La prima versione del taccuino offre appunti testuali con timecode e categorie, non ancora trascrizione automatica o cattura di fotogrammi. Il corso contiene 8 lezioni introduttive da ampliare. La disponibilità streaming cambia nel tempo e va verificata sul servizio di destinazione. Qwen3 0.6B è un modello compatto e può produrre risposte meno approfondite di un modello cloud.
+
+La ricerca del catalogo dipende dalla connessione e dai servizi esterni. Il modello 1.7B offre più capacità rispetto al 0.6B, ma resta un modello locale compatto: non raggiunge la qualità di un grande modello cloud. Sul Galaxy A35 non sono ancora disponibili benchmark fisici della velocità; la scelta GPU/CPU è verificata al caricamento ma la velocità va provata sul dispositivo reale.
