@@ -90,6 +90,7 @@ class MainActivity:ComponentActivity(){
 fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     val state by vm.ui.collectAsStateWithLifecycle()
     val context=LocalContext.current
+    var token by remember{mutableStateOf(vm.tmdbToken())}
 
     val backupExportLauncher=rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -129,7 +130,6 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     }
     var input by remember{mutableStateOf("")}
     var tab by remember{mutableIntStateOf(0)}
-    var token by remember{mutableStateOf(vm.tmdbToken())}
     var showSettings by remember{mutableStateOf(false)}
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
     var showFilmSearch by remember{mutableStateOf(false)}
