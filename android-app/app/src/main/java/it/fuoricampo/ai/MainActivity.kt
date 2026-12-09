@@ -99,6 +99,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var dialogueMode by remember{mutableStateOf("free")}
     var dialogueHub by remember{mutableStateOf(true)}
     var showDialogueFilmPicker by remember{mutableStateOf(false)}
+    var requestedCourseLessonId by remember{mutableStateOf("")}
     var showOnboarding by remember{
         mutableStateOf(!context.getSharedPreferences("fuori_campo_ai",android.content.Context.MODE_PRIVATE)
             .getBoolean("onboarding_completed",false))
@@ -174,7 +175,14 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         },
                         Modifier.fillMaxSize()
                     )
-                    tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
+                    tab==2->ViewingNotesScreen(
+                        state,
+                        onSave={filmId,note->vm.saveFilmNote(filmId,note)},
+                        onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},
+                        onDeleteCourseNote={noteId->vm.deleteCourseNote(noteId)},
+                        onOpenLesson={lessonId->requestedCourseLessonId=lessonId;tab=4},
+                        modifier=Modifier.fillMaxSize()
+                    )
                     tab==3 && dialogueHub->DialogueHubScreen(
                         state,
                         onAnalyze={showDialogueFilmPicker=true},
@@ -228,10 +236,17 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onBack={dialogueHub=true},
                         modifier=Modifier.fillMaxSize()
                     )
-                    tab==4->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.fillMaxSize())
+                    tab==4->CourseScreen(
+                        s=state,
+                        onComplete={vm.completeLesson(it)},
+                        onSaveNote={lessonId,text->vm.saveCourseNote(lessonId,text)},
+                        requestedLessonId=requestedCourseLessonId,
+                        onLessonRequestHandled={requestedCourseLessonId=""},
+                        modifier=Modifier.fillMaxSize()
+                    )
                     else->StreamingScreen(
                         state,
-                        onSearch={vm.findStreaming(it)},
+                        onSearch={title,type->vm.findStreaming(title,type)},
                         onDiscuss={filmTitle->
                             if(!state.busy){
                                 vm.startNewDialogue("free","Approfondimento streaming")
