@@ -137,11 +137,15 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         state,
                         onOpenArchive={tab=1},
                         onOpenNotebook={tab=2},
-                        onOpenDialogue={prompt->input=prompt;dialogueMode="free";dialogueHub=false;tab=3},
+                        onOpenDialogue={prompt->vm.startNewDialogue("free");input=prompt;dialogueMode="free";dialogueHub=false;tab=3},
                         onOpenCourse={tab=4},
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
-                        onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";dialogueHub=false;tab=3},
-                        onResumeDialogue={dialogueMode="free";dialogueHub=false;tab=3},
+                        onResumeFilm={filmId->vm.openOrCreateFilmDialogue(filmId);discussionFilmId=filmId;dialogueMode="film";dialogueHub=false;tab=3},
+                        onResumeDialogue={
+                            val latest=state.dialogueSessions.filter{it.mode=="free"}.maxByOrNull{it.updatedAt}
+                            if(latest!=null)vm.openDialogueSession(latest.id) else vm.startNewDialogue("free")
+                            dialogueMode="free";dialogueHub=false;tab=3
+                        },
                         onSettings={showSettings=true},
                         modifier=Modifier.fillMaxSize()
                     )
@@ -150,27 +154,53 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onAdd={showFilmSearch=true},
                         onEdit={editingFilm=it},
                         onDelete={vm.deleteFilm(it)},
-                        onDiscuss={discussionFilmId=it;dialogueMode="film";dialogueHub=false;tab=3},
+                        onDiscuss={vm.openOrCreateFilmDialogue(it);discussionFilmId=it;dialogueMode="film";dialogueHub=false;tab=3},
                         Modifier.fillMaxSize()
                     )
                     tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
                     tab==3 && dialogueHub->DialogueHubScreen(
                         state,
                         onAnalyze={showDialogueFilmPicker=true},
-                        onDeepen={input="Vorrei approfondire questo argomento cinematografico: ";dialogueMode="free";dialogueHub=false},
-                        onAdvice={input="Vorrei un consiglio cinematografico personalizzato. Aiutami a scegliere cosa vedere.";dialogueMode="free";dialogueHub=false},
-                        onFree={input="";dialogueMode="free";dialogueHub=false},
-                        onResumeFree={dialogueMode="free";dialogueHub=false},
-                        onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";dialogueHub=false},
+                        onDeepen={
+                            vm.startNewDialogue("free","Approfondimento")
+                            input="Vorrei approfondire questo argomento cinematografico: "
+                            dialogueMode="free";dialogueHub=false
+                        },
+                        onAdvice={
+                            vm.startNewDialogue("free","Consiglio cinematografico")
+                            input="Vorrei un consiglio cinematografico personalizzato. Aiutami a scegliere cosa vedere."
+                            dialogueMode="free";dialogueHub=false
+                        },
+                        onFree={
+                            vm.startNewDialogue("free")
+                            input="";dialogueMode="free";dialogueHub=false
+                        },
+                        onOpenSession={sessionId->
+                            val session=state.dialogueSessions.firstOrNull{it.id==sessionId}
+                            if(session!=null){
+                                vm.openDialogueSession(sessionId)
+                                dialogueMode=if(session.mode=="film")"film" else "free"
+                                discussionFilmId=session.filmId
+                                input=""
+                                dialogueHub=false
+                            }
+                        },
+                        onRename={sessionId,title->vm.renameDialogueSession(sessionId,title)},
+                        onDelete={sessionId->vm.deleteDialogueSession(sessionId)},
                         modifier=Modifier.fillMaxSize()
                     )
                     tab==3 && dialogueMode=="free"->ChatScreen(
                         state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},
+                        sessionTitle=state.dialogueSessions.firstOrNull{it.id==state.activeDialogueSessionId}?.title ?: "La conversazione",
                         onBack={dialogueHub=true},
                         modifier=Modifier.fillMaxSize()
                     )
                     tab==3->DiscussionScreen(
-                        state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},
+                        state,discussionFilmId,{filmId->
+                            vm.openOrCreateFilmDialogue(filmId)
+                            discussionFilmId=filmId
+                        },onSend={id,q->vm.discussFilm(id,q)},
+                        sessionTitle=state.dialogueSessions.firstOrNull{it.id==state.activeDialogueSessionId}?.title ?: "Analisi del film",
                         onBack={dialogueHub=true},
                         modifier=Modifier.fillMaxSize()
                     )
@@ -178,7 +208,11 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     else->StreamingScreen(
                         state,
                         onSearch={vm.findStreaming(it)},
-                        onDiscuss={filmTitle->input="Vorrei analizzare $filmTitle: temi, stile, regia e contesto.";dialogueMode="free";tab=3},
+                        onDiscuss={filmTitle->
+                            vm.startNewDialogue("free","Approfondimento streaming")
+                            input="Vorrei analizzare $filmTitle: temi, stile, regia e contesto."
+                            dialogueMode="free";dialogueHub=false;tab=3
+                        },
                         onOpenArchive={tab=1},
                         modifier=Modifier.fillMaxSize()
                     )
@@ -202,6 +236,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             state=state,
             onDismiss={showDialogueFilmPicker=false},
             onSelect={filmId->
+                vm.openOrCreateFilmDialogue(filmId)
                 discussionFilmId=filmId
                 dialogueMode="film"
                 dialogueHub=false
@@ -509,6 +544,7 @@ private fun ChatScreen(
     onInput:(String)->Unit,
     send:()->Unit,
     clear:()->Unit,
+    sessionTitle:String,
     onBack:()->Unit,
     modifier:Modifier
 ){
@@ -524,7 +560,7 @@ private fun ChatScreen(
             }
             NoirPageHeader(
                 "CABINA DI PROIEZIONE / 01",
-                "La conversazione",
+                sessionTitle,
                 "Idee, linguaggio e storia del cinema.",
                 Modifier.weight(1f),
                 "A"
@@ -1538,6 +1574,7 @@ private fun DiscussionScreen(
     selectedFilmId:String,
     onFilmSelected:(String)->Unit,
     onSend:(String,String)->Unit,
+    sessionTitle:String,
     onBack:()->Unit,
     modifier:Modifier
 ){
@@ -1552,7 +1589,7 @@ private fun DiscussionScreen(
             }
             NoirPageHeader(
             "SALA DI ANALISI / 04",
-            "Un confronto, non una recensione",
+            sessionTitle,
             "Un'analisi che resta legata al film, ai tuoi appunti e alle tue domande.",
             Modifier.weight(1f),
             "04"
