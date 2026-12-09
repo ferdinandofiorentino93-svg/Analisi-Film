@@ -1,5 +1,11 @@
 # Alfred — Android
 
+## Release 1.0.0 in preparazione
+- Consolidamento delle funzioni della versione 0.12.0 senza introdurre nuove sezioni.
+- Versione Android impostata a 1.0.0 (versionCode 13); applicationId invariato: `it.fuoricampo.alfred`.
+- La pipeline produce sia APK debug sia APK release. La release viene firmata solo quando sono configurati i quattro secret `ALFRED_RELEASE_*`; in assenza di tali secret viene prodotta esclusivamente una APK release non firmata per verificare la compilazione.
+- La firma definitiva e i test reali sul Galaxy A35 restano condizioni necessarie prima della distribuzione.
+
 ## Versione 0.9.0
 - Dettatura vocale in chat e nella discussione dei film tramite il servizio Android SpeechRecognizer.
 - Trascrizione in italiano inserita nel campo di testo, modificabile prima dell'invio; riconoscimento on-device quando disponibile, con ripiego sul servizio vocale di sistema.
@@ -40,6 +46,7 @@ La famiglia Qwen3 supporta la modalità thinking; LiteRT-LM permette di configur
 - **Discussione con Alfred:** usa anche le annotazioni timecode del taccuino per avviare il confronto.
 - **Scuola di cinema:** lezioni strutturate, glossario, esercizi e verifiche.
 - **Dove vedere un film:** provider italiani tramite TMDB quando è configurato il token, oppure collegamento alla ricerca JustWatch Italia.
+- **Backup locale:** esportazione e ripristino JSON di Cineteca, note, sessioni di Dialogo, progressi del Corso, preferenze, Watchlist e ricerche recenti. Il token TMDB è incluso se presente; il modello AI resta escluso.
 
 ## Dispositivo target
 
@@ -47,11 +54,30 @@ Samsung Galaxy A35 5G (Exynos 1380). Il modello 1.7B INT4 è più grande e richi
 
 ## Build
 
-Aprire la cartella `android-app` in Android Studio con JDK 17 e Android SDK 36. Da terminale eseguire `gradle assembleDebug`. L'APK sarà in `app/build/outputs/apk/debug/app-debug.apk`.
+Aprire la cartella `android-app` in Android Studio con JDK 17 e Android SDK 36.
+
+```bash
+gradle assembleDebug
+gradle assembleRelease
+```
+
+- APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+- APK release firmata: `app/build/outputs/apk/release/app-release.apk`, solo quando sono disponibili tutti i parametri di firma.
+- APK release senza firma: `app/build/outputs/apk/release/app-release-unsigned.apk`; serve per verificare la build, non è la consegna definitiva.
+
+La firma viene letta esclusivamente da variabili d'ambiente: `ALFRED_RELEASE_STORE_FILE`, `ALFRED_RELEASE_STORE_PASSWORD`, `ALFRED_RELEASE_KEY_ALIAS` e `ALFRED_RELEASE_KEY_PASSWORD`. La procedura GitHub Actions è descritta in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 ## Installazione e aggiornamento
 
-La versione 0.6 mantiene l'identificativo dell'app Alfred (`it.fuoricampo.alfred`) e la chiave debug stabile configurata nella workflow GitHub Actions. Può essere installata come aggiornamento della versione precedente. Non disinstallare l'app: così restano disponibili archivio, appunti, cronologia e modello 0.6B. Il nuovo 1.7B si scarica separatamente dalle Impostazioni.
+L'identificativo dell'app resta `it.fuoricampo.alfred`. Android consente l'aggiornamento in-place solo se APK installata e nuova APK sono firmate con lo stesso certificato. La firma debug usata per le build di prova è diversa dalla futura firma release.
+
+Per passare dalla versione debug alla prima release:
+1. Nella app debug aprire **Impostazioni → Backup locale → Esporta backup JSON** e conservare il file in un luogo privato.
+2. Installare la release firmata. Poiché i certificati sono diversi, Android non consente l'aggiornamento in-place: occorre disinstallare la debug e installare la release.
+3. Nella release aprire **Impostazioni → Backup locale → Ripristina da backup** e selezionare il file esportato.
+4. Verificare Cineteca, note, progressi, cronologie e Watchlist prima di proseguire.
+
+Il backup contiene anche il token TMDB se salvato: trattalo come un dato riservato. Il modello AI non è incluso e, dopo la disinstallazione, dovrà essere scaricato nuovamente dalle Impostazioni. Per tutti gli aggiornamenti successivi della release, conserva la stessa chiave di firma: non rigenerarla e non perderla.
 
 ## TMDB e ricerca
 

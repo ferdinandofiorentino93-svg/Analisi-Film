@@ -6,8 +6,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 
@@ -50,27 +53,54 @@ private val AlfredColorScheme = darkColorScheme(
 )
 
 /**
- * Uses platform serif/sans families as robust fallbacks. The visual system
- * can adopt bundled Playfair Display / IBM Plex font files later without
- * changing individual screens.
+ * The bundled variable fonts keep Alfred's editorial typography consistent
+ * across devices and work offline. Their source licenses live in
+ * app/src/main/assets/font-licenses.
  */
+@OptIn(ExperimentalTextApi::class)
+private fun variableFontFamily(
+    resource:Int,
+    weights:List<FontWeight>,
+    width:Float?=null
+):FontFamily=FontFamily(weights.map{weight->
+    val settings=if(width==null){
+        FontVariation.Settings(FontVariation.weight(weight.weight))
+    }else{
+        FontVariation.Settings(
+            FontVariation.weight(weight.weight),
+            FontVariation.width(width)
+        )
+    }
+    Font(resource,weight=weight,variationSettings=settings)
+})
+
+private val AlfredDisplayFont=variableFontFamily(
+    R.font.playfair_display,
+    listOf(FontWeight.Normal,FontWeight.Medium,FontWeight.SemiBold,FontWeight.Bold,FontWeight.ExtraBold,FontWeight.Black)
+)
+private val AlfredSansFont=variableFontFamily(
+    R.font.ibm_plex_sans,
+    listOf(FontWeight.Thin,FontWeight.Light,FontWeight.Normal,FontWeight.Medium,FontWeight.SemiBold,FontWeight.Bold),
+    width=100f
+)
+
 private val AlfredTypography = Typography().run {
     copy(
-        displayLarge = displayLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
-        displayMedium = displayMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
-        displaySmall = displaySmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
-        headlineLarge = headlineLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
-        headlineMedium = headlineMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
-        headlineSmall = headlineSmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal),
-        titleLarge = titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-        titleMedium = titleMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold),
-        titleSmall = titleSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium),
-        bodyLarge = bodyLarge.copy(fontFamily = FontFamily.SansSerif),
-        bodyMedium = bodyMedium.copy(fontFamily = FontFamily.SansSerif),
-        bodySmall = bodySmall.copy(fontFamily = FontFamily.SansSerif),
-        labelLarge = labelLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium),
-        labelMedium = labelMedium.copy(fontFamily = FontFamily.SansSerif),
-        labelSmall = labelSmall.copy(fontFamily = FontFamily.SansSerif)
+        displayLarge = displayLarge.copy(fontFamily = AlfredDisplayFont, fontWeight = FontWeight.Normal),
+        displayMedium = displayMedium.copy(fontFamily = AlfredDisplayFont, fontWeight = FontWeight.Normal),
+        displaySmall = displaySmall.copy(fontFamily = AlfredDisplayFont, fontWeight = FontWeight.Normal),
+        headlineLarge = headlineLarge.copy(fontFamily = AlfredDisplayFont, fontWeight = FontWeight.Normal),
+        headlineMedium = headlineMedium.copy(fontFamily = AlfredDisplayFont, fontWeight = FontWeight.Normal),
+        headlineSmall = headlineSmall.copy(fontFamily = AlfredDisplayFont, fontWeight = FontWeight.Normal),
+        titleLarge = titleLarge.copy(fontFamily = AlfredDisplayFont, fontWeight = FontWeight.SemiBold),
+        titleMedium = titleMedium.copy(fontFamily = AlfredSansFont, fontWeight = FontWeight.SemiBold),
+        titleSmall = titleSmall.copy(fontFamily = AlfredSansFont, fontWeight = FontWeight.Medium),
+        bodyLarge = bodyLarge.copy(fontFamily = AlfredSansFont),
+        bodyMedium = bodyMedium.copy(fontFamily = AlfredSansFont),
+        bodySmall = bodySmall.copy(fontFamily = AlfredSansFont),
+        labelLarge = labelLarge.copy(fontFamily = AlfredSansFont, fontWeight = FontWeight.Medium),
+        labelMedium = labelMedium.copy(fontFamily = AlfredSansFont),
+        labelSmall = labelSmall.copy(fontFamily = AlfredSansFont)
     )
 }
 

@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class WebSource(val title: String, val url: String, val extract: String)
@@ -57,7 +58,7 @@ class FilmResearch {
         var workingSources = 0
 
         if (tmdbToken.isNotBlank()) {
-            runCatching { searchTmdbFilms(clean, tmdbToken) }
+            runCatching { searchTmdbFilms(clean, tmdbToken) + searchTmdbSeries(clean, tmdbToken) }
                 .onSuccess { collected.addAll(it); workingSources++ }
         }
 
@@ -81,7 +82,7 @@ class FilmResearch {
 
         return collected
             .filter { it.title.isNotBlank() }
-            .distinctBy { normalizeTitle(it.title) + "|" + it.year }
+            .distinctBy { it.mediaType + "|" + normalizeTitle(it.title) + "|" + it.year }
             .take(16)
     }
 
@@ -117,6 +118,41 @@ class FilmResearch {
                         .takeIf { it.isNotBlank() && it != "null" }
                         ?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
                     sourceUrl = "https://www.themoviedb.org/movie/$id"
+                )
+            }
+        }
+    }
+
+
+    private fun searchTmdbSeries(query:String,token:String):List<FilmSearchResult>{
+        val encoded=URLEncoder.encode(query,"UTF-8")
+        val url="https://api.themoviedb.org/3/search/tv?query=$encoded&language=it-IT&include_adult=false"
+        val request=Request.Builder()
+            .url(url)
+            .header("Authorization","Bearer $token")
+            .header("Accept","application/json")
+            .build()
+        return client.newCall(request).execute().use{response->
+            if(!response.isSuccessful)throw java.io.IOException("TMDB serie: codice ${response.code}")
+            val rows=JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
+                ?: return@use emptyList()
+            (0 until minOf(rows.length(),12)).mapNotNull{index->
+                val row=rows.optJSONObject(index)?:return@mapNotNull null
+                val id=row.optInt("id")
+                val title=row.optString("name").trim()
+                if(id<=0||title.isBlank())return@mapNotNull null
+                val firstAirDate=row.optString("first_air_date")
+                FilmSearchResult(
+                    id="tmdb:tv:$id",
+                    title=title,
+                    mediaType="tv",
+                    originalTitle=row.optString("original_name"),
+                    year=firstAirDate.take(4),
+                    overview=row.optString("overview"),
+                    posterUrl=row.optString("poster_path")
+                        .takeIf{it.isNotBlank()&&it!="null"}
+                        ?.let{"https://image.tmdb.org/t/p/w500$it"}.orEmpty(),
+                    sourceUrl="https://www.themoviedb.org/tv/$id"
                 )
             }
         }
@@ -307,103 +343,259 @@ class FilmResearch {
         }
     }
 
-    fun enrichFilm(result: FilmSearchResult, tmdbToken: String = ""): FilmSearchResult {
-        if (!result.id.startsWith("tmdb:") || tmdbToken.isBlank()) return result
-        val id = result.id.removePrefix("tmdb:")
-        return try {
-            val url = "https://api.themoviedb.org/3/movie/$id?language=it-IT&append_to_response=credits"
-            val request = Request.Builder().url(url).header("Authorization", "Bearer $tmdbToken").build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use result
-                val movie = JSONObject(response.body?.string().orEmpty())
-                val crew = movie.optJSONObject("credits")?.optJSONArray("crew")
-                var director = ""
-                if (crew != null) {
-                    for (i in 0 until crew.length()) {
-                        val person = crew.optJSONObject(i) ?: continue
-                        if (person.optString("job") == "Director") {
-                            director = person.optString("name")
+    fun enrichFilm(result:FilmSearchResult,tmdbToken:String=""):FilmSearchResult{
+        if(!result.id.startsWith("tmdb:")||tmdbToken.isBlank())return result
+        val isSeries=result.mediaType=="tv"
+        val id=if(isSeries)result.id.removePrefix("tmdb:tv:") else result.id.removePrefix("tmdb:")
+        return try{
+            val path=if(isSeries)"tv" else "movie"
+            val url="https://api.themoviedb.org/3/$path/$id?language=it-IT&append_to_response=credits"
+            val request=Request.Builder().url(url).header("Authorization","Bearer $tmdbToken").build()
+            client.newCall(request).execute().use{response->
+                if(!response.isSuccessful)return@use result
+                val item=JSONObject(response.body?.string().orEmpty())
+                val contributors=if(isSeries){
+                    val creators=item.optJSONArray("created_by")
+                    if(creators==null)"" else (0 until creators.length())
+                        .mapNotNull{creators.optJSONObject(it)?.optString("name")?.takeIf{n->n.isNotBlank()}}
+                        .distinct().joinToString(", ")
+                }else{
+                    val crew=item.optJSONObject("credits")?.optJSONArray("crew")
+                    var director=""
+                    if(crew!=null)for(index in 0 until crew.length()){
+                        val person=crew.optJSONObject(index)?:continue
+                        if(person.optString("job")=="Director"){
+                            director=person.optString("name")
                             break
                         }
                     }
+                    director
                 }
-                val genresArray = movie.optJSONArray("genres")
-                val genres = if (genresArray == null) "" else
-                    (0 until genresArray.length()).mapNotNull { genresArray.optJSONObject(it)?.optString("name") }
-                        .filter { it.isNotBlank() }.joinToString(", ")
-                val countriesArray = movie.optJSONArray("production_countries")
-                val countries = if (countriesArray == null) "" else
-                    (0 until countriesArray.length()).mapNotNull { countriesArray.optJSONObject(it)?.optString("name") }
-                        .filter { it.isNotBlank() }.joinToString(", ")
+                val genresArray=item.optJSONArray("genres")
+                val genres=if(genresArray==null)result.genres else
+                    (0 until genresArray.length())
+                        .mapNotNull{genresArray.optJSONObject(it)?.optString("name")}
+                        .filter{it.isNotBlank()}.joinToString(", ")
+                val country=if(isSeries){
+                    val origins=item.optJSONArray("origin_country")
+                    if(origins==null)result.country else
+                        (0 until origins.length()).mapNotNull{index->
+                            val code=origins.optString(index)
+                            code.takeIf{it.isNotBlank()}?.let{Locale("",it).getDisplayCountry(Locale.ITALIAN)}
+                                ?.takeIf{it.isNotBlank()}
+                        }.joinToString(", ").ifBlank{result.country}
+                }else{
+                    val countries=item.optJSONArray("production_countries")
+                    if(countries==null)result.country else
+                        (0 until countries.length())
+                            .mapNotNull{countries.optJSONObject(it)?.optString("name")}
+                            .filter{it.isNotBlank()}.joinToString(", ")
+                }
+                val title=if(isSeries)item.optString("name").ifBlank{result.title}
+                    else item.optString("title").ifBlank{result.title}
+                val original=if(isSeries)item.optString("original_name").ifBlank{result.originalTitle}
+                    else item.optString("original_title").ifBlank{result.originalTitle}
+                val release=if(isSeries)item.optString("first_air_date") else item.optString("release_date")
+                val runtimeLabel=if(isSeries){
+                    val episodeTimes=item.optJSONArray("episode_run_time")
+                    episodeTimes?.let{times->
+                        (0 until times.length()).map{times.optInt(it)}.firstOrNull{it>0}
+                    }?.let{"$it min per episodio"}.orEmpty()
+                }else{
+                    item.optInt("runtime",0).takeIf{it>0}?.let{"$it min"}.orEmpty()
+                }
+                val seasonCount=if(isSeries)item.optInt("number_of_seasons",0)else 0
+                val episodeCount=if(isSeries)item.optInt("number_of_episodes",0)else 0
+                val seriesStatus=if(isSeries)item.optString("status")else ""
                 result.copy(
-                    director = director,
-                    genres = genres,
-                    country = countries,
-                    overview = movie.optString("overview").ifBlank { result.overview },
-                    posterUrl = movie.optString("poster_path").takeIf { it.isNotBlank() && it != "null" }
-                        ?.let { "https://image.tmdb.org/t/p/w500$it" } ?: result.posterUrl
+                    title=title,
+                    originalTitle=original,
+                    year=release.take(4).ifBlank{result.year},
+                    director=contributors,
+                    genres=genres,
+                    country=country,
+                    overview=item.optString("overview").ifBlank{result.overview},
+                    posterUrl=item.optString("poster_path").takeIf{it.isNotBlank()&&it!="null"}
+                        ?.let{"https://image.tmdb.org/t/p/w500$it"}?:result.posterUrl,
+                    runtimeLabel=runtimeLabel,
+                    seasonCount=seasonCount,
+                    episodeCount=episodeCount,
+                    seriesStatus=seriesStatus,
+                    sourceUrl="https://www.themoviedb.org/$path/$id"
                 )
             }
-        } catch (_: Exception) { result }
+        }catch(_:Exception){result}
     }
 
-    fun streaming(title: String, tmdbToken: String = ""): List<WebSource> {
-        val encoded = URLEncoder.encode(title.trim(), "UTF-8")
-        val justWatchUrl = "https://www.justwatch.com/it/cerca?q=$encoded"
-        if (tmdbToken.isBlank()) {
-            return listOf(
+    fun streaming(title:String,mediaType:String="movie",tmdbToken:String=""):StreamingLookup{
+        val clean=title.trim()
+        val type=if(mediaType=="tv")"tv" else "movie"
+        val encoded=URLEncoder.encode(clean,"UTF-8")
+        val justWatchUrl="https://www.justwatch.com/it/cerca?q=$encoded"
+        fun fallback(message:String)=StreamingLookup(
+            detail=null,
+            providers=listOf(
                 WebSource(
-                    "Cerca «$title» su JustWatch Italia",
+                    "Cerca «$clean» su JustWatch Italia",
                     justWatchUrl,
-                    "Apri JustWatch per verificare le piattaforme che hanno attualmente il film in catalogo in Italia. Senza un token TMDB Alfred non può leggere direttamente l'elenco dei provider."
+                    message
                 )
             )
+        )
+        if(tmdbToken.isBlank()){
+            return fallback("Apri JustWatch per verificare la disponibilità aggiornata in Italia. Per mostrare scheda, provider e categorie direttamente in Alfred, inserisci il token TMDB nelle Impostazioni.")
         }
 
-        return try {
-            val searchUrl = "https://api.themoviedb.org/3/search/movie?query=$encoded&language=it-IT"
-            val searchRequest = Request.Builder().url(searchUrl).header("Authorization", "Bearer $tmdbToken").build()
-            val movieId = client.newCall(searchRequest).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                if (rows == null || rows.length() == 0) null else rows.getJSONObject(0).optInt("id").takeIf { it > 0 }
+        return try{
+            val searchUrl="https://api.themoviedb.org/3/search/$type?query=$encoded&language=it-IT&include_adult=false"
+            val searchRequest=Request.Builder().url(searchUrl)
+                .header("Authorization","Bearer $tmdbToken").build()
+            val searchRow=client.newCall(searchRequest).execute().use{response->
+                if(!response.isSuccessful)throw java.io.IOException("Ricerca TMDB: codice ${response.code}")
+                val rows=JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
+                rows?.optJSONObject(0)
+            }?:return fallback("Non ho trovato una scheda TMDB corrispondente. Controlla la disponibilità su JustWatch Italia.")
+
+            val id=searchRow.optInt("id")
+            if(id<=0)return fallback("La scheda trovata non contiene un identificativo valido. Verifica su JustWatch Italia.")
+            val titleValue=if(type=="tv")searchRow.optString("name") else searchRow.optString("title")
+            val originalValue=if(type=="tv")searchRow.optString("original_name") else searchRow.optString("original_title")
+            val dateValue=if(type=="tv")searchRow.optString("first_air_date") else searchRow.optString("release_date")
+            val posterValue=searchRow.optString("poster_path")
+            var detail=StreamingTitleDetail(
+                id=id,
+                title=titleValue.ifBlank{clean},
+                originalTitle=originalValue,
+                mediaType=type,
+                year=dateValue.take(4),
+                overview=searchRow.optString("overview"),
+                posterUrl=posterValue.takeIf{it.isNotBlank()&&it!="null"}
+                    ?.let{"https://image.tmdb.org/t/p/w500$it"}.orEmpty(),
+                catalogId="tmdb:$type:$id",
+                rating=searchRow.optDouble("vote_average",0.0)
+            )
+
+            val detailUrl="https://api.themoviedb.org/3/$type/$id?language=it-IT"
+            runCatching{
+                val request=Request.Builder().url(detailUrl)
+                    .header("Authorization","Bearer $tmdbToken").build()
+                client.newCall(request).execute().use{response->
+                    if(response.isSuccessful){
+                        val item=JSONObject(response.body?.string().orEmpty())
+                        val genres=item.optJSONArray("genres")
+                        val genreText=if(genres==null)"" else
+                            (0 until genres.length()).mapNotNull{genres.optJSONObject(it)?.optString("name")}
+                                .filter{it.isNotBlank()}.joinToString(", ")
+                        val runtime=if(type=="tv"){
+                            val episodes=item.optJSONArray("episode_run_time")
+                            episodes?.let{data->
+                                (0 until data.length()).map{data.optInt(it)}.firstOrNull{it>0}
+                            }?.let{"$it min per episodio"}.orEmpty()
+                        }else{
+                            item.optInt("runtime",0).takeIf{it>0}?.let{"$it min"}.orEmpty()
+                        }
+                        val fullTitle=if(type=="tv")item.optString("name") else item.optString("title")
+                        val fullOriginal=if(type=="tv")item.optString("original_name") else item.optString("original_title")
+                        val fullDate=if(type=="tv")item.optString("first_air_date") else item.optString("release_date")
+                        val creators=if(type=="tv"){
+                            val rows=item.optJSONArray("created_by")
+                            rows?.let{data->
+                                (0 until data.length()).mapNotNull{data.optJSONObject(it)?.optString("name")?.takeIf{n->n.isNotBlank()}}
+                                    .distinct().joinToString(", ")
+                            }.orEmpty()
+                        }else{
+                            val crew=item.optJSONObject("credits")?.optJSONArray("crew")
+                            crew?.let{data->
+                                (0 until data.length()).mapNotNull{index->
+                                    val person=data.optJSONObject(index)?:return@mapNotNull null
+                                    if(person.optString("job")=="Director")person.optString("name").takeIf{it.isNotBlank()} else null
+                                }.firstOrNull().orEmpty()
+                            }.orEmpty()
+                        }
+                        val country=if(type=="tv"){
+                            val origins=item.optJSONArray("origin_country")
+                            origins?.let{data->
+                                (0 until data.length()).mapNotNull{index->
+                                    val code=data.optString(index)
+                                    code.takeIf{it.isNotBlank()}?.let{Locale("",it).getDisplayCountry(Locale.ITALIAN)}
+                                        ?.takeIf{it.isNotBlank()}
+                                }.joinToString(", ")
+                            }.orEmpty()
+                        }else{
+                            val countries=item.optJSONArray("production_countries")
+                            countries?.let{data->
+                                (0 until data.length()).mapNotNull{data.optJSONObject(it)?.optString("name")?.takeIf{n->n.isNotBlank()}}
+                                    .joinToString(", ")
+                            }.orEmpty()
+                        }
+                        val seasonCount=if(type=="tv")item.optInt("number_of_seasons",0)else 0
+                        val episodeCount=if(type=="tv")item.optInt("number_of_episodes",0)else 0
+                        val seriesStatus=if(type=="tv")item.optString("status")else ""
+                        detail=detail.copy(
+                            title=fullTitle.ifBlank{detail.title},
+                            originalTitle=fullOriginal.ifBlank{detail.originalTitle},
+                            year=fullDate.take(4).ifBlank{detail.year},
+                            overview=item.optString("overview").ifBlank{detail.overview},
+                            posterUrl=item.optString("poster_path").takeIf{it.isNotBlank()&&it!="null"}
+                                ?.let{"https://image.tmdb.org/t/p/w500$it"}?:detail.posterUrl,
+                            genres=genreText,
+                            country=country,
+                            creators=creators,
+                            rating=item.optDouble("vote_average",detail.rating),
+                            runtimeLabel=runtime,
+                            seasonCount=seasonCount,
+                            episodeCount=episodeCount,
+                            seriesStatus=seriesStatus
+                        )
+                    }
+                }
             }
-            if (movieId == null) {
-                listOf(WebSource("Cerca «$title» su JustWatch Italia", justWatchUrl, "Non ho trovato una scheda TMDB corrispondente. Controlla la disponibilità aggiornata su JustWatch."))
-            } else {
-                val providersUrl = "https://api.themoviedb.org/3/movie/$movieId/watch/providers"
-                val request = Request.Builder().url(providersUrl).header("Authorization", "Bearer $tmdbToken").build()
-                val providers = client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use emptyList<WebSource>()
-                    val italia = JSONObject(response.body?.string().orEmpty())
+
+            val providersUrl="https://api.themoviedb.org/3/$type/$id/watch/providers"
+            val providers=runCatching{
+                client.newCall(
+                    Request.Builder().url(providersUrl).header("Authorization","Bearer $tmdbToken").build()
+                ).execute().use{response->
+                    if(!response.isSuccessful)return@use emptyList<WebSource>()
+                    val italy=JSONObject(response.body?.string().orEmpty())
                         .optJSONObject("results")?.optJSONObject("IT")
-                    if (italia == null) return@use emptyList<WebSource>()
-                    val watchLink = italia.optString("link").ifBlank { justWatchUrl }
-                    val result = mutableListOf<WebSource>()
-                    val categories = listOf(
+                        ?:return@use emptyList<WebSource>()
+                    val watchLink=italy.optString("link").ifBlank{justWatchUrl}
+                    val result=mutableListOf<WebSource>()
+                    val categories=listOf(
+                        "free" to "Gratuito",
+                        "ads" to "Gratuito con pubblicità",
                         "flatrate" to "Incluso in abbonamento",
                         "rent" to "Noleggio",
                         "buy" to "Acquisto digitale"
                     )
-                    for ((key, label) in categories) {
-                        val rows = italia.optJSONArray(key) ?: continue
-                        for (i in 0 until rows.length()) {
-                            val provider = rows.getJSONObject(i).optString("provider_name")
-                            if (provider.isNotBlank()) {
-                                result += WebSource(provider, watchLink, label)
-                            }
+                    categories.forEach{(key,label)->
+                        val rows=italy.optJSONArray(key)?:return@forEach
+                        for(index in 0 until rows.length()){
+                            val provider=rows.optJSONObject(index)?.optString("provider_name").orEmpty()
+                            if(provider.isNotBlank())result+=WebSource(provider,watchLink,label)
                         }
                     }
-                    result.distinctBy { it.title to it.extract }.take(10)
+                    result.distinctBy{it.title to it.extract}.take(15)
                 }
-                if (providers.isEmpty()) {
-                    listOf(WebSource("Verifica su JustWatch Italia", justWatchUrl, "TMDB non segnala provider italiani per questa scheda. Il catalogo può cambiare: controlla la ricerca su JustWatch."))
-                } else {
-                    providers + WebSource("Apri la scheda streaming completa", justWatchUrl, "Verifica eventuali variazioni di catalogo, prezzi e disponibilità.")
-                }
+            }.getOrDefault(emptyList())
+            val providerList=if(providers.isEmpty()){
+                listOf(WebSource(
+                    "Verifica su JustWatch Italia",
+                    justWatchUrl,
+                    "TMDB non segnala provider italiani per questa scheda. Il catalogo può cambiare: controlla la ricerca su JustWatch."
+                ))
+            }else{
+                providers+WebSource(
+                    "Apri la scheda streaming completa",
+                    justWatchUrl,
+                    "Verifica eventuali variazioni di catalogo, prezzi e disponibilità."
+                )
             }
-        } catch (_: Exception) {
-            listOf(WebSource("Verifica su JustWatch Italia", justWatchUrl, "La ricerca diretta dei provider non è riuscita. Apri JustWatch per controllare la disponibilità corrente."))
+            StreamingLookup(detail,providerList)
+        }catch(_:Exception){
+            fallback("La ricerca TMDB non è riuscita. Apri JustWatch per controllare la disponibilità in Italia.")
         }
     }
+
 }
