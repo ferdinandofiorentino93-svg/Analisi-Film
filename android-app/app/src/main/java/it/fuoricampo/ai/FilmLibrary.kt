@@ -562,7 +562,7 @@ object CinemaCourse {
                 CourseQuestion("A che cosa serve una controargomentazione?", listOf("A indebolire deliberatamente ogni discorso", "A mettere alla prova la tesi e riconoscerne i limiti", "A sostituire gli esempi con opinioni"), 1, "Una lettura alternativa permette di verificare la tenuta dell'argomento."),
                 CourseQuestion("Quale domanda apre meglio un dibattito?", listOf("Non siete d'accordo che il finale sia sbagliato?", "Quale dettaglio del finale ha orientato la vostra interpretazione?", "Chi ha capito davvero il film?"), 1, "La domanda invita a tornare al testo e a condividere prove e letture differenti.")
             )
-        )
+        ),
 
         CourseLesson(
             id = "genres_11",
