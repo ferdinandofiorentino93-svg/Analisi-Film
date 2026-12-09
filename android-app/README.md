@@ -1,5 +1,11 @@
 # Alfred — Android
 
+## Versione 0.12.0
+- Allineamento della schermata Home alla reference Alfred v0.12.0: marchio, payoff, Film del giorno e accessi rapidi compatti ad Archivio, Taccuino e Dialogo.
+- Rimozione del masthead globale dalle schermate interne: ogni sezione mantiene la propria intestazione e il proprio spazio di lavoro.
+- Aggiornamento della versione Android a 0.12.0 (versionCode 12).
+- La navigazione inferiore mantiene le sei destinazioni principali: Home, Archivio, Taccuino, Dialogo, Corso e Streaming.
+
 ## Versione 0.9.0
 - Dettatura vocale in chat e nella discussione dei film tramite il servizio Android SpeechRecognizer.
 - Trascrizione in italiano inserita nel campo di testo, modificabile prima dell'invio; riconoscimento on-device quando disponibile, con ripiego sul servizio vocale di sistema.
