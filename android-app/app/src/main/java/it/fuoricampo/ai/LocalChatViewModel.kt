@@ -612,6 +612,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     fun startNewDialogue(mode:String="free",title:String="",filmId:String=""):String{
+        if(_ui.value.busy)return ""
         val normalizedMode=if(mode=="film")"film" else "free"
         val film=_ui.value.films.firstOrNull{it.id==filmId}
         val now=System.currentTimeMillis()
@@ -644,6 +645,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     fun openDialogueSession(id:String):Boolean{
+        if(_ui.value.busy)return false
         val session=_ui.value.dialogueSessions.firstOrNull{it.id==id}?:return false
         conversationSessionId=null
         _ui.update{it.copy(
@@ -659,6 +661,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     fun openOrCreateFilmDialogue(filmId:String):String{
+        if(_ui.value.busy)return ""
         val existing=_ui.value.dialogueSessions
             .filter{it.mode=="film"&&it.filmId==filmId}
             .maxByOrNull{it.updatedAt}
@@ -679,6 +682,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     fun deleteDialogueSession(id:String){
+        if(_ui.value.busy)return
         val state=_ui.value
         val next=state.dialogueSessions.filterNot{it.id==id}
         val wasActive=state.activeDialogueSessionId==id
