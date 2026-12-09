@@ -20,6 +20,15 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 data class ChatLine(val role:String,val text:String,val sources:List<WebSource> = emptyList())
+data class DialogueSession(
+    val id:String,
+    val title:String,
+    val mode:String,
+    val filmId:String="",
+    val messages:List<ChatLine> = emptyList(),
+    val createdAt:Long=System.currentTimeMillis(),
+    val updatedAt:Long=System.currentTimeMillis()
+)
 data class AiUiState(
     val ready:Boolean=false, val downloading:Boolean=false, val progress:Int=0,
     val busy:Boolean=false, val messages:List<ChatLine> = emptyList(),
@@ -30,6 +39,8 @@ data class AiUiState(
     val completedLessons:Set<String> = emptySet(),
     val filmDiscussionFilmId:String="",
     val filmDiscussionMessages:List<ChatLine> = emptyList(),
+    val dialogueSessions:List<DialogueSession> = emptyList(),
+    val activeDialogueSessionId:String="",
     val modelName:String="Nessun modello",
     val canUpgradeModel:Boolean=true,
     val hasModelFile:Boolean=false,
@@ -43,8 +54,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private val modelDispatcher=executor.asCoroutineDispatcher()
     private var engine:Engine?=null
     private var conversation:Conversation?=null
-    private var filmConversation:Conversation?=null
-    private var filmConversationFilmId:String?=null
+    private var conversationSessionId:String?=null
     private val research=FilmResearch()
 
     private val modelDirectory:File
@@ -123,11 +133,9 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     private fun closeCurrentModel() {
         try{conversation?.close()}catch(_:Exception){}
-        try{filmConversation?.close()}catch(_:Exception){}
         try{engine?.close()}catch(_:Exception){}
         conversation=null
-        filmConversation=null
-        filmConversationFilmId=null
+        conversationSessionId=null
         engine=null
     }
 
@@ -137,12 +145,14 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             val active=openModel(modelFile)
             engine=active.engine
             conversation=active.conversation
+            conversationSessionId=null
             ActivationResult(label,active.backend)
         } catch(e:Exception) {
             if(modelFile.absolutePath==advancedModelFile.absolutePath && hasLegacyModel()) {
                 val fallback=openModel(legacyModelFile)
                 engine=fallback.engine
                 conversation=fallback.conversation
+                conversationSessionId=null
                 ActivationResult(
                     "Qwen3 0.6B · ripristino",
                     fallback.backend,
@@ -152,13 +162,23 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
 
+    private val restoredDialogueSessions=restoreDialogueSessions()
+    private val initialActiveDialogueSessionId=
+        prefs.getString("active_dialogue_session_id","")?.takeIf{id->
+            restoredDialogueSessions.any{it.id==id}
+        } ?: restoredDialogueSessions.maxByOrNull{it.updatedAt}?.id.orEmpty()
+    private val initialActiveDialogueSession=
+        restoredDialogueSessions.firstOrNull{it.id==initialActiveDialogueSessionId}
+
     private val _ui=MutableStateFlow(
         AiUiState(
-            messages=restoreMessages(),
+            messages=initialActiveDialogueSession?.takeIf{it.mode!="film"}?.messages.orEmpty(),
             films=restoreFilms(),
             completedLessons=restoreLessons(),
-            filmDiscussionFilmId=prefs.getString("film_discussion_id","") ?: "",
-            filmDiscussionMessages=restoreFilmDiscussionMessages(),
+            filmDiscussionFilmId=initialActiveDialogueSession?.filmId.orEmpty(),
+            filmDiscussionMessages=initialActiveDialogueSession?.takeIf{it.mode=="film"}?.messages.orEmpty(),
+            dialogueSessions=restoredDialogueSessions,
+            activeDialogueSessionId=initialActiveDialogueSessionId,
             online=prefs.getBoolean("online",true),
             modelName=preferredModel()?.second ?: "Nessun modello",
             canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
@@ -167,7 +187,12 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     )
     val ui:StateFlow<AiUiState> = _ui.asStateFlow()
 
-    init { if(preferredModel()!=null) loadModel() }
+    init {
+        if(!prefs.contains("dialogue_sessions_v1")){
+            persistDialogueSessions(restoredDialogueSessions,initialActiveDialogueSessionId)
+        }
+        if(preferredModel()!=null) loadModel()
+    }
     fun setOnline(value:Boolean){
         prefs.edit().putBoolean("online",value).apply()
         _ui.update{it.copy(online=value)}
@@ -363,21 +388,27 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     private fun sendInternal(visibleText:String,promptText:String,discussionFilmId:String?=null){
         if(!_ui.value.ready || _ui.value.busy)return
+        val session=ensureActiveDialogueSession(discussionFilmId)
+        val sessionId=session.id
         val online=_ui.value.online
-        val previousDiscussionId=_ui.value.filmDiscussionFilmId
-        val previousDiscussionMessages=_ui.value.filmDiscussionMessages
+        val currentState=_ui.value
+        val previousMessages=if(discussionFilmId==null)currentState.messages else currentState.filmDiscussionMessages
+        val startingMessages=if(discussionFilmId==null)previousMessages else
+            if(currentState.filmDiscussionFilmId==discussionFilmId)previousMessages else emptyList()
+        val updatedMessages=startingMessages+ChatLine("user",visibleText)
+
         if(discussionFilmId==null){
-            _ui.update{it.copy(messages=it.messages+ChatLine("user",visibleText),busy=true,error=null)}
+            _ui.update{it.copy(messages=updatedMessages,busy=true,error=null)}
             persistMessages()
         }else{
-            val startingMessages=if(previousDiscussionId==discussionFilmId)previousDiscussionMessages else emptyList()
             _ui.update{it.copy(
                 filmDiscussionFilmId=discussionFilmId,
-                filmDiscussionMessages=startingMessages+ChatLine("user",visibleText),
+                filmDiscussionMessages=updatedMessages,
                 busy=true,error=null
             )}
             persistFilmDiscussionMessages()
         }
+
         viewModelScope.launch(Dispatchers.IO){
             val sources=if(online && shouldResearch(promptText)) {
                 research.search(promptText,tmdbToken())
@@ -387,25 +418,22 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 "\nUsa le fonti soltanto per i fatti che supportano. Distingui fatti e interpretazioni e cita i link pertinenti."
             withContext(modelDispatcher){
                 try{
-                    val activeConversation=if(discussionFilmId==null){
-                        conversation ?: error("La chat non è inizializzata.")
-                    }else{
-                        if(filmConversation==null || filmConversationFilmId!=discussionFilmId){
-                            try{filmConversation?.close()}catch(_:Exception){}
-                            val previous=if(previousDiscussionId==discussionFilmId)previousDiscussionMessages else emptyList()
-                            val replay=previous.takeLast(12).map{line->
-                                if(line.role=="user")Message.user(line.text) else Message.model(line.text)
-                            }
-                            filmConversation=engine?.createConversation(
-                                newConversationConfig(
-                                    systemPrompt=filmDiscussionSystemPrompt(discussionFilmId),
-                                    initialMessages=replay
-                                )
-                            ) ?: error("Il modello locale non è pronto.")
-                            filmConversationFilmId=discussionFilmId
+                    val sessionNow=_ui.value.dialogueSessions.firstOrNull{it.id==sessionId}
+                        ?: error("La conversazione selezionata non è più disponibile.")
+                    if(conversation==null || conversationSessionId!=sessionId){
+                        try{conversation?.close()}catch(_:Exception){}
+                        val replay=sessionNow.messages.dropLast(1).map{line->
+                            if(line.role=="user")Message.user(line.text) else Message.model(line.text)
                         }
-                        filmConversation ?: error("La sessione di discussione non è disponibile.")
+                        val systemPrompt=if(sessionNow.mode=="film")
+                            filmDiscussionSystemPrompt(sessionNow.filmId)
+                        else PROMPT
+                        conversation=engine?.createConversation(
+                            newConversationConfig(systemPrompt=systemPrompt,initialMessages=replay)
+                        ) ?: error("Il modello locale non è pronto.")
+                        conversationSessionId=sessionId
                     }
+                    val activeConversation=conversation ?: error("La sessione di discussione non è disponibile.")
                     val answer=StringBuilder()
                     activeConversation.sendMessageAsync(
                         prompt,
@@ -446,6 +474,14 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
 
+    private fun ensureActiveDialogueSession(filmId:String?):DialogueSession{
+        val state=_ui.value
+        val active=state.dialogueSessions.firstOrNull{it.id==state.activeDialogueSessionId}
+        val expectedMode=if(filmId==null)"free" else "film"
+        if(active!=null&&active.mode==expectedMode&&(filmId==null||active.filmId==filmId))return active
+        val id=startNewDialogue(expectedMode,filmId.orEmpty())
+        return _ui.value.dialogueSessions.first{it.id==id}
+    }
     private fun shouldResearch(text:String):Boolean{
         val q=text.lowercase()
         val triggers=listOf(
@@ -575,44 +611,237 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         prefs.edit().putString("completed_lessons",JSONArray(next.toList()).toString()).apply()
     }
 
-    fun clearChat(){
-        executor.execute{
-            try{conversation?.close()}catch(_:Exception){}
-            conversation=engine?.createConversation(ConversationConfig(systemInstruction=Contents.of(PROMPT)))
-            main{_ui.update{it.copy(messages=emptyList(),busy=false)};persistMessages()}
+    fun startNewDialogue(mode:String="free",title:String="",filmId:String=""):String{
+        val normalizedMode=if(mode=="film")"film" else "free"
+        val film=_ui.value.films.firstOrNull{it.id==filmId}
+        val now=System.currentTimeMillis()
+        val defaultTitle=when(normalizedMode){
+            "film"->"Analisi · ${film?.title ?: "Film"}"
+            else->title.ifBlank{"Nuova conversazione"}
         }
+        val session=DialogueSession(
+            id=UUID.randomUUID().toString(),
+            title=defaultTitle,
+            mode=normalizedMode,
+            filmId=if(normalizedMode=="film")filmId else "",
+            messages=emptyList(),
+            createdAt=now,
+            updatedAt=now
+        )
+        val next=listOf(session)+_ui.value.dialogueSessions
+        conversationSessionId=null
+        _ui.update{it.copy(
+            dialogueSessions=next,
+            activeDialogueSessionId=session.id,
+            messages=if(normalizedMode=="film")emptyList()else emptyList(),
+            filmDiscussionFilmId=session.filmId,
+            filmDiscussionMessages=if(normalizedMode=="film")emptyList()else emptyList(),
+            busy=false,
+            error=null
+        )}
+        persistDialogueSessions(next,session.id)
+        return session.id
+    }
+
+    fun openDialogueSession(id:String):Boolean{
+        val session=_ui.value.dialogueSessions.firstOrNull{it.id==id}?:return false
+        conversationSessionId=null
+        _ui.update{it.copy(
+            activeDialogueSessionId=session.id,
+            messages=if(session.mode=="film")emptyList()else session.messages,
+            filmDiscussionFilmId=session.filmId,
+            filmDiscussionMessages=if(session.mode=="film")session.messages else emptyList(),
+            busy=false,
+            error=null
+        )}
+        prefs.edit().putString("active_dialogue_session_id",session.id).apply()
+        return true
+    }
+
+    fun openOrCreateFilmDialogue(filmId:String):String{
+        val existing=_ui.value.dialogueSessions
+            .filter{it.mode=="film"&&it.filmId==filmId}
+            .maxByOrNull{it.updatedAt}
+        return if(existing!=null){
+            openDialogueSession(existing.id)
+            existing.id
+        }else startNewDialogue("film",filmId=filmId)
+    }
+
+    fun renameDialogueSession(id:String,newTitle:String){
+        val clean=newTitle.trim().take(80)
+        if(clean.isBlank())return
+        val next=_ui.value.dialogueSessions.map{session->
+            if(session.id==id)session.copy(title=clean)else session
+        }
+        _ui.update{it.copy(dialogueSessions=next)}
+        persistDialogueSessions(next,_ui.value.activeDialogueSessionId)
+    }
+
+    fun deleteDialogueSession(id:String){
+        val state=_ui.value
+        val next=state.dialogueSessions.filterNot{it.id==id}
+        val wasActive=state.activeDialogueSessionId==id
+        val replacement=if(wasActive)next.maxByOrNull{it.updatedAt}else null
+        if(wasActive)conversationSessionId=null
+        _ui.update{it.copy(
+            dialogueSessions=next,
+            activeDialogueSessionId=if(wasActive)replacement?.id.orEmpty() else state.activeDialogueSessionId,
+            messages=if(wasActive)replacement?.takeIf{it.mode!="film"}?.messages.orEmpty() else it.messages,
+            filmDiscussionFilmId=if(wasActive)replacement?.filmId.orEmpty() else it.filmDiscussionFilmId,
+            filmDiscussionMessages=if(wasActive)replacement?.takeIf{it.mode=="film"}?.messages.orEmpty() else it.filmDiscussionMessages,
+            busy=if(wasActive)false else it.busy,
+            error=if(wasActive)null else it.error
+        )}
+        persistDialogueSessions(next,_ui.value.activeDialogueSessionId)
+    }
+
+    fun clearChat(){
+        startNewDialogue("free")
     }
 
     private fun main(block:()->Unit){android.os.Handler(android.os.Looper.getMainLooper()).post(block)}
 
-    private fun restoreMessages():List<ChatLine> = try{
-        val a=JSONArray(prefs.getString("history","[]"))
-        (0 until a.length()).map{val o=a.getJSONObject(it);ChatLine(o.optString("role"),o.optString("text"))}
-    }catch(_:Exception){emptyList()}
-
-    private fun persistMessages(){
-        val a=JSONArray()
-        _ui.value.messages.takeLast(80).forEach{a.put(JSONObject().put("role",it.role).put("text",it.text))}
-        prefs.edit().putString("history",a.toString()).apply()
-    }
-
-    private fun restoreFilmDiscussionMessages():List<ChatLine> = try{
-        val a=JSONArray(prefs.getString("film_discussion_history","[]"))
+    private fun readChatHistory(key:String):List<ChatLine> = try{
+        val a=JSONArray(prefs.getString(key,"[]"))
         (0 until a.length()).map{index->
             val row=a.getJSONObject(index)
             ChatLine(row.optString("role"),row.optString("text"))
         }
     }catch(_:Exception){emptyList()}
 
-    private fun persistFilmDiscussionMessages(){
-        val a=JSONArray()
-        _ui.value.filmDiscussionMessages.takeLast(60).forEach{line->
-            a.put(JSONObject().put("role",line.role).put("text",line.text))
+    private fun restoreDialogueSessions():List<DialogueSession>{
+        val saved=prefs.getString("dialogue_sessions_v1",null)
+        if(!saved.isNullOrBlank()){
+            return try{
+                val array=JSONArray(saved)
+                (0 until array.length()).mapNotNull{index->
+                    val row=array.optJSONObject(index)?:return@mapNotNull null
+                    val messageArray=row.optJSONArray("messages")?:JSONArray()
+                    val messages=(0 until messageArray.length()).mapNotNull{messageIndex->
+                        val message=messageArray.optJSONObject(messageIndex)?:return@mapNotNull null
+                        ChatLine(message.optString("role"),message.optString("text"))
+                    }
+                    DialogueSession(
+                        id=row.optString("id").ifBlank{UUID.randomUUID().toString()},
+                        title=row.optString("title").ifBlank{"Nuova conversazione"},
+                        mode=if(row.optString("mode")=="film")"film" else "free",
+                        filmId=row.optString("filmId"),
+                        messages=messages,
+                        createdAt=row.optLong("createdAt",System.currentTimeMillis()),
+                        updatedAt=row.optLong("updatedAt",System.currentTimeMillis())
+                    )
+                }.sortedByDescending{it.updatedAt}
+            }catch(_:Exception){emptyList()}
+        }
+
+        val now=System.currentTimeMillis()
+        val migrated=mutableListOf<DialogueSession>()
+        val freeMessages=readChatHistory("history")
+        if(freeMessages.isNotEmpty()){
+            val first=freeMessages.firstOrNull{it.role=="user"}?.text.orEmpty()
+            migrated+=DialogueSession(
+                id="legacy-free",
+                title=first.take(52).ifBlank{"Conversazione libera"},
+                mode="free",
+                messages=freeMessages,
+                createdAt=now-1000,
+                updatedAt=now-1000
+            )
+        }
+        val filmMessages=readChatHistory("film_discussion_history")
+        val filmId=prefs.getString("film_discussion_id","").orEmpty()
+        if(filmMessages.isNotEmpty()&&filmId.isNotBlank()){
+            val filmTitle=runCatching{
+                val array=JSONArray(prefs.getString("films","[]"))
+                (0 until array.length()).firstNotNullOfOrNull{index->
+                    val row=array.optJSONObject(index)
+                    if(row?.optString("id")==filmId)row.optString("title") else null
+                }
+            }.getOrNull().orEmpty().ifBlank{"Film"}
+            migrated+=DialogueSession(
+                id="legacy-film-$filmId",
+                title="Analisi · $filmTitle",
+                mode="film",
+                filmId=filmId,
+                messages=filmMessages,
+                createdAt=now,
+                updatedAt=now
+            )
+        }
+        return migrated.sortedByDescending{it.updatedAt}
+    }
+
+    private fun persistDialogueSessions(
+        sessions:List<DialogueSession>,
+        activeId:String
+    ){
+        val array=JSONArray()
+        sessions.sortedByDescending{it.updatedAt}.forEach{session->
+            val messages=JSONArray()
+            session.messages.forEach{line->
+                messages.put(JSONObject().put("role",line.role).put("text",line.text))
+            }
+            array.put(
+                JSONObject()
+                    .put("id",session.id)
+                    .put("title",session.title)
+                    .put("mode",session.mode)
+                    .put("filmId",session.filmId)
+                    .put("createdAt",session.createdAt)
+                    .put("updatedAt",session.updatedAt)
+                    .put("messages",messages)
+            )
         }
         prefs.edit()
-            .putString("film_discussion_id",_ui.value.filmDiscussionFilmId)
-            .putString("film_discussion_history",a.toString())
+            .putString("dialogue_sessions_v1",array.toString())
+            .putString("active_dialogue_session_id",activeId)
             .apply()
+    }
+
+    private fun updateActiveDialogueMessages(messages:List<ChatLine>,mode:String,filmId:String){
+        val state=_ui.value
+        var session=state.dialogueSessions.firstOrNull{it.id==state.activeDialogueSessionId}
+        if(session==null){
+            val now=System.currentTimeMillis()
+            session=DialogueSession(
+                id=UUID.randomUUID().toString(),
+                title=if(mode=="film")"Analisi · ${state.films.firstOrNull{it.id==filmId}?.title ?: "Film"}" else "Nuova conversazione",
+                mode=mode,
+                filmId=filmId,
+                createdAt=now,
+                updatedAt=now
+            )
+        }
+        val firstPrompt=messages.firstOrNull{it.role=="user"}?.text.orEmpty()
+        val nextTitle=if(session.title=="Nuova conversazione"&&firstPrompt.isNotBlank())
+            firstPrompt.replace("\\s+".toRegex()," ").take(52)
+        else session.title
+        val updated=session.copy(title=nextTitle,messages=messages,updatedAt=System.currentTimeMillis())
+        val next=(state.dialogueSessions.filterNot{it.id==updated.id}+updated)
+            .sortedByDescending{it.updatedAt}
+        _ui.update{it.copy(dialogueSessions=next,activeDialogueSessionId=updated.id)}
+        persistDialogueSessions(next,updated.id)
+    }
+
+    private fun persistMessages(){
+        val messages=_ui.value.messages
+        val array=JSONArray()
+        messages.forEach{array.put(JSONObject().put("role",it.role).put("text",it.text))}
+        prefs.edit().putString("history",array.toString()).apply()
+        updateActiveDialogueMessages(messages,"free","")
+    }
+
+    private fun persistFilmDiscussionMessages(){
+        val state=_ui.value
+        val messages=state.filmDiscussionMessages
+        val array=JSONArray()
+        messages.forEach{array.put(JSONObject().put("role",it.role).put("text",it.text))}
+        prefs.edit()
+            .putString("film_discussion_id",state.filmDiscussionFilmId)
+            .putString("film_discussion_history",array.toString())
+            .apply()
+        updateActiveDialogueMessages(messages,"film",state.filmDiscussionFilmId)
     }
 
     private fun restoreFilms():List<FilmEntry> = try{
