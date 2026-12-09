@@ -1656,114 +1656,345 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
     var activeRegion by remember{mutableStateOf<CinemaMacroRegion?>(null)}
     var activeCountry by remember{mutableStateOf<CinemaCountryPath?>(null)}
     var activeCountryLesson by remember{mutableStateOf<CourseLesson?>(null)}
+
+    val corePaths=CinemaCourse.lessons.groupBy{it.unit}.entries.toList()
     val coreIds=CinemaCourse.lessons.map{it.id}.toSet()
     val completedCore=s.completedLessons.intersect(coreIds)
     val totalCore=CinemaCourse.lessons.size
     val coreCompleted=completedCore.size
     val progress=if(totalCore==0)0f else coreCompleted.toFloat()/totalCore.toFloat()
-    val regionsUnlocked=totalCore>0&&coreCompleted==totalCore
+    val nextLesson=CinemaCourse.lessons.firstOrNull{!s.completedLessons.contains(it.id)}
+        ?: CinemaCourse.lessons.lastOrNull()
+    val nextPath=nextLesson?.unit.orEmpty()
+    val expandedPathState=remember{mutableStateOf(nextPath.ifBlank{corePaths.firstOrNull()?.key.orEmpty()})}
+    val expandedPath=expandedPathState.value
     val worldLessons=WorldCinemaCourse.regions.flatMap{it.countries}.flatMap{it.lessons}
     val worldCompleted=s.completedLessons.intersect(worldLessons.map{it.id}.toSet()).size
     val worldTotal=worldLessons.size
+    val regionsUnlocked=totalCore>0&&coreCompleted==totalCore
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
+    Column(
+        modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal=15.dp,vertical=12.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)
+    ){
         NoirPageHeader(
             "ALFRED / DIPARTIMENTO CINEMA",
             "La scuola di cinema",
-            "Un percorso di studio, dai fondamentali del linguaggio alle cinematografie del mondo.",
+            "Percorsi guidati, lezioni ibride ed esercizi per imparare a leggere il linguaggio cinematografico.",
             Modifier.fillMaxWidth(),
             "SCUOLA"
         )
-        Surface(shape=RoundedCornerShape(13.dp),color=CardBg,border=BorderStroke(1.dp,Copper.copy(alpha=.55f))){
-            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF492B35),Color(0xFF292027),Color(0xFF17171C))))){
-                Column(Modifier.fillMaxWidth().padding(17.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+
+        Surface(
+            shape=RoundedCornerShape(13.dp),
+            color=CardBg,
+            border=BorderStroke(1.dp,Copper.copy(alpha=.52f))
+        ){
+            Box(
+                Modifier.fillMaxWidth().background(
+                    Brush.linearGradient(listOf(Color(0xFF492B35),Color(0xFF292027),Color(0xFF17171C)))
+                )
+            ){
+                Column(
+                    Modifier.fillMaxWidth().padding(15.dp),
+                    verticalArrangement=Arrangement.spacedBy(9.dp)
+                ){
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        Text("PERCORSO 01 / FONDAMENTA",color=Copper,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
-                        Text("OBBLIGATORIO",color=Ivory.copy(alpha=.76f),style=MaterialTheme.typography.labelSmall)
+                        Text(
+                            "IL TUO PERCORSO",
+                            color=Copper,
+                            style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp),
+                            modifier=Modifier.weight(1f)
+                        )
+                        Text(
+                            if(regionsUnlocked)"FONDAMENTA COMPLETATE" else "PROGRAMMA FONDAMENTALE",
+                            color=Ivory.copy(alpha=.76f),
+                            style=MaterialTheme.typography.labelSmall
+                        )
                     }
-                    Text("Imparare il linguaggio del cinema",color=Ivory,style=MaterialTheme.typography.headlineMedium)
-                    Text("Dodici lezioni per costruire un metodo di analisi: inquadratura, fotografia, montaggio, suono, narrazione, storia e critica.",color=Ivory.copy(alpha=.88f),style=MaterialTheme.typography.bodySmall)
-                    Divider(color=Copper.copy(alpha=.45f))
+                    Text(
+                        "Imparare il linguaggio del cinema",
+                        color=Ivory,
+                        style=MaterialTheme.typography.headlineMedium
+                    )
+                    Text(
+                        "Dall'osservazione dell'inquadratura alla scrittura di un'analisi: teoria, esempi, esercizi e verifiche.",
+                        color=Ivory.copy(alpha=.86f),
+                        style=MaterialTheme.typography.bodySmall
+                    )
+                    Divider(color=Copper.copy(alpha=.42f))
                     Row(verticalAlignment=Alignment.Bottom){
-                        Text(coreCompleted.toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.displaySmall.copy(fontFamily=FontFamily.Monospace))
-                        Text(" / 12 LEZIONI",color=Muted,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(start=8.dp,bottom=7.dp))
+                        Text(
+                            coreCompleted.toString().padStart(2,'0'),
+                            color=Copper,
+                            style=MaterialTheme.typography.displaySmall.copy(fontFamily=FontFamily.Monospace)
+                        )
+                        Text(
+                            " / "+totalCore+" LEZIONI",
+                            color=Muted,
+                            style=MaterialTheme.typography.labelSmall,
+                            modifier=Modifier.padding(start=8.dp,bottom=7.dp)
+                        )
                         Spacer(Modifier.weight(1f))
-                        Text((progress*100).toInt().toString()+"%",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                        Text(
+                            (progress*100).toInt().toString()+"%",
+                            color=Ivory,
+                            style=MaterialTheme.typography.titleLarge
+                        )
                     }
-                    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp),color=Copper,trackColor=FineLine)
+                    LinearProgressIndicator(
+                        progress={progress},
+                        modifier=Modifier.fillMaxWidth().height(5.dp),
+                        color=Copper,
+                        trackColor=FineLine
+                    )
                     Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text("12 LEZIONI",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Text(corePaths.size.toString()+" PERCORSI",color=Muted,style=MaterialTheme.typography.labelSmall)
                         Text("·",color=Copper)
-                        Text("ESERCIZI E VERIFICHE",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Text(totalCore.toString()+" LEZIONI",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Text("·",color=Copper)
+                        Text("TEORIA + PRATICA",color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
                 }
-                Text("A",Modifier.align(Alignment.BottomEnd).padding(end=13.dp,bottom=2.dp),color=Copper.copy(alpha=.075f),style=MaterialTheme.typography.displayLarge.copy(fontSize=112.sp))
+                Text(
+                    "A",
+                    Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=0.dp),
+                    color=Copper.copy(alpha=.065f),
+                    style=MaterialTheme.typography.displayLarge.copy(fontSize=112.sp)
+                )
             }
         }
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text("PROGRAMMA DI BASE",color=Copper,style=MaterialTheme.typography.labelSmall)
-                Text("Le 12 lezioni fondamentali",color=Ivory,style=MaterialTheme.typography.titleLarge)
-            }
-            Text(coreCompleted.toString()+"/12",color=Muted,style=MaterialTheme.typography.labelMedium)
-        }
-        CinemaCourse.lessons.forEachIndexed{index,lesson->
-            val done=s.completedLessons.contains(lesson.id)
-            Card(modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.97f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.42f)else FineLine.copy(alpha=.88f))){
-                Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
-                    Surface(modifier=Modifier.size(42.dp),shape=RoundedCornerShape(7.dp),color=if(done)Wine else Ink,border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.5f)else FineLine)){
-                        Box(contentAlignment=Alignment.Center){Text((index+1).toString().padStart(2,'0'),color=if(done)Copper else Muted,style=MaterialTheme.typography.titleMedium.copy(fontFamily=FontFamily.Monospace))}
+
+        if(nextLesson!=null&&!regionsUnlocked){
+            Card(
+                modifier=Modifier.fillMaxWidth().clickable{activeLesson=nextLesson},
+                colors=CardDefaults.cardColors(containerColor=CardBg),
+                shape=RoundedCornerShape(11.dp),
+                border=BorderStroke(1.dp,Copper.copy(alpha=.48f))
+            ){
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(10.dp)
+                ){
+                    Surface(
+                        modifier=Modifier.size(42.dp),
+                        color=Wine,
+                        shape=RoundedCornerShape(8.dp)
+                    ){
+                        Box(contentAlignment=Alignment.Center){
+                            Icon(Icons.Default.School,contentDescription=null,tint=Ivory)
+                        }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
-                        Text(lesson.title,color=Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
-                        Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        Text(lesson.duration+" · "+lesson.level,color=Muted.copy(alpha=.9f),style=MaterialTheme.typography.labelSmall)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text("RIPRENDI IL PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text(nextLesson.title,color=Ivory,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(nextLesson.unit+" · "+nextLesson.duration,color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text(if(done)"✓" else "→",color=if(done)Copper else Muted,style=MaterialTheme.typography.titleLarge)
+                    Icon(Icons.Default.ArrowForward,contentDescription="Apri la prossima lezione",tint=Copper)
                 }
             }
         }
 
-        Surface(color=Color(0xFF211B20),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,Copper.copy(alpha=.28f))){
-            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                Text("ATLANTE DEL CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall)
-                Text("Le cinematografie del mondo",color=Ivory,style=MaterialTheme.typography.titleLarge)
-                Text("Cinque macroregioni · 25 percorsi nazionali · "+worldTotal+" lezioni di approfondimento.",color=Muted,style=MaterialTheme.typography.bodySmall)
-                if(regionsUnlocked){
-                    Text(worldCompleted.toString()+" / "+worldTotal+" lezioni avanzate completate",color=Copper,style=MaterialTheme.typography.labelSmall)
-                    LinearProgressIndicator(progress={if(worldTotal==0)0f else worldCompleted.toFloat()/worldTotal},modifier=Modifier.fillMaxWidth().height(4.dp),color=Copper,trackColor=FineLine)
-                }else{
-                    Text("I percorsi internazionali si aprono dopo il completamento delle 12 lezioni fondamentali.",color=Muted,style=MaterialTheme.typography.bodySmall)
-                }
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("ORGANIZZAZIONE PER PERCORSI",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.1.sp))
+                Text("Le fondamenta del cinema",color=Ivory,style=MaterialTheme.typography.titleLarge)
             }
+            Text(coreCompleted.toString()+"/"+totalCore,color=Muted,style=MaterialTheme.typography.labelMedium)
         }
-        if(!regionsUnlocked){
-            Surface(color=Wine.copy(alpha=.30f),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,Copper.copy(alpha=.23f))){
-                Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("Ⅱ",color=Copper,style=MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.width(10.dp))
-                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text("ATLANTE IN ATTESA DI SBLOCCO",color=Copper,style=MaterialTheme.typography.labelSmall)
-                        Text("Supera le verifiche di tutte le 12 lezioni per accedere alle scuole nazionali.",color=Muted,style=MaterialTheme.typography.bodySmall)
+
+        corePaths.forEachIndexed{pathIndex,pathEntry->
+            val pathTitle=pathEntry.key.substringAfter("·").trim()
+            val lessons=pathEntry.value
+            val pathCompleted=lessons.count{completedCore.contains(it.id)}
+            val pathProgress=if(lessons.isEmpty())0f else pathCompleted.toFloat()/lessons.size
+            val expanded=expandedPath==pathEntry.key
+            Card(
+                modifier=Modifier.fillMaxWidth(),
+                colors=CardDefaults.cardColors(containerColor=CardBg),
+                shape=RoundedCornerShape(11.dp),
+                border=BorderStroke(1.dp,if(expanded)Copper.copy(alpha=.56f)else FineLine)
+            ){
+                Column(Modifier.fillMaxWidth()){
+                    Row(
+                        Modifier.fillMaxWidth().clickable{
+                            expandedPathState.value=if(expanded)"" else pathEntry.key
+                        }.padding(horizontal=12.dp,vertical=11.dp),
+                        verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(10.dp)
+                    ){
+                        Surface(
+                            modifier=Modifier.size(42.dp),
+                            color=if(pathCompleted==lessons.size)Wine else Ink,
+                            shape=RoundedCornerShape(8.dp),
+                            border=BorderStroke(1.dp,if(expanded)Copper.copy(alpha=.5f)else FineLine)
+                        ){
+                            Box(contentAlignment=Alignment.Center){
+                                Text(
+                                    (pathIndex+1).toString().padStart(2,'0'),
+                                    color=if(pathCompleted==lessons.size)Copper else Muted,
+                                    style=MaterialTheme.typography.titleMedium.copy(fontFamily=FontFamily.Monospace)
+                                )
+                            }
+                        }
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text(
+                                "PERCORSO "+(pathIndex+1).toString().padStart(2,'0'),
+                                color=Copper,
+                                style=MaterialTheme.typography.labelSmall
+                            )
+                            Text(pathTitle,color=Ivory,style=MaterialTheme.typography.titleMedium)
+                            Text(
+                                pathCompleted.toString()+"/"+lessons.size+" lezioni completate",
+                                color=Muted,
+                                style=MaterialTheme.typography.bodySmall
+                            )
+                            LinearProgressIndicator(
+                                progress={pathProgress},
+                                modifier=Modifier.fillMaxWidth().padding(top=2.dp).height(3.dp),
+                                color=Copper,
+                                trackColor=FineLine
+                            )
+                        }
+                        Text(
+                            if(pathCompleted==lessons.size)"✓" else if(expanded)"−" else "+",
+                            color=if(pathCompleted==lessons.size)Color(0xFF9FC6A4)else Copper,
+                            style=MaterialTheme.typography.titleLarge
+                        )
+                    }
+                    if(expanded){
+                        Divider(color=FineLine)
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal=9.dp,vertical=8.dp),
+                            verticalArrangement=Arrangement.spacedBy(7.dp)
+                        ){
+                            lessons.forEachIndexed{lessonIndex,lesson->
+                                val done=completedCore.contains(lesson.id)
+                                Surface(
+                                    modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},
+                                    color=if(done)Wine.copy(alpha=.18f)else Night,
+                                    shape=RoundedCornerShape(9.dp),
+                                    border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.32f)else FineLine)
+                                ){
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=10.dp),
+                                        verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(9.dp)
+                                    ){
+                                        Text(
+                                            (lessonIndex+1).toString().padStart(2,'0'),
+                                            color=Copper,
+                                            style=MaterialTheme.typography.titleMedium.copy(fontFamily=FontFamily.Monospace)
+                                        )
+                                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                            Text(
+                                                lesson.title,
+                                                color=Ivory,
+                                                fontWeight=FontWeight.SemiBold,
+                                                style=MaterialTheme.typography.titleSmall
+                                            )
+                                            Text(
+                                                lesson.subtitle,
+                                                color=Muted,
+                                                style=MaterialTheme.typography.bodySmall,
+                                                maxLines=2,
+                                                overflow=TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                lesson.duration+" · "+lesson.level,
+                                                color=Muted.copy(alpha=.9f),
+                                                style=MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                        Text(
+                                            if(done)"✓" else "→",
+                                            color=if(done)Color(0xFF9FC6A4)else Copper,
+                                            style=MaterialTheme.typography.titleLarge
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }else Text("ATLANTE SBLOCCATO",color=Color(0xFF9FC6A4),style=MaterialTheme.typography.labelSmall)
+        }
+
+        Surface(
+            color=Color(0xFF211B20),
+            shape=RoundedCornerShape(11.dp),
+            border=BorderStroke(1.dp,Copper.copy(alpha=.32f))
+        ){
+            Column(
+                Modifier.fillMaxWidth().padding(13.dp),
+                verticalArrangement=Arrangement.spacedBy(5.dp)
+            ){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text("ATLANTE DEL CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.1.sp))
+                        Text("Le cinematografie del mondo",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                    }
+                    Text(
+                        if(regionsUnlocked)"SBLOCCATO" else "DOPO LE FONDAMENTA",
+                        color=if(regionsUnlocked)Color(0xFF9FC6A4)else Muted,
+                        style=MaterialTheme.typography.labelSmall
+                    )
+                }
+                Text(
+                    "Cinque macroregioni · 25 percorsi nazionali · "+worldTotal+" lezioni di approfondimento.",
+                    color=Muted,
+                    style=MaterialTheme.typography.bodySmall
+                )
+                if(regionsUnlocked){
+                    Text(worldCompleted.toString()+" / "+worldTotal+" lezioni avanzate completate",color=Copper,style=MaterialTheme.typography.labelSmall)
+                    LinearProgressIndicator(
+                        progress={if(worldTotal==0)0f else worldCompleted.toFloat()/worldTotal},
+                        modifier=Modifier.fillMaxWidth().height(4.dp),
+                        color=Copper,
+                        trackColor=FineLine
+                    )
+                }else{
+                    Text(
+                        "Completa le verifiche di tutti i percorsi fondamentali per accedere alle scuole nazionali.",
+                        color=Muted,
+                        style=MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
 
         WorldCinemaCourse.regions.forEachIndexed{index,region->
             val regionLessons=region.countries.flatMap{it.lessons}
             val regionDone=s.completedLessons.intersect(regionLessons.map{it.id}.toSet()).size
-            Card(modifier=Modifier.fillMaxWidth().then(if(regionsUnlocked)Modifier.clickable{activeRegion=region}else Modifier),colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.97f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(regionsUnlocked)Copper.copy(alpha=.38f)else FineLine.copy(alpha=.78f))){
-                Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text((index+1).toString().padStart(2,'0'),color=Copper.copy(alpha=if(regionsUnlocked)1f else .56f),style=MaterialTheme.typography.headlineMedium.copy(fontFamily=FontFamily.Monospace))
-                    Spacer(Modifier.width(13.dp))
+            Card(
+                modifier=Modifier.fillMaxWidth().then(
+                    if(regionsUnlocked)Modifier.clickable{activeRegion=region}else Modifier
+                ),
+                colors=CardDefaults.cardColors(containerColor=CardBg),
+                shape=RoundedCornerShape(10.dp),
+                border=BorderStroke(1.dp,if(regionsUnlocked)Copper.copy(alpha=.42f)else FineLine.copy(alpha=.78f))
+            ){
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment=Alignment.CenterVertically
+                ){
+                    Text(
+                        (index+1).toString().padStart(2,'0'),
+                        color=Copper.copy(alpha=if(regionsUnlocked)1f else .56f),
+                        style=MaterialTheme.typography.headlineMedium.copy(fontFamily=FontFamily.Monospace)
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text(region.title,color=Ivory,style=MaterialTheme.typography.titleMedium)
                         Text(region.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
-                        Text(region.countries.size.toString()+" SCUOLE NAZIONALI · "+regionDone+"/"+regionLessons.size+" LEZIONI",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text(
+                            region.countries.size.toString()+" SCUOLE NAZIONALI · "+regionDone+"/"+regionLessons.size+" LEZIONI",
+                            color=Copper,
+                            style=MaterialTheme.typography.labelSmall
+                        )
                     }
                     Text(if(regionsUnlocked)"→" else "LOCK",color=if(regionsUnlocked)Copper else Muted,style=MaterialTheme.typography.labelSmall)
                 }
@@ -1772,16 +2003,35 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
         Spacer(Modifier.height(8.dp))
     }
     activeLesson?.let{lesson->
-        CourseLessonDialog(lesson=lesson,completed=s.completedLessons.contains(lesson.id),onClose={activeLesson=null},onComplete={onComplete(lesson.id);activeLesson=null})
+        CourseLessonDialog(
+            lesson=lesson,
+            completed=s.completedLessons.contains(lesson.id),
+            onClose={activeLesson=null},
+            onComplete={onComplete(lesson.id);activeLesson=null}
+        )
     }
     activeRegion?.let{region->
-        CinemaRegionDialog(region=region,onClose={activeRegion=null},onCountry={country->activeRegion=null;activeCountry=country})
+        CinemaRegionDialog(
+            region=region,
+            onClose={activeRegion=null},
+            onCountry={country->activeRegion=null;activeCountry=country}
+        )
     }
     activeCountry?.let{country->
-        CinemaCountryDialog(country=country,completedIds=s.completedLessons,onClose={activeCountry=null},onLesson={lesson->activeCountry=null;activeCountryLesson=lesson})
+        CinemaCountryDialog(
+            country=country,
+            completedIds=s.completedLessons,
+            onClose={activeCountry=null},
+            onLesson={lesson->activeCountry=null;activeCountryLesson=lesson}
+        )
     }
     activeCountryLesson?.let{lesson->
-        CourseLessonDialog(lesson=lesson,completed=s.completedLessons.contains(lesson.id),onClose={activeCountryLesson=null},onComplete={onComplete(lesson.id);activeCountryLesson=null})
+        CourseLessonDialog(
+            lesson=lesson,
+            completed=s.completedLessons.contains(lesson.id),
+            onClose={activeCountryLesson=null},
+            onComplete={onComplete(lesson.id);activeCountryLesson=null}
+        )
     }
 }
 
@@ -1874,6 +2124,7 @@ private fun CourseLessonDialog(
 ){
     var answers by remember(lesson.id){mutableStateOf<Map<Int,Int>>(emptyMap())}
     var submitted by remember(lesson.id){mutableStateOf(false)}
+    var stage by remember(lesson.id){mutableStateOf("STUDIA")}
     val correctCount=lesson.questions.indices.count{index->
         answers[index]==lesson.questions[index].correctIndex
     }
@@ -1888,105 +2139,190 @@ private fun CourseLessonDialog(
                 Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
                 Text(lesson.title,color=Ivory,style=MaterialTheme.typography.titleLarge)
                 Text(lesson.duration+"  ·  "+lesson.level,color=Muted,style=MaterialTheme.typography.bodySmall)
+                if(completed){
+                    Text("LEZIONE COMPLETATA",color=Color(0xFF9FC6A4),style=MaterialTheme.typography.labelSmall)
+                }
             }
         },
         text={
             Column(
                 Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement=Arrangement.spacedBy(12.dp)
+                verticalArrangement=Arrangement.spacedBy(11.dp)
             ){
                 Text(lesson.subtitle,color=Ivory,fontWeight=FontWeight.SemiBold)
-                Text("OBIETTIVI DI APPRENDIMENTO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
-                lesson.objectives.forEach{objective->
-                    Text("•  $objective",color=Ivory.copy(alpha=.9f),style=MaterialTheme.typography.bodySmall)
-                }
-                Divider(color=Muted.copy(alpha=.35f))
-                lesson.sections.forEachIndexed{index,section->
-                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                        Text(section.heading,color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                        Text(section.body,color=Ivory,style=MaterialTheme.typography.bodyMedium)
-                        if(section.example.isNotBlank()){
-                            Surface(color=Night,shape=RoundedCornerShape(10.dp)){
-                                Text(
-                                    section.example,
-                                    Modifier.fillMaxWidth().padding(11.dp),
-                                    color=Muted,style=MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                    }
-                    if(index<lesson.sections.lastIndex)Divider(color=Muted.copy(alpha=.2f))
-                }
-                Divider(color=Muted.copy(alpha=.35f))
-                Text("LESSICO DA RICORDARE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
-                lesson.terms.forEach{term->
-                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text(term.term,color=Ivory,fontWeight=FontWeight.SemiBold)
-                        Text(term.definition,color=Muted,style=MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Surface(color=Night,shape=RoundedCornerShape(12.dp)){
-                    Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                        Text("ESERCIZIO DI ANALISI",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
-                        Text(lesson.exercise,color=Ivory,style=MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Divider(color=Muted.copy(alpha=.35f))
-                Text("VERIFICA DI APPRENDIMENTO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
-                Text(
-                    "Rispondi alle domande dopo aver studiato la lezione. Per completarla devi rispondere correttamente ad almeno "+
-                        requiredCorrect+" domande su "+lesson.questions.size+".",
-                    color=Muted,style=MaterialTheme.typography.bodySmall
-                )
-                lesson.questions.forEachIndexed{questionIndex,question->
-                    Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
-                        Text((questionIndex+1).toString()+". "+question.question,color=Ivory,fontWeight=FontWeight.SemiBold)
-                        question.options.forEachIndexed{optionIndex,option->
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clickable{
-                                        answers=answers+(questionIndex to optionIndex)
-                                        submitted=false
-                                    }
-                                    .padding(vertical=2.dp),
-                                verticalAlignment=Alignment.CenterVertically
-                            ){
-                                RadioButton(
-                                    selected=answers[questionIndex]==optionIndex,
-                                    onClick={
-                                        answers=answers+(questionIndex to optionIndex)
-                                        submitted=false
-                                    },
-                                    colors=RadioButtonDefaults.colors(selectedColor=Copper)
-                                )
-                                Text(option,color=Ivory.copy(alpha=.9f),style=MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        if(submitted){
-                            val isCorrect=answers[questionIndex]==question.correctIndex
-                            Text(
-                                if(isCorrect)"Corretto" else "Da rivedere",
-                                color=if(isCorrect)Color(0xFF8FD2A4)else Color(0xFFFFB38A),
-                                fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall
-                            )
-                            Text(question.explanation,color=Muted,style=MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                if(submitted){
-                    Text(
-                        if(passed)"Verifica superata: "+correctCount+"/"+lesson.questions.size+". La lezione è pronta per essere completata."
-                        else "Hai risposto correttamente a "+correctCount+"/"+lesson.questions.size+". Rileggi le spiegazioni e correggi le risposte.",
-                        color=if(passed)Color(0xFF8FD2A4)else Color(0xFFFFB38A),
-                        fontWeight=FontWeight.SemiBold
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    FilterChip(
+                        selected=stage=="STUDIA",
+                        onClick={stage="STUDIA"},
+                        label={Text("01 · Studia",maxLines=1)},
+                        colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Wine,selectedLabelColor=Ivory)
+                    )
+                    FilterChip(
+                        selected=stage=="APPLICA",
+                        onClick={stage="APPLICA"},
+                        label={Text("02 · Applica",maxLines=1)},
+                        colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Wine,selectedLabelColor=Ivory)
+                    )
+                    FilterChip(
+                        selected=stage=="VERIFICA",
+                        onClick={stage="VERIFICA"},
+                        label={Text("03 · Verifica",maxLines=1)},
+                        colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Wine,selectedLabelColor=Ivory)
                     )
                 }
-                if(completed)Text("Questa lezione risulta già completata. Puoi riaprirla per ripassare.",color=Color(0xFF8FD2A4))
+                when(stage){
+                    "STUDIA"->{
+                        Surface(
+                            color=Night,
+                            shape=RoundedCornerShape(10.dp),
+                            border=BorderStroke(1.dp,FineLine)
+                        ){
+                            Column(
+                                Modifier.fillMaxWidth().padding(11.dp),
+                                verticalArrangement=Arrangement.spacedBy(6.dp)
+                            ){
+                                Text("OBIETTIVI DI APPRENDIMENTO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                                lesson.objectives.forEachIndexed{index,objective->
+                                    Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.Top){
+                                        Text((index+1).toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.labelSmall)
+                                        Text(objective,color=Ivory.copy(alpha=.9f),style=MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                        lesson.sections.forEachIndexed{index,section->
+                            Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                Text(section.heading,color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                Text(section.body,color=Ivory,style=MaterialTheme.typography.bodyMedium)
+                                if(section.example.isNotBlank()){
+                                    Surface(
+                                        color=Night,
+                                        shape=RoundedCornerShape(9.dp),
+                                        border=BorderStroke(1.dp,FineLine)
+                                    ){
+                                        Column(
+                                            Modifier.fillMaxWidth().padding(10.dp),
+                                            verticalArrangement=Arrangement.spacedBy(4.dp)
+                                        ){
+                                            Text("ESEMPIO",color=Copper,style=MaterialTheme.typography.labelSmall)
+                                            Text(section.example,color=Muted,style=MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                            if(index<lesson.sections.lastIndex)Divider(color=Muted.copy(alpha=.2f))
+                        }
+                        if(lesson.terms.isNotEmpty()){
+                            Surface(
+                                color=Color(0xFF211B20),
+                                shape=RoundedCornerShape(10.dp),
+                                border=BorderStroke(1.dp,Copper.copy(alpha=.25f))
+                            ){
+                                Column(
+                                    Modifier.fillMaxWidth().padding(11.dp),
+                                    verticalArrangement=Arrangement.spacedBy(7.dp)
+                                ){
+                                    Text("LESSICO DA RICORDARE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                                    lesson.terms.forEach{term->
+                                        Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                            Text(term.term,color=Ivory,fontWeight=FontWeight.SemiBold)
+                                            Text(term.definition,color=Muted,style=MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "APPLICA"->{
+                        Text("DALLA TEORIA ALL'OSSERVAZIONE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                        Text(
+                            "Metti alla prova il metodo su una scena concreta. L'esercizio è parte della lezione: non cercare subito un significato, parti dagli elementi che puoi osservare.",
+                            color=Ivory,style=MaterialTheme.typography.bodySmall
+                        )
+                        Surface(
+                            color=Night,
+                            shape=RoundedCornerShape(11.dp),
+                            border=BorderStroke(1.dp,Copper.copy(alpha=.4f))
+                        ){
+                            Column(
+                                Modifier.fillMaxWidth().padding(13.dp),
+                                verticalArrangement=Arrangement.spacedBy(8.dp)
+                            ){
+                                Text("ESERCIZIO GUIDATO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                                Text(lesson.exercise,color=Ivory,style=MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Text("Prima della verifica",color=Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Rileggi gli esempi della sezione Studio e prova a formulare una risposta con elementi visivi o sonori precisi. Quando sei pronto, passa alla verifica.",
+                            color=Muted,style=MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    "VERIFICA"->{
+                        Text("VERIFICA DI APPRENDIMENTO",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                        Text(
+                            "Rispondi a tutte le domande. Per superare la lezione devi rispondere correttamente ad almeno "+
+                                requiredCorrect+" domande su "+lesson.questions.size+".",
+                            color=Muted,style=MaterialTheme.typography.bodySmall
+                        )
+                        lesson.questions.forEachIndexed{questionIndex,question->
+                            Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                Text(
+                                    (questionIndex+1).toString()+". "+question.question,
+                                    color=Ivory,fontWeight=FontWeight.SemiBold
+                                )
+                                question.options.forEachIndexed{optionIndex,option->
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .clickable{
+                                                answers=answers+(questionIndex to optionIndex)
+                                                submitted=false
+                                            }
+                                            .padding(vertical=2.dp),
+                                        verticalAlignment=Alignment.CenterVertically
+                                    ){
+                                        RadioButton(
+                                            selected=answers[questionIndex]==optionIndex,
+                                            onClick={
+                                                answers=answers+(questionIndex to optionIndex)
+                                                submitted=false
+                                            },
+                                            colors=RadioButtonDefaults.colors(selectedColor=Copper)
+                                        )
+                                        Text(option,color=Ivory.copy(alpha=.9f),style=MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                if(submitted){
+                                    val isCorrect=answers[questionIndex]==question.correctIndex
+                                    Text(
+                                        if(isCorrect)"Corretto" else "Da rivedere",
+                                        color=if(isCorrect)Color(0xFF8FD2A4)else Color(0xFFFFB38A),
+                                        fontWeight=FontWeight.Bold,
+                                        style=MaterialTheme.typography.labelSmall
+                                    )
+                                    Text(question.explanation,color=Muted,style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            if(questionIndex<lesson.questions.lastIndex)Divider(color=FineLine.copy(alpha=.45f))
+                        }
+                        if(submitted){
+                            Text(
+                                if(passed)"Verifica superata: "+correctCount+"/"+lesson.questions.size+". La lezione è pronta per essere completata."
+                                else "Hai risposto correttamente a "+correctCount+"/"+lesson.questions.size+". Rileggi le spiegazioni e correggi le risposte.",
+                                color=if(passed)Color(0xFF8FD2A4)else Color(0xFFFFB38A),
+                                fontWeight=FontWeight.SemiBold
+                            )
+                        }
+                        if(completed)Text("Questa lezione risulta già completata. Puoi riaprirla per ripassare.",color=Color(0xFF8FD2A4))
+                    }
+                }
             }
         },
         confirmButton={
             when{
                 completed->TextButton(onClick=onClose){Text("Chiudi")}
+                stage=="STUDIA"->Button(onClick={stage="APPLICA"}){Text("Passa all'esercizio")}
+                stage=="APPLICA"->Button(onClick={stage="VERIFICA"}){Text("Vai alla verifica")}
                 passed->Button(onClick=onComplete){Text("Completa lezione")}
                 else->Button(
                     onClick={submitted=true},
@@ -1994,9 +2330,19 @@ private fun CourseLessonDialog(
                 ){Text(if(submitted)"Riprova verifica" else "Correggi verifica")}
             }
         },
-        dismissButton={if(!completed)TextButton(onClick=onClose){Text("Chiudi")}}
+        dismissButton={
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                if(stage!="STUDIA"&&!completed){
+                    TextButton(onClick={stage=if(stage=="VERIFICA")"APPLICA" else "STUDIA"}){
+                        Text("Indietro")
+                    }
+                }
+                if(!completed)TextButton(onClick=onClose){Text("Chiudi")}
+            }
+        }
     )
 }
+
 
 @Composable
 private fun StreamingScreen(
