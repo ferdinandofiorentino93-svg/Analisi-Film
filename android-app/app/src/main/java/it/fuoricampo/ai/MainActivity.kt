@@ -818,10 +818,10 @@ private fun ArchiveScreen(
                                         contentPadding=PaddingValues(horizontal=5.dp,vertical=3.dp)
                                     ){Text("Dialoga",color=Copper,style=MaterialTheme.typography.labelMedium)}
                                     Spacer(Modifier.weight(1f))
-                                    IconButton(onClick={ { onEdit(film) } },modifier=Modifier.size(38.dp)){
+                                    IconButton(onClick={onEdit(film)},modifier=Modifier.size(38.dp)){
                                         Icon(Icons.Default.Edit,contentDescription="Modifica scheda",tint=Copper,modifier=Modifier.size(19.dp))
                                     }
-                                    IconButton(onClick={ { onDelete(film.id) } },modifier=Modifier.size(38.dp)){
+                                    IconButton(onClick={onDelete(film.id)},modifier=Modifier.size(38.dp)){
                                         Icon(Icons.Default.Delete,contentDescription="Elimina titolo",tint=Muted,modifier=Modifier.size(19.dp))
                                     }
                                 }
