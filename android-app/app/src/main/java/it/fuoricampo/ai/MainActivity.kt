@@ -99,61 +99,6 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     AlfredTheme {
         Scaffold(
             containerColor=Night,
-            topBar={
-                Surface(color=Night.copy(alpha=.97f),shadowElevation=5.dp){
-                    Column(Modifier.background(Brush.verticalGradient(listOf(Color(0xFF20191D),Night)))){
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),
-                            verticalAlignment=Alignment.CenterVertically
-                        ){
-                            Surface(
-                                modifier=Modifier.size(43.dp),
-                                shape=CircleShape,
-                                color=CardBg,
-                                border=BorderStroke(1.dp,Copper.copy(alpha=.72f))
-                            ){
-                                Box(contentAlignment=Alignment.Center){
-                                    Text(
-                                        "A",
-                                        color=Ivory,
-                                        style=MaterialTheme.typography.headlineMedium.copy(
-                                            fontFamily=FontFamily.Serif,
-                                            fontSize=30.sp
-                                        )
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                                Text(
-                                    "A L F R E D",
-                                    color=Copper,
-                                    style=MaterialTheme.typography.labelSmall.copy(letterSpacing=2.5.sp)
-                                )
-                                Text(
-                                    "Il cinema, guardato da vicino",
-                                    style=MaterialTheme.typography.titleLarge,
-                                    color=Ivory,
-                                    maxLines=1,
-                                    overflow=TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    if(state.ready)"QWEN3 · MODELLO LOCALE PRONTO" else state.status.uppercase(),
-                                    color=if(state.ready)Color(0xFF9FB79C)else Muted,
-                                    style=MaterialTheme.typography.labelSmall,
-                                    maxLines=1,
-                                    overflow=TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(onClick={showSettings=true}){
-                                Icon(Icons.Default.Settings,contentDescription="Impostazioni",tint=Copper)
-                            }
-                        }
-                        Divider(color=Copper.copy(alpha=.35f),thickness=1.dp)
-                        Divider(color=FineLine.copy(alpha=.8f),thickness=1.dp)
-                    }
-                }
-            },
             bottomBar={
                 AlfredBottomNavigation(
                     selectedIndex = tab,
@@ -180,6 +125,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
                         onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";tab=3},
                         onResumeDialogue={dialogueMode="free";tab=3},
+                        onSettings={showSettings=true},
                         modifier=Modifier.fillMaxSize()
                     )
                     tab==1->ArchiveScreen(
