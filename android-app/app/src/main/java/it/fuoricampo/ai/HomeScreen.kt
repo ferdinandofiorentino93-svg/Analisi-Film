@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -329,6 +330,7 @@ private fun DailyFilmPoster(
         }
     }
 
+    val loadedPoster = posterBitmap
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
@@ -338,9 +340,9 @@ private fun DailyFilmPoster(
                 )
             )
     ) {
-        if (posterBitmap != null) {
+        if (loadedPoster != null) {
             androidx.compose.foundation.Image(
-                bitmap = posterBitmap!!,
+                bitmap = loadedPoster,
                 contentDescription = "Locandina di ${film.title}",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
