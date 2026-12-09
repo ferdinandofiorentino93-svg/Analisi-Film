@@ -86,6 +86,86 @@ class FilmResearch {
             .take(16)
     }
 
+    /**
+     * Retrieves a real poster for the offline Film of the Day selection.
+     * TMDB is preferred when the user has configured a token; Wikipedia's
+     * page-image API is used as a no-token fallback.
+     */
+    fun findDailyFilmPoster(title: String, year: String, tmdbToken: String = ""): String {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) return ""
+
+        if (tmdbToken.isNotBlank()) {
+            val tmdbPoster = runCatching {
+                val encoded = URLEncoder.encode(cleanTitle, "UTF-8")
+                val yearQuery = year.takeIf { it.length == 4 }?.let { "&year=$it" }.orEmpty()
+                val url = "https://api.themoviedb.org/3/search/movie?query=$encoded$yearQuery&language=it-IT&include_adult=false"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $tmdbToken")
+                    .header("Accept", "application/json")
+                    .build()
+
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use ""
+                    val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
+                        ?: return@use ""
+                    val candidates = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    val normalized = normalizeTitle(cleanTitle)
+                    val exactTitleAndYear = candidates.firstOrNull { item ->
+                        val candidateTitle = normalizeTitle(item.optString("title"))
+                        val originalTitle = normalizeTitle(item.optString("original_title"))
+                        val sameTitle = candidateTitle == normalized || originalTitle == normalized
+                        val sameYear = year.isBlank() || item.optString("release_date").startsWith(year)
+                        sameTitle && sameYear
+                    }
+                    val exactTitle = candidates.firstOrNull { item ->
+                        normalizeTitle(item.optString("title")) == normalized ||
+                            normalizeTitle(item.optString("original_title")) == normalized
+                    }
+                    val sameYear = candidates.firstOrNull {
+                        year.isNotBlank() && it.optString("release_date").startsWith(year)
+                    }
+                    val selected = exactTitleAndYear ?: exactTitle ?: sameYear ?: candidates.firstOrNull()
+                    val posterPath = selected?.optString("poster_path").orEmpty()
+                    if (posterPath.isBlank() || posterPath == "null") "" 
+                    else "https://image.tmdb.org/t/p/w500$posterPath"
+                }
+            }.getOrDefault("")
+            if (tmdbPoster.isNotBlank()) return tmdbPoster
+        }
+
+        return runCatching {
+            val encoded = URLEncoder.encode("$cleanTitle film", "UTF-8")
+            val url = "https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=900&format=json&redirects=1"
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Alfred Android (cinema companion)")
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use ""
+                val pages = JSONObject(response.body?.string().orEmpty())
+                    .optJSONObject("query")?.optJSONObject("pages")
+                    ?: return@use ""
+                val candidates = pages.keys().asSequence()
+                    .mapNotNull { key -> pages.optJSONObject(key) }
+                    .sortedBy { it.optInt("index", Int.MAX_VALUE) }
+                    .toList()
+                val normalized = normalizeTitle(cleanTitle)
+                val selected = candidates.firstOrNull {
+                    normalizeTitle(it.optString("title")) == normalized
+                } ?: candidates.firstOrNull {
+                    normalizeTitle(it.optString("title")).contains(normalized)
+                } ?: candidates.firstOrNull {
+                    it.optJSONObject("thumbnail")?.optString("source").orEmpty().isNotBlank()
+                }
+                selected?.optJSONObject("thumbnail")?.optString("source").orEmpty()
+            }
+        }.getOrDefault("")
+    }
+
     private fun normalizeTitle(value: String): String =
         value.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
 
