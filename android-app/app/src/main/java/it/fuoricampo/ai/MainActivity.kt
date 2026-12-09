@@ -212,7 +212,6 @@ private fun VoiceDictationButton(
 
     LaunchedEffect(startRequested){
         if(startRequested){
-            startRequested=false
             val speech=try{
                 if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)){
                     SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -269,10 +268,13 @@ private fun VoiceDictationButton(
                     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
                     putExtra(RecognizerIntent.EXTRA_PROMPT,"Parla con Alfred")
                 }
-                runCatching{speech.startListening(intent)}.onFailure{
-                    listening=false
-                    status="Impossibile avviare la dettatura. Riprova."
-                }
+                runCatching{speech.startListening(intent)}
+                    .onSuccess{startRequested=false}
+                    .onFailure{
+                        startRequested=false
+                        listening=false
+                        status="Impossibile avviare la dettatura. Riprova."
+                    }
             }
         }
     }
@@ -284,29 +286,30 @@ private fun VoiceDictationButton(
         }
     }
 
-    IconButton(
-        onClick={
-            if(listening){
-                runCatching{recognizer?.stopListening()}
-                listening=false
-                status="Sto completando la trascrizione…"
-            }else if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
-                startRequested=true
-            }else{
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
-        },
-        enabled=enabled,
-        modifier=modifier
-    ){
-        Icon(
-            if(listening)Icons.Default.Stop else Icons.Default.Mic,
-            contentDescription=if(listening)"Termina dettatura" else "Detta un messaggio",
-            tint=if(listening)Color(0xFFE0A19A)else Copper
-        )
-    }
-    if(status.isNotBlank()){
-        Text(status,color=if(listening)Copper else Muted,style=MaterialTheme.typography.labelSmall)
+    Column(modifier=modifier.widthIn(max=92.dp),horizontalAlignment=Alignment.CenterHorizontally){
+        IconButton(
+            onClick={
+                if(listening){
+                    runCatching{recognizer?.stopListening()}
+                    listening=false
+                    status="Sto completando la trascrizione…"
+                }else if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
+                    startRequested=true
+                }else{
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            enabled=enabled
+        ){
+            Icon(
+                if(listening)Icons.Default.Stop else Icons.Default.Mic,
+                contentDescription=if(listening)"Termina dettatura" else "Detta un messaggio",
+                tint=if(listening)Color(0xFFE0A19A)else Copper
+            )
+        }
+        if(status.isNotBlank()){
+            Text(status,color=if(listening)Copper else Muted,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+        }
     }
 }
 
