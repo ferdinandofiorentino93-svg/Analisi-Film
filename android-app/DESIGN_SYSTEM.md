@@ -57,6 +57,23 @@ La barra inferiore è condivisa e lo stato selezionato è evidenziato in bordeau
 - **Corso:** percorsi, lezioni ibride, materiali, quiz e progressi persistenti.
 - **Streaming:** ricerca, disponibilità in Italia, filtri, watchlist e collegamenti agli altri moduli.
 
-## Stato dell'implementazione
+## Stato dell'implementazione v0.12.0
 
-La versione 0.12.0 avvia l'allineamento della shell e della Home alle reference. Le regole relative alle sezioni interne e alle nuove esperienze di hub (Dialogo e Streaming) restano specifiche di sviluppo successive; non vanno considerate completate solo perché elencate in questo documento.
+- **Home e shell:** marchio Alfred, Film del giorno, accessi rapidi e barra inferiore con sei destinazioni.
+- **Archivio:** schede con locandine quando disponibili, ricerca, valutazioni e filtri derivati dai dati già salvati.
+- **Taccuino:** viste aggregate Analisi, Idee, Citazioni e Lezioni; ogni nota continua a essere collegata a un film.
+- **Dialogo:** hub con quattro modalità e selezione del film dalla Cineteca; lo storico resta limitato alle conversazioni attualmente persistite dal modello.
+- **Streaming:** Home Hub, Watchlist e ricerche recenti locali; disponibilità italiane suddivise in gratuito, gratuito con pubblicità, abbonamento, noleggio e acquisto quando l'API fornisce i dati.
+- **Corso:** contenuti didattici e progressi già presenti nel progetto; il suo layout deve ancora essere riallineato in dettaglio alle schermate di riferimento.
+- **Tipografia:** Playfair Display e IBM Plex Sans sono i font di riferimento, ma questa build usa ancora i fallback serif/sans-serif di sistema.
+
+### Lavori successivi
+
+1. Archivio multi-conversazione in Dialogo, con creazione, cronologia, rinomina ed eliminazione di sessioni indipendenti.
+2. Distinzione esplicita Film/Serie nel modello dell'Archivio.
+3. Collegamento diretto delle note del Taccuino alle lezioni del Corso, oltre alle note associate ai film.
+4. Rifinitura del Corso secondo l'hub, i percorsi, le lezioni ibride e i progressi mostrati nelle reference.
+5. Integrazione e verifica dei font Playfair Display e IBM Plex Sans.
+6. Dettaglio streaming per singolo titolo e verifica aggiornata delle disponibilità presso le piattaforme.
+
+La build Android viene verificata con GitHub Actions tramite `assembleDebug`; il completamento della compilazione non sostituisce i test visuali sul dispositivo Galaxy A35.
