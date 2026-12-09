@@ -6,8 +6,6 @@ on:
     paths:
       - "android-app/**"
       - ".github/workflows/build-android-apk.yml"
-    tags:
-      - "v*"
 
 concurrency:
   group: alfred-android-apk
