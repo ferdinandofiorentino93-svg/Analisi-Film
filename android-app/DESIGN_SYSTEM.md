@@ -64,7 +64,7 @@ La barra inferiore è condivisa e lo stato selezionato è evidenziato in bordeau
 - **Taccuino:** viste aggregate Analisi, Idee, Citazioni e Lezioni; ogni nota continua a essere collegata a un film.
 - **Dialogo:** hub con quattro modalità e selezione del film dalla Cineteca; lo storico resta limitato alle conversazioni attualmente persistite dal modello.
 - **Streaming:** Home Hub, Watchlist e ricerche recenti locali; disponibilità italiane suddivise in gratuito, gratuito con pubblicità, abbonamento, noleggio e acquisto quando l'API fornisce i dati.
-- **Corso:** contenuti didattici e progressi già presenti nel progetto; il suo layout deve ancora essere riallineato in dettaglio alle schermate di riferimento.
+- **Corso:** hub organizzato in 7 percorsi e 12 lezioni fondamentali, con avanzamento per percorso, richiamo alla prossima lezione e sblocco progressivo dell'Atlante del cinema. Ogni lezione usa tre passaggi ibridi — Studio, Applica, Verifica — mantenendo testi, esempi, esercizi, quiz e progressi persistenti.
 - **Tipografia:** Playfair Display e IBM Plex Sans sono i font di riferimento, ma questa build usa ancora i fallback serif/sans-serif di sistema.
 
 ### Lavori successivi
@@ -72,7 +72,6 @@ La barra inferiore è condivisa e lo stato selezionato è evidenziato in bordeau
 1. Archivio multi-conversazione in Dialogo, con creazione, cronologia, rinomina ed eliminazione di sessioni indipendenti.
 2. Distinzione esplicita Film/Serie nel modello dell'Archivio.
 3. Collegamento diretto delle note del Taccuino alle lezioni del Corso, oltre alle note associate ai film.
-4. Rifinitura del Corso secondo l'hub, i percorsi, le lezioni ibride e i progressi mostrati nelle reference.
 5. Integrazione e verifica dei font Playfair Display e IBM Plex Sans.
 6. Dettaglio streaming per singolo titolo e verifica aggiornata delle disponibilità presso le piattaforme.
 
