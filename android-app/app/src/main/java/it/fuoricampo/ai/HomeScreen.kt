@@ -1,6 +1,8 @@
 package it.fuoricampo.ai
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,6 +29,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +39,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -43,7 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.net.URL
+import java.net.URLEncoder
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 private data class DailyFilm(
     val title: String,
@@ -282,26 +293,64 @@ private fun DailyFilmHero(film: DailyFilm, onDiscuss: () -> Unit, onStreaming: (
 
 @Composable
 private fun DailyFilmPoster(film: DailyFilm, modifier: Modifier = Modifier) {
+    val posterBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = film.title,
+        key2 = film.year
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val posterUrl = findDailyFilmPosterUrl(film)
+                if (posterUrl.isBlank()) return@runCatching null
+
+                val connection = URL(posterUrl).openConnection().apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    setRequestProperty("User-Agent", "Alfred Android")
+                }
+                connection.getInputStream().use { stream ->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
+
     Box(
         modifier = modifier.clip(RoundedCornerShape(10.dp)).background(
             Brush.linearGradient(listOf(Color(0xFF3B171D), Color(0xFF17171C), Color(0xFF08090C)))
         )
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width * 0.52f, size.height * 0.43f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(AlfredPalette.AntiqueGold.copy(alpha = 0.36f), AlfredPalette.Burgundy.copy(alpha = 0.16f), Color.Transparent),
-                    center = center,
-                    radius = size.minDimension * 0.58f
-                ),
-                radius = size.minDimension * 0.58f,
-                center = center
+        if (posterBitmap != null) {
+            Image(
+                bitmap = posterBitmap!!,
+                contentDescription = "Locandina di ${film.title}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
             )
-            drawCircle(AlfredPalette.AntiqueGold.copy(alpha = 0.50f), size.minDimension * 0.30f, center, style = Stroke(width = 1.dp.toPx()))
-            drawCircle(AlfredPalette.AntiqueGold.copy(alpha = 0.22f), size.minDimension * 0.22f, center, style = Stroke(width = 1.dp.toPx()))
-            drawLine(AlfredPalette.Ivory.copy(alpha = 0.20f), Offset(size.width * 0.10f, size.height * 0.12f), Offset(size.width * 0.90f, size.height * 0.12f), 1.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(AlfredPalette.Ivory.copy(alpha = 0.18f), Offset(size.width * 0.10f, size.height * 0.88f), Offset(size.width * 0.90f, size.height * 0.88f), 1.dp.toPx(), cap = StrokeCap.Round)
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.16f), Color.Transparent, Color.Black.copy(alpha = 0.82f))
+                    )
+                )
+            )
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                val center = Offset(size.width * 0.52f, size.height * 0.43f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(AlfredPalette.AntiqueGold.copy(alpha = 0.36f), AlfredPalette.Burgundy.copy(alpha = 0.16f), Color.Transparent),
+                        center = center,
+                        radius = size.minDimension * 0.58f
+                    ),
+                    radius = size.minDimension * 0.58f,
+                    center = center
+                )
+                drawCircle(AlfredPalette.AntiqueGold.copy(alpha = 0.50f), size.minDimension * 0.30f, center, style = Stroke(width = 1.dp.toPx()))
+                drawCircle(AlfredPalette.AntiqueGold.copy(alpha = 0.22f), size.minDimension * 0.22f, center, style = Stroke(width = 1.dp.toPx()))
+                drawLine(AlfredPalette.Ivory.copy(alpha = 0.20f), Offset(size.width * 0.10f, size.height * 0.12f), Offset(size.width * 0.90f, size.height * 0.12f), 1.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(AlfredPalette.Ivory.copy(alpha = 0.18f), Offset(size.width * 0.10f, size.height * 0.88f), Offset(size.width * 0.90f, size.height * 0.88f), 1.dp.toPx(), cap = StrokeCap.Round)
+            }
         }
         Column(modifier = Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text("ALFRED", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp))
@@ -312,6 +361,44 @@ private fun DailyFilmPoster(film: DailyFilm, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * Loads the page thumbnail associated with this film from Wikipedia.
+ * Network work is invoked from Dispatchers.IO in DailyFilmPoster.
+ * Any lookup or decoding failure leaves the existing Alfred artwork visible.
+ */
+private fun findDailyFilmPosterUrl(film: DailyFilm): String = runCatching {
+    val query = URLEncoder.encode("${film.title} film ${film.year}", "UTF-8")
+    val endpoint = "https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=600&format=json&redirects=1"
+    val connection = URL(endpoint).openConnection().apply {
+        connectTimeout = 7000
+        readTimeout = 7000
+        setRequestProperty("User-Agent", "Alfred Android (cinema companion)")
+        setRequestProperty("Accept", "application/json")
+    }
+
+    val pages = connection.getInputStream().bufferedReader(Charsets.UTF_8).use { reader ->
+        JSONObject(reader.readText()).optJSONObject("query")?.optJSONObject("pages")
+    } ?: return@runCatching ""
+
+    fun normalize(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
+    val expectedTitle = normalize(film.title)
+    val candidates = pages.keys().asSequence()
+        .mapNotNull { key -> pages.optJSONObject(key) }
+        .sortedBy { it.optInt("index", Int.MAX_VALUE) }
+        .toList()
+
+    val selected = candidates.firstOrNull {
+        normalize(it.optString("title")) == expectedTitle
+    } ?: candidates.firstOrNull {
+        val candidateTitle = normalize(it.optString("title"))
+        candidateTitle.contains(expectedTitle) || expectedTitle.contains(candidateTitle)
+    } ?: candidates.firstOrNull {
+        it.optJSONObject("thumbnail")?.optString("source").orEmpty().isNotBlank()
+    }
+
+    selected?.optJSONObject("thumbnail")?.optString("source").orEmpty()
+}.getOrDefault("")
 
 @Composable
 private fun ResumeCard(title: String, subtitle: String, detail: String, actionLabel: String, onClick: () -> Unit) {
