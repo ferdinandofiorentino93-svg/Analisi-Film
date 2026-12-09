@@ -247,6 +247,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     else->StreamingScreen(
                         state,
                         onSearch={title,type->vm.findStreaming(title,type)},
+                        onSaveToArchive={detail->vm.addStreamingTitleToArchive(detail)},
                         onDiscuss={filmTitle->
                             if(!state.busy){
                                 vm.startNewDialogue("free","Approfondimento streaming")
@@ -1316,13 +1317,27 @@ private fun ArchiveScreen(
                                 Text(
                                     listOfNotNull(
                                         film.year.takeIf{it.isNotBlank()},
-                                        film.director.takeIf{it.isNotBlank()}
+                                        film.director.takeIf{it.isNotBlank()}?.let{
+                                            (if(film.mediaType=="tv")"Creatori: " else "Regia: ")+it
+                                        }
                                     ).joinToString(" · ").ifBlank{"Autori e anno da completare"},
                                     color=Muted,
                                     style=MaterialTheme.typography.bodySmall,
                                     maxLines=2,
                                     overflow=TextOverflow.Ellipsis
                                 )
+                                if(film.mediaType=="tv"&&(film.seasonCount>0||film.episodeCount>0||film.seriesStatus.isNotBlank())){
+                                    Text(
+                                        listOfNotNull(
+                                            film.seasonCount.takeIf{it>0}?.let{"$it stagioni"},
+                                            film.episodeCount.takeIf{it>0}?.let{"$it episodi"},
+                                            seriesStatusLabel(film.seriesStatus).takeIf{it.isNotBlank()}
+                                        ).joinToString(" · "),
+                                        color=Copper,style=MaterialTheme.typography.labelSmall
+                                    )
+                                }else if(film.runtimeLabel.isNotBlank()){
+                                    Text(film.runtimeLabel,color=Muted,style=MaterialTheme.typography.labelSmall)
+                                }
                                 if(film.rating>0){
                                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                         Text("★",color=Copper)
@@ -1509,6 +1524,18 @@ private fun FilmSearchDialog(
                                     (if(film.mediaType=="tv")"Creatori: " else "Regia: ")+film.director,
                                     color=Muted,style=MaterialTheme.typography.bodySmall
                                 )
+                                if(film.mediaType=="tv"&&(film.seasonCount>0||film.episodeCount>0||film.seriesStatus.isNotBlank())){
+                                    Text(
+                                        listOfNotNull(
+                                            film.seasonCount.takeIf{it>0}?.let{"$it stagioni"},
+                                            film.episodeCount.takeIf{it>0}?.let{"$it episodi"},
+                                            seriesStatusLabel(film.seriesStatus).takeIf{it.isNotBlank()}
+                                        ).joinToString(" · "),
+                                        color=Copper,style=MaterialTheme.typography.labelSmall
+                                    )
+                                }else if(film.runtimeLabel.isNotBlank()){
+                                    Text(film.runtimeLabel,color=Muted,style=MaterialTheme.typography.labelSmall)
+                                }
                                 if(film.overview.isNotBlank())Text(film.overview,color=Ivory.copy(alpha=.8f),style=MaterialTheme.typography.bodySmall,maxLines=4,overflow=TextOverflow.Ellipsis)
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     TextButton(onClick={runCatching{uriHandler.openUri(film.sourceUrl)}}){Text("Fonte")}
@@ -1870,6 +1897,16 @@ private fun NoteGroupCard(
     }
 }
 
+private fun seriesStatusLabel(status:String):String=when(status.trim()){
+    "Returning Series"->"In corso"
+    "Ended"->"Conclusa"
+    "Canceled"->"Cancellata"
+    "In Production"->"In produzione"
+    "Pilot"->"Episodio pilota"
+    "Planned"->"In preparazione"
+    else->status
+}
+
 @Composable
 private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmEntry)->Unit){
     var title by remember(initial?.id){mutableStateOf(initial?.title.orEmpty())}
@@ -1905,6 +1942,16 @@ private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmE
                     OutlinedTextField(value=year,onValueChange={year=it},label={Text("Anno")},modifier=Modifier.weight(1f),singleLine=true)
                     OutlinedTextField(value=director,onValueChange={director=it},label={Text(if(mediaType=="tv")"Creatori" else "Regia")},modifier=Modifier.weight(2f),singleLine=true)
                 }
+                initial?.takeIf{mediaType=="tv"&&(it.seasonCount>0||it.episodeCount>0||it.seriesStatus.isNotBlank())}?.let{series->
+                    Text(
+                        listOfNotNull(
+                            series.seasonCount.takeIf{it>0}?.let{"${it} stagioni"},
+                            series.episodeCount.takeIf{it>0}?.let{"${it} episodi"},
+                            seriesStatusLabel(series.seriesStatus).takeIf{it.isNotBlank()}
+                        ).joinToString(" · "),
+                        color=Copper,style=MaterialTheme.typography.labelSmall
+                    )
+                }
                 Text("Il tuo parere",color=Copper,fontWeight=FontWeight.SemiBold)
                 OutlinedTextField(value=opinion,onValueChange={opinion=it},modifier=Modifier.fillMaxWidth(),minLines=3,label={Text("Cosa ne pensi? Cosa ti ha colpito?")})
                 Text("Appunti personali",color=Copper,fontWeight=FontWeight.SemiBold)
@@ -1924,10 +1971,17 @@ private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmE
             }
         },
         confirmButton={Button(onClick={
-            if(title.isNotBlank())onSave(FilmEntry(
-                id=initial?.id ?: UUID.randomUUID().toString(),
-                title=title,mediaType=mediaType,year=year,director=director,opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt
-            ))
+            if(title.isNotBlank()){
+                val updated=initial?.copy(
+                    title=title.trim(),mediaType=mediaType,year=year,director=director,
+                    opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt
+                ) ?: FilmEntry(
+                    id=UUID.randomUUID().toString(),
+                    title=title.trim(),mediaType=mediaType,year=year,director=director,
+                    opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt
+                )
+                onSave(updated)
+            }
         },enabled=title.isNotBlank()){Text("Salva")}},
         dismissButton={TextButton(onClick=onDismiss){Text("Annulla")}}
     )
@@ -2810,6 +2864,7 @@ private fun CourseLessonDialog(
 private fun StreamingScreen(
     s:AiUiState,
     onSearch:(String,String)->Unit,
+    onSaveToArchive:(StreamingTitleDetail)->Boolean,
     onDiscuss:(String)->Unit,
     onOpenArchive:()->Unit,
     modifier:Modifier
@@ -2827,6 +2882,7 @@ private fun StreamingScreen(
     }
     var filter by remember{mutableStateOf("Tutti")}
     var mediaType by remember(s.streamingMediaType){mutableStateOf(s.streamingMediaType)}
+    var archiveFeedback by remember(s.streamingDetail?.catalogId){mutableStateOf("")}
     val uriHandler=LocalUriHandler.current
 
     fun persist(key:String,values:List<String>){
@@ -2948,6 +3004,11 @@ private fun StreamingScreen(
             }
 
             s.streamingDetail?.let{detail->
+                val archived=s.films.firstOrNull{film->
+                    (detail.catalogId.isNotBlank()&&film.catalogId==detail.catalogId)||
+                        (film.mediaType==detail.mediaType&&film.title.equals(detail.title,true)&&
+                            (film.year.isBlank()||detail.year.isBlank()||film.year==detail.year))
+                }
                 Card(
                     colors=CardDefaults.cardColors(containerColor=CardBg),
                     shape=RoundedCornerShape(12.dp),
@@ -2992,6 +3053,53 @@ private fun StreamingScreen(
                             color=Ivory.copy(alpha=.88f),
                             style=MaterialTheme.typography.bodySmall
                         )
+                    }
+                    if(detail.creators.isNotBlank()||detail.country.isNotBlank()){
+                        Divider(color=FineLine)
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal=11.dp,vertical=8.dp),
+                            verticalArrangement=Arrangement.spacedBy(3.dp)
+                        ){
+                            if(detail.creators.isNotBlank()){
+                                Text(
+                                    (if(detail.mediaType=="tv")"CREATORI" else "REGIA"),
+                                    color=Copper,style=MaterialTheme.typography.labelSmall
+                                )
+                                Text(detail.creators,color=Ivory,style=MaterialTheme.typography.bodySmall)
+                            }
+                            if(detail.country.isNotBlank())Text("Origine: ${detail.country}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                            if(detail.mediaType=="tv"&&(detail.seasonCount>0||detail.episodeCount>0||detail.seriesStatus.isNotBlank())){
+                                Text(
+                                    listOfNotNull(
+                                        detail.seasonCount.takeIf{it>0}?.let{"${it} stagioni"},
+                                        detail.episodeCount.takeIf{it>0}?.let{"${it} episodi"},
+                                        seriesStatusLabel(detail.seriesStatus).takeIf{it.isNotBlank()}
+                                    ).joinToString(" · "),
+                                    color=Copper,style=MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                    }
+                    Divider(color=FineLine)
+                    Column(
+                        Modifier.fillMaxWidth().padding(11.dp),
+                        verticalArrangement=Arrangement.spacedBy(6.dp)
+                    ){
+                        Button(
+                            onClick={
+                                val wasNew=onSaveToArchive(detail)
+                                archiveFeedback=if(wasNew)"Aggiunto alla Cineteca." else "Scheda della Cineteca aggiornata senza modificare voti e appunti."
+                            },
+                            modifier=Modifier.fillMaxWidth(),
+                            colors=ButtonDefaults.buttonColors(containerColor=Wine,contentColor=Ivory)
+                        ){
+                            Icon(Icons.Default.Add,contentDescription=null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if(archived==null)"Aggiungi alla Cineteca" else "Aggiorna dati nella Cineteca")
+                        }
+                        if(archiveFeedback.isNotBlank()){
+                            Text(archiveFeedback,color=Color(0xFF9FC6A4),style=MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -3084,7 +3192,7 @@ private fun StreamingScreen(
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     listOf("Classici","Noir","Drammatici").forEach{genre->
                         AssistChip(
-                            onClick={runSearch("$genre film")},
+                            onClick={mediaType="movie";runSearch("$genre film")},
                             label={Text(genre)},
                             border=BorderStroke(1.dp,FineLine)
                         )
@@ -3154,7 +3262,10 @@ private fun StreamingScreen(
                     Text("Dalla tua cineteca",color=Ivory,style=MaterialTheme.typography.titleLarge)
                     s.films.take(5).forEach{film->
                         Surface(
-                            modifier=Modifier.fillMaxWidth().clickable{runSearch(film.title)},
+                            modifier=Modifier.fillMaxWidth().clickable{
+                                mediaType=film.mediaType
+                                runSearch(film.title)
+                            },
                             color=CardBg,
                             shape=RoundedCornerShape(9.dp),
                             border=BorderStroke(1.dp,FineLine)
