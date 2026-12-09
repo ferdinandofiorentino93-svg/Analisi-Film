@@ -62,17 +62,16 @@ La barra inferiore è condivisa e lo stato selezionato è evidenziato in bordeau
 - **Home e shell:** marchio Alfred, Film del giorno, accessi rapidi e barra inferiore con sei destinazioni.
 - **Archivio:** schede con locandine quando disponibili, ricerca, valutazioni e filtri derivati dai dati già salvati.
 - **Taccuino:** viste aggregate Analisi, Idee, Citazioni e Lezioni; ogni nota continua a essere collegata a un film.
-- **Dialogo:** hub con quattro modalità e selezione del film dalla Cineteca; lo storico resta limitato alle conversazioni attualmente persistite dal modello.
+- **Dialogo:** hub con archivio locale di sessioni indipendenti, apertura, nuova conversazione, rinomina ed eliminazione. Le sessioni mantengono messaggi, titolo e film associato; le due cronologie precedenti (chat libera e analisi film) vengono migrate al primo avvio. Il contesto del modello viene ricostruito all'apertura usando gli ultimi scambi, mentre l'intera cronologia resta consultabile.
 - **Streaming:** Home Hub, Watchlist e ricerche recenti locali; disponibilità italiane suddivise in gratuito, gratuito con pubblicità, abbonamento, noleggio e acquisto quando l'API fornisce i dati.
 - **Corso:** hub organizzato in 7 percorsi e 12 lezioni fondamentali, con avanzamento per percorso, richiamo alla prossima lezione e sblocco progressivo dell'Atlante del cinema. Ogni lezione usa tre passaggi ibridi — Studio, Applica, Verifica — mantenendo testi, esempi, esercizi, quiz e progressi persistenti.
 - **Tipografia:** Playfair Display e IBM Plex Sans sono i font di riferimento, ma questa build usa ancora i fallback serif/sans-serif di sistema.
 
 ### Lavori successivi
 
-1. Archivio multi-conversazione in Dialogo, con creazione, cronologia, rinomina ed eliminazione di sessioni indipendenti.
-2. Distinzione esplicita Film/Serie nel modello dell'Archivio.
-3. Collegamento diretto delle note del Taccuino alle lezioni del Corso, oltre alle note associate ai film.
-5. Integrazione e verifica dei font Playfair Display e IBM Plex Sans.
-6. Dettaglio streaming per singolo titolo e verifica aggiornata delle disponibilità presso le piattaforme.
+1. Distinzione esplicita Film/Serie nel modello dell'Archivio.
+2. Collegamento diretto delle note del Taccuino alle lezioni del Corso, oltre alle note associate ai film.
+3. Integrazione e verifica dei font Playfair Display e IBM Plex Sans.
+4. Dettaglio streaming per singolo titolo e verifica aggiornata delle disponibilità presso le piattaforme.
 
 La build Android viene verificata con GitHub Actions tramite `assembleDebug`; il completamento della compilazione non sostituisce i test visuali sul dispositivo Galaxy A35.
