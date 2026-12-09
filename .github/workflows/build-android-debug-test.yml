@@ -1,0 +1,78 @@
+name: Build Alfred Debug Poster Test
+
+on:
+  push:
+    branches:
+      - fix/alfred-poster-incremental
+    paths:
+      - "android-app/**"
+      - ".github/workflows/build-android-debug-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alfred-debug-poster-test
+  cancel-in-progress: false
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: alfred-android-debug-keystore-v1
+
+      - name: Ensure stable Android debug signing key exists
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storetype JKS \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          test -s "$HOME/.android/debug.keystore"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Build debug APK only
+        working-directory: android-app
+        run: gradle assembleDebug
+
+      - name: Verify debug APK signature
+        run: |
+          apk="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          echo "APK Debug firmata e verificata."
+
+      - name: Upload debug test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alfred-debug-poster-test
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
