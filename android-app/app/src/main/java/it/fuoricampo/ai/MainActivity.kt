@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,7 +42,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
@@ -53,13 +56,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.UUID
 
-private val Night=Color(0xFF111116)
-private val CardBg=Color(0xFF1D1D23)
-private val Copper=Color(0xFFC9A66B)
-private val Ivory=Color(0xFFF2EBDD)
-private val Muted=Color(0xFFAAA397)
-private val Wine=Color(0xFF492B32)
-private val FineLine=Color(0xFF494047)
+private val Night=Color(0xFF0F0E12)
+private val CardBg=Color(0xFF201D23)
+private val Copper=Color(0xFFD0AD78)
+private val Ivory=Color(0xFFF2E8D8)
+private val Muted=Color(0xFFB7AA9A)
+private val Wine=Color(0xFF542B35)
+private val FineLine=Color(0xFF51464A)
+private val RedGlow=Color(0xFF7C3A45)
+private val Ink=Color(0xFF17151A)
 
 class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
@@ -96,7 +101,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
         headlineLarge=baseTypography.headlineLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Normal),
         headlineMedium=baseTypography.headlineMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Normal),
         titleLarge=baseTypography.titleLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Normal),
-        titleMedium=baseTypography.titleMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold)
+        titleMedium=baseTypography.titleMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold),
+        labelLarge=baseTypography.labelLarge.copy(fontFamily=FontFamily.Monospace,letterSpacing=0.8.sp),
+        labelMedium=baseTypography.labelMedium.copy(fontFamily=FontFamily.Monospace,letterSpacing=0.7.sp),
+        labelSmall=baseTypography.labelSmall.copy(fontFamily=FontFamily.Monospace,letterSpacing=0.8.sp)
     )
     val alfredShapes=Shapes(
         extraSmall=RoundedCornerShape(5.dp),
@@ -127,8 +135,8 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
         Scaffold(
             containerColor=Night,
             topBar={
-                Surface(color=Night,shadowElevation=3.dp){
-                    Column{
+                Surface(color=Night.copy(alpha=.97f),shadowElevation=5.dp){
+                    Column(Modifier.background(Brush.verticalGradient(listOf(Color(0xFF20191D),Night)))){
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),
                             verticalAlignment=Alignment.CenterVertically
@@ -176,11 +184,14 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                                 Icon(Icons.Default.Settings,contentDescription="Impostazioni",tint=Copper)
                             }
                         }
-                        Divider(color=FineLine.copy(alpha=.7f),thickness=1.dp)
+                        Divider(color=Copper.copy(alpha=.35f),thickness=1.dp)
+                        Divider(color=FineLine.copy(alpha=.8f),thickness=1.dp)
                     }
                 }
             },
             bottomBar={
+                Column {
+                Divider(color=Copper.copy(alpha=.35f),thickness=1.dp)
                 NavigationBar(
                     containerColor=CardBg,
                     contentColor=Ivory,
@@ -224,36 +235,23 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         label={Text("Streaming")},colors=itemColors
                     )
                 }
+                }
             }
         ){pad->
-            when{
-                showSettings->SettingsScreen(
-                    state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
-                    onBack={showSettings=false},
-                    onTutorial={showSettings=false;showOnboarding=true},
-                    Modifier.padding(pad)
-                )
-                tab==0->ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.padding(pad))
-                tab==1->ArchiveScreen(
-                    state,
-                    onAdd={showFilmSearch=true},
-                    onEdit={editingFilm=it},
-                    onDelete={vm.deleteFilm(it)},
-                    onDiscuss={discussionFilmId=it;tab=3},
-                    Modifier.padding(pad)
-                )
-                tab==2->ViewingNotesScreen(
-                    state,
-                    onSave={filmId,note->vm.saveFilmNote(filmId,note)},
-                    onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},
-                    Modifier.padding(pad)
-                )
-                tab==3->DiscussionScreen(
-                    state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},
-                    Modifier.padding(pad)
-                )
-                tab==4->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.padding(pad))
-                else->StreamingScreen(state,onSearch={vm.findStreaming(it)},Modifier.padding(pad))
+            Box(Modifier.fillMaxSize().padding(pad)){
+                CinemaBackdrop(Modifier.matchParentSize())
+                when{
+                    showSettings->SettingsScreen(
+                        state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
+                        onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
+                    )
+                    tab==0->ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.fillMaxSize())
+                    tab==1->ArchiveScreen(state,onAdd={showFilmSearch=true},onEdit={editingFilm=it},onDelete={vm.deleteFilm(it)},onDiscuss={discussionFilmId=it;tab=3},Modifier.fillMaxSize())
+                    tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
+                    tab==3->DiscussionScreen(state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},Modifier.fillMaxSize())
+                    tab==4->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.fillMaxSize())
+                    else->StreamingScreen(state,onSearch={vm.findStreaming(it)},Modifier.fillMaxSize())
+                }
             }
         }
         if(showFilmSearch)FilmSearchDialog(
@@ -273,6 +271,25 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             onDismiss=closeOnboarding,
             onFinish=closeOnboarding
         )
+    }
+}
+
+@Composable
+private fun CinemaBackdrop(modifier:Modifier=Modifier){
+    Canvas(modifier.fillMaxSize()){
+        drawRect(brush=Brush.verticalGradient(listOf(Color(0xFF17151A),Night,Color(0xFF111116))))
+        drawRect(brush=Brush.radialGradient(listOf(RedGlow.copy(alpha=.19f),Color.Transparent),Offset(size.width*.94f,size.height*.12f),size.maxDimension*.78f))
+        drawRect(brush=Brush.radialGradient(listOf(Color(0xFF9A7045).copy(alpha=.065f),Color.Transparent),Offset(size.width*.06f,size.height*.82f),size.maxDimension*.58f))
+        val rail=17.dp.toPx()
+        drawLine(Copper.copy(alpha=.105f),Offset(rail,0f),Offset(rail,size.height),1.dp.toPx())
+        drawLine(Copper.copy(alpha=.07f),Offset(size.width-rail,0f),Offset(size.width-rail,size.height),1.dp.toPx())
+        repeat((size.height/54.dp.toPx()).toInt()+1){i->
+            val y=i*54.dp.toPx()+17.dp.toPx()
+            drawCircle(Copper.copy(alpha=.10f),1.15.dp.toPx(),Offset(rail,y))
+            drawCircle(Copper.copy(alpha=.07f),1.dp.toPx(),Offset(size.width-rail,y))
+            drawLine(FineLine.copy(alpha=.16f),Offset(rail+11.dp.toPx(),y),Offset(rail+30.dp.toPx(),y),1.dp.toPx())
+        }
+        repeat(24){i->val y=size.height*(i/24f);drawLine(Color.White.copy(alpha=.012f),Offset(0f,y),Offset(size.width,y),.6f)}
     }
 }
 
@@ -1058,68 +1075,163 @@ private fun DiscussionScreen(
 @Composable
 private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier){
     var activeLesson by remember{mutableStateOf<CourseLesson?>(null)}
+    var activeRegion by remember{mutableStateOf<CinemaMacroRegion?>(null)}
+    var activeCountry by remember{mutableStateOf<CinemaCountryPath?>(null)}
     val lessonIds=CinemaCourse.lessons.map{it.id}.toSet()
     val completedIds=s.completedLessons.intersect(lessonIds)
     val total=CinemaCourse.lessons.size
     val completed=completedIds.size
     val progress=if(total==0)0f else completed.toFloat()/total.toFloat()
-
-    Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=10.dp)){
-        Text("La scuola di cinema di Alfred",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text(
-            "Un percorso di studio, non una raccolta di pillole: concetti, lessico, analisi guidate e verifiche.",
-            color=Muted,style=MaterialTheme.typography.bodySmall
-        )
-        Card(
-            colors=CardDefaults.cardColors(containerColor=CardBg),
-            shape=RoundedCornerShape(12.dp),
-            modifier=Modifier.padding(vertical=11.dp)
-        ){
-            Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("IL TUO PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
-                Text("$completed / $total lezioni completate",color=Ivory,fontWeight=FontWeight.SemiBold)
-                LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=Copper)
-                Text(
-                    "Ogni lezione comprende spiegazioni articolate, termini da conoscere, un esercizio da svolgere su un film e tre domande di verifica.",
-                    color=Muted,style=MaterialTheme.typography.bodySmall
-                )
+    val regionsUnlocked=total>0&&completed==total
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text("ALFRED / DIPARTIMENTO CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall)
+            Text("La scuola di cinema",color=Ivory,style=MaterialTheme.typography.headlineLarge)
+            Text("Un percorso per imparare a leggere le immagini, riconoscere i linguaggi e orientarsi nella storia del cinema.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        }
+        Surface(shape=RoundedCornerShape(13.dp),color=CardBg,border=BorderStroke(1.dp,Copper.copy(alpha=.45f))){
+            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF38252A),Color(0xFF201D23),Color(0xFF17171C))))){
+                Column(Modifier.fillMaxWidth().padding(17.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text("PERCORSO 01  /  FONDAMENTA",color=Copper,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
+                        Text("OBBLIGATORIO",color=Ivory.copy(alpha=.68f),style=MaterialTheme.typography.labelSmall)
+                    }
+                    Text("Imparare il linguaggio del cinema",color=Ivory,style=MaterialTheme.typography.headlineMedium)
+                    Text("Dodici lezioni per costruire un metodo di analisi: dalla composizione dell'inquadratura alla storia, fino alla scrittura critica.",color=Ivory.copy(alpha=.82f),style=MaterialTheme.typography.bodySmall)
+                    Divider(color=Copper.copy(alpha=.35f))
+                    Row(verticalAlignment=Alignment.Bottom){
+                        Text(completed.toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.displaySmall.copy(fontFamily=FontFamily.Monospace))
+                        Text(" / "+total.toString().padStart(2,'0')+" LEZIONI",color=Muted,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(start=8.dp,bottom=7.dp))
+                        Spacer(Modifier.weight(1f))
+                        Text((progress*100).toInt().toString()+"%",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                    }
+                    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp),color=Copper,trackColor=FineLine)
+                    Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text("7 MODULI",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Text("·",color=Copper)
+                        Text("ESERCIZI E VERIFICHE",color=Muted,style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Text("A",Modifier.align(Alignment.BottomEnd).padding(end=13.dp,bottom=2.dp),color=Copper.copy(alpha=.055f),style=MaterialTheme.typography.displayLarge.copy(fontSize=112.sp))
             }
         }
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=18.dp)){
-            items(CinemaCourse.lessons,key={it.id}){lesson->
-                val done=completedIds.contains(lesson.id)
-                Card(
-                    modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},
-                    colors=CardDefaults.cardColors(containerColor=CardBg),
-                    shape=RoundedCornerShape(12.dp)
-                ){
-                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
-                            if(done)Text("COMPLETATA",color=Color(0xFF8FD2A4),style=MaterialTheme.typography.labelSmall)
-                        }
-                        Text(lesson.title,color=Ivory,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                        Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(lesson.duration,color=Copper,style=MaterialTheme.typography.labelSmall)
-                            Text("  ·  "+lesson.level,color=Muted,style=MaterialTheme.typography.labelSmall)
-                            Spacer(Modifier.weight(1f))
-                            Text(if(done)"Rivedi lezione  ↗" else "Apri lezione  →",color=Copper,style=MaterialTheme.typography.labelMedium)
-                        }
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("IL PROGRAMMA",color=Copper,style=MaterialTheme.typography.labelSmall)
+                Text("Le 12 lezioni fondamentali",color=Ivory,style=MaterialTheme.typography.titleLarge)
+            }
+            Text(completed.toString()+"/"+total,color=Muted,style=MaterialTheme.typography.labelMedium)
+        }
+        CinemaCourse.lessons.forEachIndexed{index,lesson->
+            val done=completedIds.contains(lesson.id)
+            Card(modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.97f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.38f)else FineLine.copy(alpha=.75f))){
+                Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+                    Surface(modifier=Modifier.size(42.dp),shape=RoundedCornerShape(7.dp),color=if(done)Wine else Ink,border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.45f)else FineLine)){
+                        Box(contentAlignment=Alignment.Center){Text((index+1).toString().padStart(2,'0'),color=if(done)Copper else Muted,style=MaterialTheme.typography.titleMedium.copy(fontFamily=FontFamily.Monospace))}
                     }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text(lesson.title,color=Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
+                        Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(lesson.duration+"  ·  "+lesson.level,color=Muted.copy(alpha=.85f),style=MaterialTheme.typography.labelSmall)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if(done)"✓" else "↗",color=if(done)Copper else Muted,style=MaterialTheme.typography.titleLarge)
                 }
             }
         }
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text("OLTRE LE FONDAMENTA",color=Copper,style=MaterialTheme.typography.labelSmall)
+            Text("Le cinematografie del mondo",color=Ivory,style=MaterialTheme.typography.titleLarge)
+            Text("Cinque macroregioni, con percorsi nazionali dedicati a movimenti, autori, opere e contesti culturali.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        }
+        if(!regionsUnlocked){
+            Surface(color=Wine.copy(alpha=.32f),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,Copper.copy(alpha=.2f))){
+                Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text("Ⅱ",color=Copper,style=MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.width(10.dp))
+                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text("ARCHIVIO INTERNAZIONALE BLOCCATO",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text("Completa tutte le 12 lezioni fondamentali per aprire i percorsi regionali.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }else Text("PERCORSO SBLOCCATO",color=Color(0xFF9FC6A4),style=MaterialTheme.typography.labelSmall)
+        WorldCinemaCourse.regions.forEachIndexed{index,region->
+            Card(modifier=Modifier.fillMaxWidth().then(if(regionsUnlocked)Modifier.clickable{activeRegion=region}else Modifier),colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.96f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(regionsUnlocked)Copper.copy(alpha=.32f)else FineLine.copy(alpha=.7f))){
+                Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text((index+1).toString().padStart(2,'0'),color=Copper.copy(alpha=if(regionsUnlocked)1f else .55f),style=MaterialTheme.typography.headlineMedium.copy(fontFamily=FontFamily.Monospace))
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(region.title,color=Ivory,style=MaterialTheme.typography.titleMedium)
+                        Text(region.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+                        Text(region.countries.size.toString()+" PERCORSI NAZIONALI",color=Copper,style=MaterialTheme.typography.labelSmall)
+                    }
+                    Text(if(regionsUnlocked)"→" else "LOCKED",color=if(regionsUnlocked)Copper else Muted,style=MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
     }
+    activeLesson?.let{lesson->CourseLessonDialog(lesson=lesson,completed=completedIds.contains(lesson.id),onClose={activeLesson=null},onComplete={onComplete(lesson.id);activeLesson=null})}
+    activeRegion?.let{region->CinemaRegionDialog(region=region,onClose={activeRegion=null},onCountry={country->activeRegion=null;activeCountry=country})}
+    activeCountry?.let{country->CinemaCountryDialog(country=country,onClose={activeCountry=null})}
+}
 
-    activeLesson?.let{lesson->
-        CourseLessonDialog(
-            lesson=lesson,
-            completed=completedIds.contains(lesson.id),
-            onClose={activeLesson=null},
-            onComplete={onComplete(lesson.id);activeLesson=null}
-        )
-    }
+@Composable
+private fun CinemaRegionDialog(region:CinemaMacroRegion,onClose:()->Unit,onCountry:(CinemaCountryPath)->Unit){
+    AlertDialog(
+        onDismissRequest=onClose,containerColor=CardBg,
+        title={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text("ATLANTE DEL CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall)
+            Text(region.title,color=Ivory,style=MaterialTheme.typography.headlineMedium)
+            Text(region.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+        }},
+        text={Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Text(region.overview,color=Ivory.copy(alpha=.88f),style=MaterialTheme.typography.bodySmall)
+            Divider(color=FineLine)
+            region.countries.forEachIndexed{index,country->
+                Card(modifier=Modifier.fillMaxWidth().clickable{onCountry(country)},colors=CardDefaults.cardColors(containerColor=Night),shape=RoundedCornerShape(8.dp),border=BorderStroke(1.dp,FineLine)){
+                    Row(Modifier.fillMaxWidth().padding(11.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text((index+1).toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                            Text(country.name,color=Ivory,fontWeight=FontWeight.SemiBold)
+                            Text(country.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+                        }
+                        Text("→",color=Copper)
+                    }
+                }
+            }
+        }},
+        confirmButton={TextButton(onClick=onClose){Text("Chiudi")}}
+    )
+}
+
+@Composable
+private fun CinemaCountryDialog(country:CinemaCountryPath,onClose:()->Unit){
+    AlertDialog(
+        onDismissRequest=onClose,containerColor=CardBg,
+        title={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text("CINEMATOGRAFIA NAZIONALE",color=Copper,style=MaterialTheme.typography.labelSmall)
+            Text(country.name,color=Ivory,style=MaterialTheme.typography.headlineMedium)
+            Text(country.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+        }},
+        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("INDICE DEL PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
+            country.syllabus.forEachIndexed{index,topic->
+                Row(verticalAlignment=Alignment.Top){
+                    Text((index+1).toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.width(10.dp))
+                    Text(topic,color=Ivory,style=MaterialTheme.typography.bodyMedium)
+                }
+                if(index<country.syllabus.lastIndex)Divider(color=FineLine)
+            }
+            Text("Il percorso nazionale approfondisce contesto storico, industria, movimenti, autori e opere rappresentative.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        }},
+        confirmButton={TextButton(onClick=onClose){Text("Chiudi")}}
+    )
 }
 
 @Composable
