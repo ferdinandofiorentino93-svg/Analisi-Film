@@ -563,5 +563,95 @@ object CinemaCourse {
                 CourseQuestion("Quale domanda apre meglio un dibattito?", listOf("Non siete d'accordo che il finale sia sbagliato?", "Quale dettaglio del finale ha orientato la vostra interpretazione?", "Chi ha capito davvero il film?"), 1, "La domanda invita a tornare al testo e a condividere prove e letture differenti.")
             )
         )
+
+        CourseLesson(
+            id = "genres_11",
+            unit = "MODULO 6 · GENERI E FORME",
+            title = "Generi cinematografici: codici, ibridazioni e aspettative",
+            subtitle = "Come riconoscere le convenzioni e osservare quando un film le trasforma",
+            duration = "20–25 min",
+            level = "Intermedio",
+            objectives = listOf("Riconoscere il genere come insieme di convenzioni storiche e culturali","Analizzare le aspettative create da immagini, suoni e strutture narrative","Individuare contaminazioni e trasformazioni dei codici di genere"),
+            sections = listOf(
+                LessonSection("1. Il genere è una promessa, non un'etichetta","Un genere raccoglie convenzioni narrative, visive e sonore che permettono al pubblico di formulare aspettative. Un noir, un melodramma, una commedia o un horror non si distinguono soltanto per la trama: costruiscono atmosfere, conflitti, personaggi e modi specifici di guardare il mondo. Le categorie cambiano nel tempo e assumono significati diversi nei vari contesti nazionali.","Prima di assegnare un'etichetta, chiediti quali elementi concreti la sostengono: ambienti, ritmo, illuminazione, musica, tipo di conflitto e rapporto con lo spettatore."),
+                LessonSection("2. Convenzioni e variazioni","Le convenzioni aiutano a riconoscere un genere, ma non sono regole obbligatorie. Un film può utilizzare un detective, una città notturna e un'indagine senza aderire completamente al noir; può introdurre una minaccia tipica dell'horror e poi spostare l'attenzione sul dramma sociale. L'analisi deve distinguere la presenza di un codice dalla funzione che quel codice assume nell'opera.","Individua una convenzione e osserva se viene confermata, rovesciata, ironizzata o resa ambigua."),
+                LessonSection("3. Ibridazione e attraversamento","Molti film combinano generi: una commedia può contenere elementi noir, un western può assumere la forma di un dramma familiare, un film di fantascienza può interrogare problemi politici contemporanei. Le contaminazioni mostrano quanto le categorie siano permeabili e quanto il cinema dialoghi con pubblici e tradizioni differenti.","Evita formule come «è un po' di tutto». Spiega quali codici convivono e che cosa produce il loro incontro."),
+                LessonSection("4. Genere, industria e pubblico","I generi aiutano anche a comprendere il rapporto tra industria e spettatori. Promozione, star, cicli produttivi e abitudini di visione contribuiscono a rendere riconoscibili alcune forme. Il genere non è quindi soltanto una proprietà interna del film: è anche una categoria usata da produttori, distributori, critica e pubblico.","Quando analizzi un film, considera anche il periodo in cui è stato prodotto e le aspettative a cui poteva rispondere.")
+            ),
+            terms = listOf(LessonTerm("Convenzione","Elemento ricorrente che contribuisce a rendere riconoscibile una forma o un genere."),LessonTerm("Ibridazione","Combinazione di codici appartenenti a generi o tradizioni differenti."),LessonTerm("Ciclo","Insieme di produzioni legate da formule, temi, personaggi o strategie industriali."),LessonTerm("Aspettativa spettatoriale","Previsione che il pubblico costruisce sulla base di codici già conosciuti.")),
+            exercise = "Scegli un film che mescola almeno due generi. Individua tre convenzioni riconoscibili, indica in quali momenti compaiono e spiega se vengono rispettate o trasformate. Concludi descrivendo l'effetto prodotto dalla contaminazione.",
+            questions = listOf(
+                CourseQuestion("Una convenzione di genere è…",listOf("Una legge immutabile che ogni film deve rispettare","Un elemento ricorrente che rende riconoscibile una forma","Un sinonimo di trama"),1,"Le convenzioni sono ricorrenze storiche e culturali, non regole assolute."),
+                CourseQuestion("Che cosa indica l'ibridazione?",listOf("La combinazione di codici appartenenti a generi diversi","L'assenza di qualsiasi scelta stilistica","La durata complessiva del film"),0,"L'ibridazione mette in relazione codici e aspettative differenti."),
+                CourseQuestion("Perché il genere riguarda anche l'industria?",listOf("Perché dipende solo dal budget","Perché orienta produzione, promozione e aspettative del pubblico","Perché è deciso soltanto dalla critica"),1,"Le categorie di genere sono utilizzate da diversi soggetti del sistema cinematografico.")
+            )
+        ),
+        CourseLesson(
+            id = "industry_12",
+            unit = "MODULO 7 · AUTORI E CONTESTI",
+            title = "Autori, industrie e culture cinematografiche",
+            subtitle = "Leggere un film dentro il sistema culturale e produttivo che lo ha generato",
+            duration = "22–28 min",
+            level = "Avanzato",
+            objectives = listOf("Comprendere il rapporto tra stile individuale e condizioni produttive","Distinguere autorialità, industria e contesto culturale","Costruire confronti tra cinematografie senza ridurle a stereotipi"),
+            sections = listOf(
+                LessonSection("1. Che cosa intendiamo per autore","Parlare di autore significa riconoscere continuità, scelte ricorrenti e una posizione creativa riconoscibile, non attribuire ogni dettaglio del film a una sola persona. La realizzazione cinematografica è un lavoro collettivo: fotografia, montaggio, scenografia, interpretazione, produzione e distribuzione contribuiscono alla forma finale. L'idea di autorialità è inoltre cambiata nella storia della critica e delle industrie.","Quando riconosci una firma stilistica, sostienila con ricorrenze osservabili e considera anche il contributo dei collaboratori."),
+                LessonSection("2. Il film come lavoro collettivo","Le scelte estetiche sono legate a risorse, tempi, tecnologie, rapporti di lavoro e modelli produttivi. Un film indipendente, una grande produzione industriale e un'opera sostenuta da fondi pubblici possono affrontare vincoli e possibilità differenti. Questo non determina automaticamente la qualità o il significato dell'opera, ma aiuta a comprendere come è stata realizzata.","Domandati quali elementi del film possono essere collegati alle condizioni della produzione, evitando di dedurre intenzioni non documentate."),
+                LessonSection("3. Le cinematografie non sono blocchi omogenei","Una cinematografia nazionale comprende generazioni, regioni, lingue, generi, istituzioni e autori molto diversi. Le etichette nazionali sono utili per organizzare lo studio, ma non devono trasformarsi in caratteri essenziali attribuiti a un intero paese. Le opere circolano inoltre tra festival, coproduzioni, piattaforme e pubblici internazionali.","Nel confronto tra due paesi, scegli un tema circoscritto e considera periodo storico, istituzioni, pubblico e forme espressive."),
+                LessonSection("4. Costruire un confronto storico","Un confronto efficace non consiste nel cercare quale cinema sia più avanzato o più autentico. Può mettere in relazione il modo in cui due opere rappresentano la città, il lavoro, la famiglia, la memoria o il potere. Per rendere il confronto rigoroso, chiarisci che cosa stai comparando e quali differenze di contesto impediscono equivalenze troppo semplici.","Formula una domanda comune, poi osserva come ogni film la affronta con strumenti formali e condizioni culturali differenti.")
+            ),
+            terms = listOf(LessonTerm("Autorialità","Attribuzione di una posizione creativa riconoscibile all'interno di un processo collettivo."),LessonTerm("Sistema produttivo","Insieme di risorse, istituzioni, professionalità e procedure che rendono possibile un film."),LessonTerm("Coproduzione","Collaborazione produttiva tra soggetti appartenenti a paesi o sistemi differenti."),LessonTerm("Contesto culturale","Condizioni storiche, sociali, linguistiche e artistiche entro cui un'opera viene realizzata e interpretata.")),
+            exercise = "Scegli due film di paesi diversi che affrontano un tema comune. Formula una domanda di confronto, descrivi una scelta formale per ciascun film e aggiungi due elementi di contesto produttivo o storico. Concludi indicando una somiglianza e una differenza che non possono essere spiegate soltanto dalla nazionalità.",
+            questions = listOf(
+                CourseQuestion("L'autorialità cinematografica…",listOf("Esclude il contributo di tutte le altre professionalità","Riguarda una posizione creativa dentro un processo collettivo","È determinata soltanto dal successo commerciale"),1,"Il cinema è un lavoro collettivo anche quando riconosciamo una firma autoriale."),
+                CourseQuestion("Una cinematografia nazionale dovrebbe essere considerata…",listOf("Un insieme omogeneo con un unico stile","Un campo plurale di periodi, istituzioni, autori e linguaggi","Una categoria senza utilità storica"),1,"Le categorie nazionali aiutano a orientarsi, ma non cancellano la diversità interna."),
+                CourseQuestion("Un confronto tra film di paesi diversi è rigoroso quando…",listOf("Cerca quale paese abbia il cinema migliore","Considera un tema comune e le differenze di contesto","Ignora le condizioni produttive"),1,"Un confronto deve esplicitare il criterio e rispettare le differenze storiche.")
+            )
+        )
     )
 }
+
+
+data class CinemaCountryPath(val id:String,val name:String,val subtitle:String,val syllabus:List<String>)
+data class CinemaMacroRegion(val id:String,val title:String,val subtitle:String,val overview:String,val countries:List<CinemaCountryPath>)
+
+object WorldCinemaCourse{
+    val regions=listOf(
+        CinemaMacroRegion("europe","Europa","Tradizioni, avanguardie e cinema d'autore","Un continente di cinematografie in dialogo: sistemi produttivi diversi, movimenti artistici e profonde trasformazioni storiche.",listOf(
+            CinemaCountryPath("italy","Italia","Dal cinema delle origini al contemporaneo",listOf("Le origini, il muto e il cinema popolare","Neorealismo e modernità","Commedia, generi e industria nazionale","Autori contemporanei")),
+            CinemaCountryPath("france","Francia","Dalle avanguardie alla Nouvelle Vague",listOf("Le origini e le avanguardie","Realismo e dopoguerra","Nouvelle Vague e politiche degli autori","Cinema contemporaneo")),
+            CinemaCountryPath("germany","Germania","Espressionismo, storia e nuove onde",listOf("Espressionismo e Weimar","Cinema e fratture del dopoguerra","Nuovo cinema tedesco","Memoria e autori contemporanei")),
+            CinemaCountryPath("uk","Regno Unito","Realismo sociale e industria",listOf("Tradizione documentaria","Studio system e cinema popolare","Free Cinema e nuove onde","Cinema contemporaneo")),
+            CinemaCountryPath("spain","Spagna","Dittatura, transizione e libertà espressiva",listOf("Cinema durante il franchismo","Nuovo cinema e transizione","Autorialità e identità","Panorama contemporaneo")),
+            CinemaCountryPath("nordic","Paesi nordici","Paesaggio, modernità e ricerca formale",listOf("Origini e scuole nazionali","Autorialità e modernismo","Società e realismo","Nuove generazioni")),
+            CinemaCountryPath("eastern","Europa centrale e orientale","Poetiche, censura e trasformazioni politiche",listOf("Avanguardie e scuole nazionali","Cinema sotto i regimi socialisti","Nuove onde e allegoria","Dopo il 1989"))
+        )),
+        CinemaMacroRegion("north_america","America settentrionale","Hollywood, cinema indipendente e identità canadesi","Dal sistema industriale hollywoodiano al documentario, alla sperimentazione e alle diverse culture audiovisive del Canada.",listOf(
+            CinemaCountryPath("usa","Stati Uniti","Hollywood e le cinematografie indipendenti",listOf("Studio system e cinema classico","Generi e New Hollywood","Cinema indipendente e documentario","Industria globale e autori recenti")),
+            CinemaCountryPath("canada","Canada","Pluralità linguistica e documentario",listOf("Origini e istituzioni pubbliche","National Film Board","Cinema francofono e anglofono","Identità multiculturali e autori contemporanei"))
+        )),
+        CinemaMacroRegion("east_asia","Asia orientale","Giappone, Corea, Cina, Hong Kong e Taiwan","Una regione di industrie potenti, tradizioni visive differenti, modernizzazioni rapide e scambi transnazionali.",listOf(
+            CinemaCountryPath("japan","Giappone","Tradizioni classiche, modernità e animazione",listOf("Cinema muto e studio system","Classici e dopoguerra","Nuove onde e animazione","Autori contemporanei")),
+            CinemaCountryPath("south_korea","Corea del Sud","Dalla storia politica alla nuova onda",listOf("Cinema e trasformazioni politiche","Industria e modernizzazione","Nuova onda e cinema di genere","Espansione internazionale")),
+            CinemaCountryPath("china","Cina","Generazioni e cinema indipendente",listOf("Prime generazioni e periodo socialista","Quinta e sesta generazione","Industria contemporanea","Memoria e mutamenti sociali")),
+            CinemaCountryPath("hong_kong","Hong Kong","Cinema urbano e arti marziali",listOf("Studio system cantonese","Arti marziali e poliziesco","Nuova onda e autorialità","Trasformazioni dopo il 1997")),
+            CinemaCountryPath("taiwan","Taiwan","Nuovo cinema, memoria e identità",listOf("Industria e cinema popolare","New Taiwan Cinema","Memoria, spazio e durata","Autori contemporanei"))
+        )),
+        CinemaMacroRegion("latin_america","America Latina","Cinema politico, identità e sperimentazione","Le cinematografie latinoamericane hanno elaborato risposte originali a colonialismo, disuguaglianze, trasformazioni politiche e identità culturali.",listOf(
+            CinemaCountryPath("mexico","Messico","Età dell'oro e cinema contemporaneo",listOf("Cinema classico e industria popolare","Modernità e sperimentazione","Nuovo cinema messicano","Autori contemporanei")),
+            CinemaCountryPath("brazil","Brasile","Cinema Novo e pluralità delle forme",listOf("Origini e cinema industriale","Cinema Novo e critica sociale","Cinema marginale","Autori contemporanei")),
+            CinemaCountryPath("argentina","Argentina","Memoria, politica e cinema indipendente",listOf("Cinema classico","Dittatura e memoria","Nuovo cinema argentino","Documentario e produzioni recenti")),
+            CinemaCountryPath("chile","Cile","Esilio, memoria e nuove generazioni",listOf("Origini e cinema politico","Dittatura ed esilio","Transizione democratica","Autori contemporanei")),
+            CinemaCountryPath("cuba","Cuba","Rivoluzione e sperimentazione",listOf("Cinema pre-rivoluzionario","ICAIC e nuovo cinema","Documentario e sperimentazione","Trasformazioni recenti"))
+        )),
+        CinemaMacroRegion("africa_middle_east","Africa e Medio Oriente","Decolonizzazione, oralità e nuove prospettive","Un insieme vasto e non omogeneo di storie, lingue e sistemi produttivi: cinema come memoria, rappresentazione e confronto con le trasformazioni sociali.",listOf(
+            CinemaCountryPath("egypt","Egitto","Una delle grandi industrie del mondo arabo",listOf("Origini ed età d'oro","Melodramma e star system","Cinema d'autore","Nuove generazioni")),
+            CinemaCountryPath("nigeria","Nigeria","Nollywood e modelli produttivi",listOf("Video-film e forme popolari","Nollywood: produzione e distribuzione","Generi e pubblici transnazionali","Piattaforme e nuove professionalità")),
+            CinemaCountryPath("senegal","Senegal","Decolonizzazione e sguardi africani",listOf("Cinema postcoloniale","Ousmane Sembène","Lingua, oralità e identità","Reti panafricane")),
+            CinemaCountryPath("south_africa","Sudafrica","Apartheid, rappresentazione e riconciliazione",listOf("Cinema coloniale e apartheid","Cinema di resistenza","Transizione e memoria","Autori contemporanei")),
+            CinemaCountryPath("iran","Iran","Metafora e realismo poetico",listOf("Cinema pre-rivoluzionario","Rivoluzione e industria","Metafora e realismo","Cinema indipendente")),
+            CinemaCountryPath("turkey","Turchia","Dalla tradizione popolare al contemporaneo",listOf("Yeşilçam e industria popolare","Cinema sociale","Autorialità contemporanea","Identità e città"))
+        ))
+    )
+}
+
