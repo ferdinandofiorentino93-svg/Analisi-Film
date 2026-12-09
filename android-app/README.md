@@ -1,5 +1,11 @@
 # Alfred — Android
 
+## Versione 0.7.0
+- Chat generale e dialogo sul film ora usano sessioni del modello separate.
+- La discussione sul film riceve anche sinossi e fonte della scheda, oltre a opinione, appunti e timecode.
+- Istruzioni di dialogo focalizzate sul film selezionato e sulla domanda specifica, con limiti contro digressioni e dettagli inventati.
+- Cronologia del dialogo sul film salvata separatamente e ripristinata nel contesto della stessa opera.
+
 Assistente cinematografico personale: aiuta a osservare il linguaggio dei film, conservare appunti durante la visione, sviluppare le proprie interpretazioni e imparare storia e teoria del cinema. Alfred non assegna verdetti al posto dell'utente: facilita la comprensione e il confronto.
 
 ## Modello locale — versione 0.6
