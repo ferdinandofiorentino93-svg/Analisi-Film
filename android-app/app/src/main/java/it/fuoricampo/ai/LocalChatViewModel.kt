@@ -28,6 +28,9 @@ data class AiUiState(
     val filmSearchLoading:Boolean=false, val filmSearchResults:List<FilmSearchResult> = emptyList(),
     val filmSearchError:String?=null,
     val completedLessons:Set<String> = emptySet(),
+    val modelName:String="Nessun modello",
+    val canUpgradeModel:Boolean=true,
+    val hasModelFile:Boolean=false,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
     val streamingError:String?=null
 )
@@ -39,19 +42,119 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private var engine:Engine?=null
     private var conversation:Conversation?=null
     private val research=FilmResearch()
+
+    private val modelDirectory:File
+        get()=getApplication<Application>().getExternalFilesDir(null)
+            ?: getApplication<Application>().filesDir
+    private val legacyModelFile:File
+        get()=File(modelDirectory,"Qwen3-0.6B.litertlm")
+    private val advancedModelFile:File
+        get()=File(modelDirectory,"Qwen3-1.7B-int4.litertlm")
+    private val advancedModelUrl=
+        "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/main/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm"
+
+    private fun hasLegacyModel():Boolean =
+        legacyModelFile.isFile && legacyModelFile.length() in 550_000_000L..700_000_000L
+
+    private fun hasAdvancedModel():Boolean =
+        advancedModelFile.isFile && advancedModelFile.length() in 850_000_000L..1_050_000_000L
+
+    private fun preferredModel():Pair<File,String>? = when {
+        hasAdvancedModel()->advancedModelFile to "Qwen3 1.7B INT4"
+        hasLegacyModel()->legacyModelFile to "Qwen3 0.6B"
+        else->null
+    }
+
+    private data class ActiveModel(
+        val engine:Engine,
+        val conversation:Conversation,
+        val backend:String
+    )
+
+    private data class ActivationResult(
+        val label:String,
+        val backend:String,
+        val warning:String?=null
+    )
+
+    private fun newConversationConfig()=ConversationConfig(
+        systemInstruction=Contents.of(PROMPT),
+        samplerConfig=SamplerConfig(topK=20,topP=0.8,temperature=0.7)
+    )
+
+    private fun openModel(modelFile:File):ActiveModel {
+        var gpuError:Exception?=null
+        val gpu=Engine(EngineConfig(
+            modelPath=modelFile.absolutePath,
+            backend=Backend.GPU(),
+            cacheDir=getApplication<Application>().cacheDir.path
+        ))
+        try {
+            gpu.initialize()
+            return ActiveModel(gpu,gpu.createConversation(newConversationConfig()),"GPU")
+        } catch(e:Exception) {
+            gpuError=e
+            runCatching{gpu.close()}
+        }
+
+        val cpu=Engine(EngineConfig(
+            modelPath=modelFile.absolutePath,
+            backend=Backend.CPU(),
+            cacheDir=getApplication<Application>().cacheDir.path
+        ))
+        try {
+            cpu.initialize()
+            return ActiveModel(cpu,cpu.createConversation(newConversationConfig()),"CPU")
+        } catch(e:Exception) {
+            runCatching{cpu.close()}
+            throw IllegalStateException(
+                "Avvio GPU e CPU non riuscito. GPU: ${gpuError?.message}; CPU: ${e.message}"
+            )
+        }
+    }
+
+    private fun closeCurrentModel() {
+        try{conversation?.close()}catch(_:Exception){}
+        try{engine?.close()}catch(_:Exception){}
+        conversation=null
+        engine=null
+    }
+
+    private fun activateModelFile(modelFile:File,label:String):ActivationResult {
+        closeCurrentModel()
+        return try {
+            val active=openModel(modelFile)
+            engine=active.engine
+            conversation=active.conversation
+            ActivationResult(label,active.backend)
+        } catch(e:Exception) {
+            if(modelFile.absolutePath==advancedModelFile.absolutePath && hasLegacyModel()) {
+                val fallback=openModel(legacyModelFile)
+                engine=fallback.engine
+                conversation=fallback.conversation
+                ActivationResult(
+                    "Qwen3 0.6B · ripristino",
+                    fallback.backend,
+                    "Il modello 1.7B non è partito su questo dispositivo; è stato riattivato il modello precedente."
+                )
+            } else throw e
+        }
+    }
+
     private val _ui=MutableStateFlow(
         AiUiState(
             messages=restoreMessages(),
             films=restoreFilms(),
             completedLessons=restoreLessons(),
-            online=prefs.getBoolean("online",true)
+            online=prefs.getBoolean("online",true),
+            modelName=preferredModel()?.second ?: "Nessun modello",
+            canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
+            hasModelFile=preferredModel()!=null
         )
     )
     val ui:StateFlow<AiUiState> = _ui.asStateFlow()
-    private val file get()=File(getApplication<Application>().getExternalFilesDir(null),"Qwen3-0.6B.litertlm")
-    private val url="https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
 
-    init { if(file.exists() && file.length() in 550_000_000L..700_000_000L) loadModel() }
+    init { if(preferredModel()!=null) loadModel() }
     fun setOnline(value:Boolean){
         prefs.edit().putBoolean("online",value).apply()
         _ui.update{it.copy(online=value)}
@@ -60,58 +163,123 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     fun saveToken(value:String){prefs.edit().putString("tmdb_token",value.trim()).apply()}
 
     fun downloadModel(){
-        if(_ui.value.downloading || _ui.value.ready)return
+        if(_ui.value.downloading || _ui.value.busy || _ui.value.modelName=="Qwen3 1.7B INT4")return
+
+        if(hasAdvancedModel()) {
+            _ui.update{it.copy(downloading=true,error=null,status="Attivazione del modello avanzato…")}
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val result=withContext(modelDispatcher) {
+                        activateModelFile(advancedModelFile,"Qwen3 1.7B INT4")
+                    }
+                    main {
+                        _ui.update{it.copy(
+                            ready=true,downloading=false,progress=100,
+                            status=if(result.warning==null)
+                                "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
+                            else result.warning,
+                            error=null,modelName=result.label,
+                            canUpgradeModel=result.label!="Qwen3 1.7B INT4",
+                            hasModelFile=true
+                        )}
+                    }
+                } catch(e:Exception) {
+                    main{_ui.update{it.copy(downloading=false,error=e.message,status="Attivazione modello non riuscita")}}
+                }
+            }
+            return
+        }
+
         val app=getApplication<Application>()
-        _ui.update{it.copy(downloading=true,error=null,status="Avvio download…")}
+        _ui.update{it.copy(downloading=true,progress=0,error=null,status="Download Qwen3 1.7B · circa 932 MB…")}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                if(file.exists())file.delete()
-                val req=DownloadManager.Request(Uri.parse(url))
-                    .setTitle("Alfred · Modello locale Qwen3")
-                    .setDescription("Preparazione dell'assistente locale (circa 614 MB)")
+                if(advancedModelFile.exists())advancedModelFile.delete()
+                val request=DownloadManager.Request(Uri.parse(advancedModelUrl))
+                    .setTitle("Alfred · Qwen3 1.7B INT4")
+                    .setDescription("Modello cinematografico avanzato · circa 932 MB")
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalFilesDir(app,null,file.name)
+                    .setDestinationInExternalFilesDir(app,null,advancedModelFile.name)
                 val dm=app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                val id=dm.enqueue(req)
+                val id=dm.enqueue(request)
                 var complete=false
                 while(!complete){
-                    dm.query(DownloadManager.Query().setFilterById(id)).use{c->
-                        if(!c.moveToFirst()) error("Download non trovato")
-                        val status=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        val total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                        val done=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                        _ui.update{it.copy(progress=if(total>0)(done*100/total).toInt() else 0,status="Download modello…")}
+                    dm.query(DownloadManager.Query().setFilterById(id)).use{cursor->
+                        if(!cursor.moveToFirst())error("Download non trovato")
+                        val status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        val total=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val done=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        _ui.update{it.copy(
+                            progress=if(total>0)(done*100/total).toInt() else 0,
+                            status="Download Qwen3 1.7B…"
+                        )}
                         if(status==DownloadManager.STATUS_SUCCESSFUL)complete=true
-                        if(status==DownloadManager.STATUS_FAILED)error("Download fallito: codice "+c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)))
+                        if(status==DownloadManager.STATUS_FAILED)error(
+                            "Download fallito: codice "+
+                                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        )
                     }
                     if(!complete)delay(900)
                 }
-                check(file.length() in 550_000_000L..700_000_000L){"Dimensione del modello inattesa: file incompleto o versione diversa."}
-                _ui.update{it.copy(downloading=false,progress=100,status="Modello scaricato · inizializzazione…")}
-                loadModel()
-            }catch(e:Exception){_ui.update{it.copy(downloading=false,error=e.message,status="Download non riuscito")}}
+                check(hasAdvancedModel()){
+                    "Il file scaricato è incompleto o ha una dimensione inattesa. Riprova il download."
+                }
+                _ui.update{it.copy(progress=100,status="Modello scaricato · inizializzazione sul telefono…")}
+                val result=withContext(modelDispatcher) {
+                    activateModelFile(advancedModelFile,"Qwen3 1.7B INT4")
+                }
+                main{
+                    _ui.update{it.copy(
+                        ready=true,downloading=false,progress=100,
+                        status=if(result.warning==null)
+                            "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
+                        else result.warning,
+                        error=null,modelName=result.label,
+                        canUpgradeModel=result.label!="Qwen3 1.7B INT4",
+                        hasModelFile=true
+                    )}
+                }
+            }catch(e:Exception){
+                main{
+                    _ui.update{it.copy(
+                        downloading=false,
+                        error=e.message ?: "Download o inizializzazione non riusciti",
+                        status="Aggiornamento del modello non riuscito",
+                        hasModelFile=preferredModel()!=null
+                    )}
+                }
+            }
         }
     }
 
     fun loadModel(){
-        if(engine!=null || _ui.value.downloading || !file.exists())return
-        _ui.update{it.copy(downloading=true,status="Caricamento IA sul telefono…",error=null)}
+        if(engine!=null || _ui.value.downloading)return
+        val selected=preferredModel()
+        if(selected==null){
+            _ui.update{it.copy(error="Nessun modello locale trovato. Scarica Qwen3 1.7B dalle Impostazioni.",status="Modello non installato")}
+            return
+        }
+        _ui.update{it.copy(downloading=true,status="Caricamento ${selected.second} sul telefono…",error=null)}
         executor.execute{
             try{
-                var active:Engine?=null
-                var gpuError:Exception?=null
-                try{
-                    val candidate=Engine(EngineConfig(modelPath=file.absolutePath,backend=Backend.GPU(),cacheDir=getApplication<Application>().cacheDir.path))
-                    candidate.initialize();active=candidate
-                }catch(e:Exception){gpuError=e}
-                if(active==null){
-                    val candidate=Engine(EngineConfig(modelPath=file.absolutePath,backend=Backend.CPU(),cacheDir=getApplication<Application>().cacheDir.path))
-                    try{candidate.initialize();active=candidate}catch(e:Exception){throw IllegalStateException("Avvio GPU e CPU non riuscito. GPU: ${gpuError?.message}; CPU: ${e.message}")}
+                val result=activateModelFile(selected.first,selected.second)
+                main{
+                    _ui.update{it.copy(
+                        ready=true,downloading=false,progress=100,
+                        status=if(result.warning==null)
+                            "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
+                        else result.warning,
+                        error=null,modelName=result.label,
+                        canUpgradeModel=result.label!="Qwen3 1.7B INT4",
+                        hasModelFile=true
+                    )}
                 }
-                engine=active
-                conversation=active!!.createConversation(ConversationConfig(systemInstruction=Contents.of(PROMPT)))
-                main{_ui.update{it.copy(ready=true,downloading=false,status="Alfred è al vostro servizio · IA sul dispositivo")}}
-            }catch(e:Exception){main{_ui.update{it.copy(downloading=false,error=e.message,status="Errore caricamento modello")}}}
+            }catch(e:Exception){
+                main{_ui.update{it.copy(
+                    downloading=false,error=e.message,status="Errore caricamento modello",
+                    hasModelFile=preferredModel()!=null
+                )}}
+            }
         }
     }
 
@@ -142,7 +310,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
             Domanda o spunto dell'utente: $q
 
-            Conduci una conversazione, non scrivere una recensione al posto suo. Parti dalle sue parole, individua l'idea centrale, chiedi chiarimenti quando servono e proponi una lettura alternativa o una controtesi senza imporla. Collega le osservazioni a elementi del linguaggio cinematografico soltanto quando sono pertinenti. Non inventare scene o dettagli del film: se non hai informazioni sufficienti, chiedi all'utente di descriverle. Non assegnare un voto e non emettere un verdetto sul valore artistico del film.
+            Conduci una conversazione, non scrivere una recensione al posto suo. Non ripetere la domanda dell'utente e non limitarti a parafrasare la sua opinione: aggiungi un'osservazione, una distinzione, un collegamento o una domanda che faccia avanzare il ragionamento. Parti dal punto centrale, poi sviluppalo con elementi pertinenti del linguaggio cinematografico. Proponi letture alternative o controtesi senza imporle. Non inventare scene o dettagli del film: se non hai informazioni sufficienti, chiedi all'utente di descriverle. Non assegnare un voto e non emettere un verdetto sul valore artistico del film.
         """.trimIndent()
         sendInternal(visible,prompt)
     }
@@ -162,7 +330,17 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             withContext(modelDispatcher){
                 try{
                     val answer=StringBuilder()
-                    conversation!!.sendMessageAsync(prompt,maxOutputToken=320).collect{chunk->
+                    conversation!!.sendMessageAsync(
+                prompt,
+                repetitionPenaltyConfig=RepetitionPenaltyConfig(
+                    repetitionPenalty=1.05f,
+                    presencePenalty=0.08f,
+                    frequencyPenalty=0.05f,
+                    windowSize=256
+                ),
+                maxOutputToken=720,
+                thinkingConfig=ThinkingConfig(enableThinking=false)
+            ).collect{chunk->
                         answer.append(chunk.toString())
                         main{
                             val list=_ui.value.messages.toMutableList()
@@ -389,6 +567,9 @@ Non sei un critico che assegna voti, pronuncia verdetti o stabilisce se un film 
 
 METODO
 Distingui sempre descrizione, interpretazione e valutazione personale. Parti dagli elementi concreti: inquadrature, composizione, luce, colore, movimenti di macchina, montaggio, suono, recitazione, sceneggiatura, personaggi, spazio e tempo. Spiega i termini tecnici con parole accessibili. Proponi domande e letture alternative come strumenti, non come risposte definitive. Quando utile, aiuta a trasformare un pensiero spontaneo in un appunto chiaro e ben strutturato. Per una discussione, collega l'opinione dell'utente a possibili argomenti, obiezioni e domande aperte.
+
+QUALITÀ DELLE RISPOSTE
+Non limitarti a ripetere o parafrasare ciò che l'utente ha appena scritto. Rispondi direttamente, poi aggiungi un elemento utile e nuovo: una spiegazione, un esempio, un confronto, una distinzione o un'interpretazione motivata. Usa frasi complete e chiudi il ragionamento prima di passare a un altro punto. Preferisci risposte ordinate e sostanziose, senza riempitivi o formule ripetitive. Se non sai qualcosa, dillo chiaramente invece di improvvisare.
 
 STORIA E FONTI
 Puoi insegnare storia del cinema e teoria cinematografica in modo progressivo. Non inventare date, scene, citazioni, intenzioni autoriali o informazioni produttive. Se non conosci un dettaglio, dichiaralo. Distingui i fatti verificabili dalle interpretazioni. Non fingere di conoscere un film che non ricordi con certezza: chiedi una descrizione della scena o usa le fonti online quando disponibili.
