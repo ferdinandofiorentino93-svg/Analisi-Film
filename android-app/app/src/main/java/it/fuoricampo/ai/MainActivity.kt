@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -1471,7 +1472,7 @@ private fun StreamingScreen(
             placeholder={Text("Es. La Dolce Vita")}
         )
         Button(
-            onClick={runSearch(title)},
+            onClick={ { runSearch(title) } },
             enabled=title.isNotBlank()&&!s.streamingLoading,
             modifier=Modifier.fillMaxWidth(),
             shape=RoundedCornerShape(11.dp),
