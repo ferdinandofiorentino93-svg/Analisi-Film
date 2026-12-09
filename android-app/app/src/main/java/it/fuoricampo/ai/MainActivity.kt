@@ -485,7 +485,7 @@ private fun DiscussionScreen(
     val uriHandler=LocalUriHandler.current
     Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=10.dp)){
         Text("Un confronto, non una recensione",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text("Alfred parte dal tuo parere e ti aiuta a esplorarlo, metterlo alla prova e trovare nuove domande.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        Text("La conversazione resta concentrata sul film selezionato, sui tuoi appunti e sulla domanda che vuoi approfondire.",color=Muted,style=MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(10.dp))
         if(s.films.isEmpty()){
             Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
@@ -513,8 +513,9 @@ private fun DiscussionScreen(
                 }
             }
             Text("La conversazione",color=Copper,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=10.dp))
+            val discussionMessages=if(s.filmDiscussionFilmId==selected?.id)s.filmDiscussionMessages else emptyList()
             LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                items(s.messages.takeLast(18)){line->
+                items(discussionMessages.takeLast(18)){line->
                     Surface(color=if(line.role=="user")Color(0xFF3B3028)else CardBg,shape=RoundedCornerShape(14.dp)){
                         Column(Modifier.fillMaxWidth().padding(11.dp)){
                             Text(if(line.role=="user")"TU" else "ALFRED",color=Copper,style=MaterialTheme.typography.labelSmall)
