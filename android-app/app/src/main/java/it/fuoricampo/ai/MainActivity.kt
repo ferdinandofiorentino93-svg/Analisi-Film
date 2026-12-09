@@ -84,6 +84,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
     var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
+    var dialogueMode by remember{mutableStateOf("free")}
     var showOnboarding by remember{
         mutableStateOf(!context.getSharedPreferences("fuori_campo_ai",android.content.Context.MODE_PRIVATE)
             .getBoolean("onboarding_completed",false))
@@ -156,7 +157,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             bottomBar={
                 AlfredBottomNavigation(
                     selectedIndex = tab,
-                    onSelect = { selectedTab -> tab = selectedTab }
+                    onSelect = { selectedTab ->
+                    if(selectedTab==3)dialogueMode="free"
+                    tab = selectedTab
+                }
                 )
             }
         ){pad->
@@ -167,10 +171,31 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
                         onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
                     )
-                    tab==0->ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.fillMaxSize())
-                    tab==1->ArchiveScreen(state,onAdd={showFilmSearch=true},onEdit={editingFilm=it},onDelete={vm.deleteFilm(it)},onDiscuss={discussionFilmId=it;tab=3},Modifier.fillMaxSize())
+                    tab==0->HomeScreen(
+                        state,
+                        onOpenArchive={tab=1},
+                        onOpenNotebook={tab=2},
+                        onOpenDialogue={prompt->input=prompt;dialogueMode="free";tab=3},
+                        onOpenCourse={tab=4},
+                        onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
+                        onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";tab=3},
+                        onResumeDialogue={dialogueMode="free";tab=3},
+                        modifier=Modifier.fillMaxSize()
+                    )
+                    tab==1->ArchiveScreen(
+                        state,
+                        onAdd={showFilmSearch=true},
+                        onEdit={editingFilm=it},
+                        onDelete={vm.deleteFilm(it)},
+                        onDiscuss={discussionFilmId=it;dialogueMode="film";tab=3},
+                        Modifier.fillMaxSize()
+                    )
                     tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
-                    tab==3->DiscussionScreen(state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},Modifier.fillMaxSize())
+                    tab==3->if(dialogueMode=="free"){
+                        ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.fillMaxSize())
+                    }else{
+                        DiscussionScreen(state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},Modifier.fillMaxSize())
+                    }
                     tab==4->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.fillMaxSize())
                     else->StreamingScreen(state,onSearch={vm.findStreaming(it)},Modifier.fillMaxSize())
                 }
