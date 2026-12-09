@@ -1527,11 +1527,25 @@ private fun FilmSearchDialog(
     )
 }
 
+private data class NotebookNoteItem(
+    val id:String,
+    val text:String,
+    val category:String,
+    val timecode:String="",
+    val createdAt:String,
+    val filmId:String="",
+    val filmTitle:String="",
+    val lessonId:String="",
+    val lessonTitle:String=""
+)
+
 @Composable
 private fun ViewingNotesScreen(
     s:AiUiState,
     onSave:(String,FilmNote)->Unit,
     onDelete:(String,String)->Unit,
+    onDeleteCourseNote:(String)->Unit,
+    onOpenLesson:(String)->Unit,
     modifier:Modifier
 ){
     var selectedFilmId by remember{mutableStateOf("")}
@@ -1557,35 +1571,60 @@ private fun ViewingNotesScreen(
         "Lezione / corso"
     )
     val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
-    val allNotes=s.films.flatMap{film->film.timeline.map{film to it}}
-        .sortedByDescending{it.second.createdAt}
-    fun groupOf(note:FilmNote):String = when{
+    val allLessons=(CinemaCourse.lessons+WorldCinemaCourse.regions.flatMap{it.countries}.flatMap{it.lessons})
+        .associateBy{it.id}
+    val filmNotes=s.films.flatMap{film->
+        film.timeline.map{note->
+            NotebookNoteItem(
+                id=note.id,
+                text=note.text,
+                category=note.category,
+                timecode=note.timecode,
+                createdAt=note.createdAt,
+                filmId=film.id,
+                filmTitle=film.title
+            )
+        }
+    }
+    val courseNotes=s.courseNotes.map{note->
+        val lesson=allLessons[note.lessonId]
+        NotebookNoteItem(
+            id=note.id,
+            text=note.text,
+            category="Lezione / corso",
+            createdAt=note.createdAt,
+            lessonId=note.lessonId,
+            lessonTitle=lesson?.title ?: "Lezione non disponibile"
+        )
+    }
+    val allNotes=(filmNotes+courseNotes).sortedByDescending{it.createdAt}
+    fun groupOf(note:NotebookNoteItem):String = when{
         note.category.equals("Citazione",true)->"Citazioni"
-        note.category.contains("lezione",true)->"Lezioni"
+        note.lessonId.isNotBlank()||note.category.contains("lezione",true)->"Lezioni"
         note.category.contains("domanda",true)||note.category.contains("idea",true)||note.category.contains("reazione",true)->"Idee"
         else->"Analisi"
     }
-    val groups=listOf("Analisi","Idee","Citazioni","Lezioni")
-    val groupedNotes=allNotes.filter{selectedGroup=="Tutte"||groupOf(it.second)==selectedGroup}
+    val groupedNotes=allNotes.filter{selectedGroup=="Tutte"||groupOf(it)==selectedGroup}
+
     Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=10.dp)){
         NoirPageHeader(
             "NOTE DI REGIA / 03",
             "Taccuino",
-            "Appunti, idee, citazioni e materiali di studio collegati ai tuoi film.",
+            "Appunti collegati ai film e alle lezioni della Scuola di cinema.",
             Modifier.fillMaxWidth(),
             "03"
         )
         Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
             NoteGroupCard(
                 "Analisi",
-                allNotes.count{groupOf(it.second)=="Analisi"},
+                allNotes.count{groupOf(it)=="Analisi"},
                 Icons.Default.Movie,
                 selectedGroup=="Analisi",
                 Modifier.weight(1f)
             ){selectedGroup=if(selectedGroup=="Analisi")"Tutte" else "Analisi"}
             NoteGroupCard(
                 "Idee",
-                allNotes.count{groupOf(it.second)=="Idee"},
+                allNotes.count{groupOf(it)=="Idee"},
                 Icons.Default.Search,
                 selectedGroup=="Idee",
                 Modifier.weight(1f)
@@ -1594,14 +1633,14 @@ private fun ViewingNotesScreen(
         Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
             NoteGroupCard(
                 "Citazioni",
-                allNotes.count{groupOf(it.second)=="Citazioni"},
+                allNotes.count{groupOf(it)=="Citazioni"},
                 Icons.Default.Chat,
                 selectedGroup=="Citazioni",
                 Modifier.weight(1f)
             ){selectedGroup=if(selectedGroup=="Citazioni")"Tutte" else "Citazioni"}
             NoteGroupCard(
                 "Lezioni",
-                allNotes.count{groupOf(it.second)=="Lezioni"},
+                allNotes.count{groupOf(it)=="Lezioni"},
                 Icons.Default.School,
                 selectedGroup=="Lezioni",
                 Modifier.weight(1f)
@@ -1621,27 +1660,30 @@ private fun ViewingNotesScreen(
             }
         }
 
-        if(s.films.isEmpty()){
+        if(s.films.isEmpty()&&s.courseNotes.isEmpty()){
             Card(
                 colors=CardDefaults.cardColors(containerColor=CardBg),
                 border=BorderStroke(1.dp,FineLine),
                 shape=RoundedCornerShape(10.dp)
             ){
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                    Text("La tua raccolta inizia dall'Archivio.",color=Ivory,style=MaterialTheme.typography.titleMedium)
+                    Text("Il Taccuino raccoglie anche gli appunti del Corso.",color=Ivory,style=MaterialTheme.typography.titleMedium)
                     Text(
-                        "Aggiungi un film alla Cineteca per collegare appunti, scene e timecode alla relativa scheda.",
+                        "Aggiungi un film alla Cineteca per annotare scene e timecode, oppure salva un appunto direttamente da una lezione della Scuola di cinema.",
                         color=Muted,style=MaterialTheme.typography.bodySmall
                     )
                 }
             }
-        }else{
+        }else if(s.films.isNotEmpty()){
             Box{
                 OutlinedButton(onClick={menuOpen=true},modifier=Modifier.fillMaxWidth()){
                     Icon(Icons.Default.Movie,contentDescription=null,tint=Copper)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        selected?.let{if(it.year.isBlank())it.title else "${it.title} (${it.year})"} ?: "Scegli un film",
+                        selected?.let{
+                            val type=if(it.mediaType=="tv")"Serie" else "Film"
+                            "$type · "+if(it.year.isBlank())it.title else "${it.title} (${it.year})"
+                        } ?: "Scegli un titolo",
                         modifier=Modifier.weight(1f),
                         maxLines=1,
                         overflow=TextOverflow.Ellipsis
@@ -1651,7 +1693,10 @@ private fun ViewingNotesScreen(
                 DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
                     s.films.forEach{film->
                         DropdownMenuItem(
-                            text={Text(if(film.year.isBlank())film.title else "${film.title} (${film.year})")},
+                            text={Text(
+                                (if(film.mediaType=="tv")"Serie · " else "Film · ")+
+                                    if(film.year.isBlank())film.title else "${film.title} (${film.year})"
+                            )},
                             onClick={selectedFilmId=film.id;menuOpen=false}
                         )
                     }
@@ -1715,7 +1760,13 @@ private fun ViewingNotesScreen(
                     colors=ButtonDefaults.buttonColors(containerColor=Wine,contentColor=Ivory)
                 ){Text("Salva nel Taccuino")}
             }
+        }else{
+            Text(
+                "Gli appunti delle lezioni vengono salvati dal Corso. Apri una lezione per aggiungere altre note.",
+                color=Muted,style=MaterialTheme.typography.bodySmall
+            )
         }
+
         Divider(color=Muted.copy(alpha=.35f),modifier=Modifier.padding(vertical=7.dp))
         if(groupedNotes.isEmpty()){
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
@@ -1731,13 +1782,12 @@ private fun ViewingNotesScreen(
                 verticalArrangement=Arrangement.spacedBy(7.dp),
                 contentPadding=PaddingValues(bottom=14.dp)
             ){
-                items(groupedNotes,key={"${it.first.id}:${it.second.id}"}){
-                    val film=it.first
-                    val entry=it.second
+                items(groupedNotes,key={it.id}){
+                    val entry=it
                     Card(
                         colors=CardDefaults.cardColors(containerColor=CardBg),
                         shape=RoundedCornerShape(10.dp),
-                        border=BorderStroke(1.dp,FineLine)
+                        border=BorderStroke(1.dp,if(entry.lessonId.isNotBlank())Copper.copy(alpha=.32f)else FineLine)
                     ){
                         Column(
                             Modifier.fillMaxWidth().padding(11.dp),
@@ -1750,15 +1800,38 @@ private fun ViewingNotesScreen(
                                     style=MaterialTheme.typography.labelSmall.copy(letterSpacing=.8.sp)
                                 )
                                 Spacer(Modifier.weight(1f))
-                                IconButton(onClick={onDelete(film.id,entry.id)},modifier=Modifier.size(34.dp)){
+                                IconButton(
+                                    onClick={
+                                        if(entry.lessonId.isNotBlank())onDeleteCourseNote(entry.id)
+                                        else onDelete(entry.filmId,entry.id)
+                                    },
+                                    modifier=Modifier.size(34.dp)
+                                ){
                                     Icon(Icons.Default.Delete,contentDescription="Elimina appunto",tint=Muted,modifier=Modifier.size(18.dp))
                                 }
                             }
-                            Text(film.title,color=Ivory,fontWeight=FontWeight.SemiBold)
-                            Text(
-                                listOfNotNull(entry.timecode.takeIf{it.isNotBlank()},entry.category).joinToString(" · "),
-                                color=Muted,style=MaterialTheme.typography.bodySmall
-                            )
+                            if(entry.lessonId.isNotBlank()){
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Icon(Icons.Default.School,contentDescription=null,tint=Copper,modifier=Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(entry.lessonTitle,color=Ivory,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                                }
+                                Text("Corso · ${entry.category}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                                TextButton(
+                                    onClick={onOpenLesson(entry.lessonId)},
+                                    contentPadding=PaddingValues(horizontal=0.dp,vertical=1.dp)
+                                ){
+                                    Icon(Icons.Default.ArrowForward,contentDescription=null,modifier=Modifier.size(14.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Apri la lezione")
+                                }
+                            }else{
+                                Text(entry.filmTitle,color=Ivory,fontWeight=FontWeight.SemiBold)
+                                Text(
+                                    listOfNotNull(entry.timecode.takeIf{it.isNotBlank()},entry.category).joinToString(" · "),
+                                    color=Muted,style=MaterialTheme.typography.bodySmall
+                                )
+                            }
                             Text(entry.text,color=Ivory.copy(alpha=.92f),style=MaterialTheme.typography.bodyMedium)
                         }
                     }
