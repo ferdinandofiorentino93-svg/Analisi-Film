@@ -94,6 +94,8 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
     var dialogueMode by remember{mutableStateOf("free")}
+    var dialogueHub by remember{mutableStateOf(true)}
+    var showDialogueFilmPicker by remember{mutableStateOf(false)}
     var showOnboarding by remember{
         mutableStateOf(!context.getSharedPreferences("fuori_campo_ai",android.content.Context.MODE_PRIVATE)
             .getBoolean("onboarding_completed",false))
@@ -112,7 +114,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 AlfredBottomNavigation(
                     selectedIndex = tab,
                     onSelect = { selectedTab ->
-                    if(selectedTab==3)dialogueMode="free"
+                    if(selectedTab==3){
+                        dialogueMode="free"
+                        dialogueHub=true
+                    }
                     tab = selectedTab
                 }
                 )
@@ -129,11 +134,11 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         state,
                         onOpenArchive={tab=1},
                         onOpenNotebook={tab=2},
-                        onOpenDialogue={prompt->input=prompt;dialogueMode="free";tab=3},
+                        onOpenDialogue={prompt->input=prompt;dialogueMode="free";dialogueHub=false;tab=3},
                         onOpenCourse={tab=4},
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
-                        onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";tab=3},
-                        onResumeDialogue={dialogueMode="free";tab=3},
+                        onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";dialogueHub=false;tab=3},
+                        onResumeDialogue={dialogueMode="free";dialogueHub=false;tab=3},
                         onSettings={showSettings=true},
                         modifier=Modifier.fillMaxSize()
                     )
@@ -142,15 +147,30 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onAdd={showFilmSearch=true},
                         onEdit={editingFilm=it},
                         onDelete={vm.deleteFilm(it)},
-                        onDiscuss={discussionFilmId=it;dialogueMode="film";tab=3},
+                        onDiscuss={discussionFilmId=it;dialogueMode="film";dialogueHub=false;tab=3},
                         Modifier.fillMaxSize()
                     )
                     tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
-                    tab==3->if(dialogueMode=="free"){
-                        ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.fillMaxSize())
-                    }else{
-                        DiscussionScreen(state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},Modifier.fillMaxSize())
-                    }
+                    tab==3 && dialogueHub->DialogueHubScreen(
+                        state,
+                        onAnalyze={showDialogueFilmPicker=true},
+                        onDeepen={input="Vorrei approfondire questo argomento cinematografico: ";dialogueMode="free";dialogueHub=false},
+                        onAdvice={input="Vorrei un consiglio cinematografico personalizzato. Aiutami a scegliere cosa vedere.";dialogueMode="free";dialogueHub=false},
+                        onFree={input="";dialogueMode="free";dialogueHub=false},
+                        onResumeFree={dialogueMode="free";dialogueHub=false},
+                        onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";dialogueHub=false},
+                        modifier=Modifier.fillMaxSize()
+                    )
+                    tab==3 && dialogueMode=="free"->ChatScreen(
+                        state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},
+                        onBack={dialogueHub=true},
+                        modifier=Modifier.fillMaxSize()
+                    )
+                    tab==3->DiscussionScreen(
+                        state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},
+                        onBack={dialogueHub=true},
+                        modifier=Modifier.fillMaxSize()
+                    )
                     tab==4->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.fillMaxSize())
                     else->StreamingScreen(
                         state,
@@ -175,6 +195,18 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 onSave={vm.saveFilm(it);editingFilm=null}
             )
         }
+        if(showDialogueFilmPicker)DialogueFilmPickerDialog(
+            state=state,
+            onDismiss={showDialogueFilmPicker=false},
+            onSelect={filmId->
+                discussionFilmId=filmId
+                dialogueMode="film"
+                dialogueHub=false
+                showDialogueFilmPicker=false
+                tab=3
+            },
+            onOpenArchive={showDialogueFilmPicker=false;tab=1}
+        )
         if(showOnboarding)OnboardingDialog(
             onDismiss=closeOnboarding,
             onFinish=closeOnboarding
@@ -258,14 +290,25 @@ private fun CinemaBackdrop(modifier:Modifier=Modifier){
 }
 
 @Composable
-private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->Unit,clear:()->Unit,modifier:Modifier){
+private fun ChatScreen(
+    s:AiUiState,
+    input:String,
+    onInput:(String)->Unit,
+    send:()->Unit,
+    clear:()->Unit,
+    onBack:()->Unit,
+    modifier:Modifier
+){
     val uriHandler=LocalUriHandler.current
     Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=9.dp)){
         Row(
             Modifier.fillMaxWidth().padding(bottom=6.dp),
-            horizontalArrangement=Arrangement.SpaceBetween,
+            horizontalArrangement=Arrangement.spacedBy(3.dp),
             verticalAlignment=Alignment.CenterVertically
         ){
+            IconButton(onClick=onBack){
+                Icon(Icons.Default.ArrowBack,contentDescription="Torna a Dialogo",tint=Copper)
+            }
             NoirPageHeader(
                 "CABINA DI PROIEZIONE / 01",
                 "La conversazione",
@@ -1139,6 +1182,7 @@ private fun DiscussionScreen(
     selectedFilmId:String,
     onFilmSelected:(String)->Unit,
     onSend:(String,String)->Unit,
+    onBack:()->Unit,
     modifier:Modifier
 ){
     var menuOpen by remember{mutableStateOf(false)}
@@ -1146,13 +1190,19 @@ private fun DiscussionScreen(
     val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
     val uriHandler=LocalUriHandler.current
     Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=9.dp)){
-        NoirPageHeader(
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            IconButton(onClick=onBack){
+                Icon(Icons.Default.ArrowBack,contentDescription="Torna a Dialogo",tint=Copper)
+            }
+            NoirPageHeader(
             "SALA DI ANALISI / 04",
             "Un confronto, non una recensione",
             "Un'analisi che resta legata al film, ai tuoi appunti e alle tue domande.",
             Modifier.fillMaxWidth(),
-            "04"
+            "04",
+            Modifier.weight(1f)
         )
+        }
         Spacer(Modifier.height(9.dp))
         if(s.films.isEmpty()){
             Card(colors=CardDefaults.cardColors(containerColor=CardBg),border=BorderStroke(1.dp,FineLine)){
