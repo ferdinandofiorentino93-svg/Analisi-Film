@@ -112,7 +112,6 @@ fun HomeScreen(
                     "Alfred",
                     color = AlfredPalette.Ivory,
                     style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = FontFamily.Serif,
                         fontSize = 39.sp,
                         lineHeight = 40.sp,
                         fontWeight = FontWeight.Normal
@@ -131,7 +130,6 @@ fun HomeScreen(
                     "Il tuo compagno di cinema",
                     color = AlfredPalette.MutedText,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Serif,
                         fontStyle = FontStyle.Italic
                     )
                 )
