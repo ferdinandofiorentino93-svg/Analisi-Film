@@ -3370,7 +3370,10 @@ private fun SettingsScreen(
     onExportBackup:()->Unit,onImportBackup:()->Unit,modifier:Modifier
 ){
     var confirmBackupRestore by remember{mutableStateOf(false)}
-    Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+    Column(
+        modifier.fillMaxSize().padding(18.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement=Arrangement.spacedBy(14.dp)
+    ){
         Row(verticalAlignment=Alignment.CenterVertically){
             NoirPageHeader(
                 "SISTEMA / CONFIGURAZIONE",
