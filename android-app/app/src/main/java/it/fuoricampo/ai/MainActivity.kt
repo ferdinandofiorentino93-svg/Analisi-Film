@@ -191,50 +191,27 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             },
             bottomBar={
                 Column {
-                Divider(color=Copper.copy(alpha=.35f),thickness=1.dp)
-                NavigationBar(
-                    containerColor=CardBg,
-                    contentColor=Ivory,
-                    tonalElevation=0.dp
-                ){
-                    val itemColors=NavigationBarItemDefaults.colors(
-                        selectedIconColor=Copper,
-                        selectedTextColor=Ivory,
-                        indicatorColor=Wine,
-                        unselectedIconColor=Muted,
-                        unselectedTextColor=Muted
-                    )
-                    NavigationBarItem(
-                        selected=tab==0,onClick={tab=0},
-                        icon={Icon(Icons.Default.Home,contentDescription=null)},
-                        label={Text("Alfred")},colors=itemColors
-                    )
-                    NavigationBarItem(
-                        selected=tab==1,onClick={tab=1},
-                        icon={Icon(Icons.Default.Movie,contentDescription=null)},
-                        label={Text("Archivio")},colors=itemColors
-                    )
-                    NavigationBarItem(
-                        selected=tab==2,onClick={tab=2},
-                        icon={Icon(Icons.Default.Edit,contentDescription=null)},
-                        label={Text("Taccuino")},colors=itemColors
-                    )
-                    NavigationBarItem(
-                        selected=tab==3,onClick={tab=3},
-                        icon={Icon(Icons.Default.Chat,contentDescription=null)},
-                        label={Text("Dialogo")},colors=itemColors
-                    )
-                    NavigationBarItem(
-                        selected=tab==4,onClick={tab=4},
-                        icon={Icon(Icons.Default.School,contentDescription=null)},
-                        label={Text("Corso")},colors=itemColors
-                    )
-                    NavigationBarItem(
-                        selected=tab==5,onClick={tab=5},
-                        icon={Icon(Icons.Default.Search,contentDescription=null)},
-                        label={Text("Streaming")},colors=itemColors
-                    )
-                }
+                    Divider(color=Copper.copy(alpha=.48f),thickness=1.dp)
+                    NavigationBar(
+                        containerColor=Color(0xFF19161B),
+                        contentColor=Ivory,
+                        tonalElevation=0.dp,
+                        windowInsets=WindowInsets(0,0,0,0)
+                    ){
+                        val itemColors=NavigationBarItemDefaults.colors(
+                            selectedIconColor=Copper,
+                            selectedTextColor=Ivory,
+                            indicatorColor=Wine.copy(alpha=.78f),
+                            unselectedIconColor=Muted,
+                            unselectedTextColor=Muted
+                        )
+                        NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Icon(Icons.Default.Home,contentDescription="Alfred")},label=null,alwaysShowLabel=false,colors=itemColors)
+                        NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Icon(Icons.Default.Movie,contentDescription="Archivio")},label=null,alwaysShowLabel=false,colors=itemColors)
+                        NavigationBarItem(selected=tab==2,onClick={tab=2},icon={Icon(Icons.Default.Edit,contentDescription="Taccuino")},label=null,alwaysShowLabel=false,colors=itemColors)
+                        NavigationBarItem(selected=tab==3,onClick={tab=3},icon={Icon(Icons.Default.Chat,contentDescription="Dialogo")},label=null,alwaysShowLabel=false,colors=itemColors)
+                        NavigationBarItem(selected=tab==4,onClick={tab=4},icon={Icon(Icons.Default.School,contentDescription="Corso")},label=null,alwaysShowLabel=false,colors=itemColors)
+                        NavigationBarItem(selected=tab==5,onClick={tab=5},icon={Icon(Icons.Default.Search,contentDescription="Streaming")},label=null,alwaysShowLabel=false,colors=itemColors)
+                    }
                 }
             }
         ){pad->
@@ -315,19 +292,74 @@ private fun NoirPageHeader(
 @Composable
 private fun CinemaBackdrop(modifier:Modifier=Modifier){
     Canvas(modifier.fillMaxSize()){
-        drawRect(brush=Brush.verticalGradient(listOf(Color(0xFF17151A),Night,Color(0xFF111116))))
-        drawRect(brush=Brush.radialGradient(listOf(RedGlow.copy(alpha=.19f),Color.Transparent),Offset(size.width*.94f,size.height*.12f),size.maxDimension*.78f))
-        drawRect(brush=Brush.radialGradient(listOf(Color(0xFF9A7045).copy(alpha=.065f),Color.Transparent),Offset(size.width*.06f,size.height*.82f),size.maxDimension*.58f))
-        val rail=17.dp.toPx()
-        drawLine(Copper.copy(alpha=.105f),Offset(rail,0f),Offset(rail,size.height),1.dp.toPx())
-        drawLine(Copper.copy(alpha=.07f),Offset(size.width-rail,0f),Offset(size.width-rail,size.height),1.dp.toPx())
-        repeat((size.height/54.dp.toPx()).toInt()+1){i->
-            val y=i*54.dp.toPx()+17.dp.toPx()
-            drawCircle(Copper.copy(alpha=.10f),1.15.dp.toPx(),Offset(rail,y))
-            drawCircle(Copper.copy(alpha=.07f),1.dp.toPx(),Offset(size.width-rail,y))
-            drawLine(FineLine.copy(alpha=.16f),Offset(rail+11.dp.toPx(),y),Offset(rail+30.dp.toPx(),y),1.dp.toPx())
+        val center=Offset(size.width*.52f,size.height*.42f)
+        drawRect(brush=Brush.verticalGradient(listOf(Color(0xFF24191F),Color(0xFF151318),Color(0xFF0D0D11))))
+        drawRect(brush=Brush.radialGradient(
+            colors=listOf(Color(0xFF8A4148).copy(alpha=.25f),Color(0xFF502A35).copy(alpha=.10f),Color.Transparent),
+            center=Offset(size.width*.92f,size.height*.10f),
+            radius=size.maxDimension*.92f
+        ))
+        drawRect(brush=Brush.radialGradient(
+            colors=listOf(Color(0xFFC09A62).copy(alpha=.13f),Color.Transparent),
+            center=Offset(size.width*.08f,size.height*.72f),
+            radius=size.maxDimension*.72f
+        ))
+        drawLine(
+            Color(0xFFD8B27C).copy(alpha=.075f),
+            Offset(size.width*1.05f,-size.height*.08f),
+            Offset(size.width*.34f,size.height*.52f),
+            strokeWidth=size.width*.24f
+        )
+        drawLine(
+            Color(0xFFB17C67).copy(alpha=.045f),
+            Offset(size.width*.88f,-size.height*.04f),
+            Offset(size.width*.39f,size.height*.40f),
+            strokeWidth=size.width*.10f
+        )
+
+        // Faint projector reel watermark in the upper-right field.
+        val reelCenter=Offset(size.width*.87f,size.height*.17f)
+        drawCircle(Color(0xFFD7B77F).copy(alpha=.085f),size.width*.29f,reelCenter,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.2.dp.toPx()))
+        drawCircle(Color(0xFFD7B77F).copy(alpha=.055f),size.width*.22f,reelCenter,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.dp.toPx()))
+        drawCircle(Color(0xFFD7B77F).copy(alpha=.045f),size.width*.045f,reelCenter)
+        repeat(5){i->
+            val angle=(i*72f-90f)*Math.PI.toFloat()/180f
+            val inner=size.width*.075f
+            val outer=size.width*.205f
+            val a=Offset(reelCenter.x+kotlin.math.cos(angle)*inner,reelCenter.y+kotlin.math.sin(angle)*inner)
+            val b=Offset(reelCenter.x+kotlin.math.cos(angle)*outer,reelCenter.y+kotlin.math.sin(angle)*outer)
+            drawLine(Color(0xFFD7B77F).copy(alpha=.075f),a,b,1.dp.toPx())
+            drawCircle(Color(0xFFD7B77F).copy(alpha=.055f),size.width*.033f,Offset(reelCenter.x+kotlin.math.cos(angle)*size.width*.14f,reelCenter.y+kotlin.math.sin(angle)*size.width*.14f))
         }
-        repeat(24){i->val y=size.height*(i/24f);drawLine(Color.White.copy(alpha=.012f),Offset(0f,y),Offset(size.width,y),.6f)}
+
+        // Two perforated film edges and frame divisions.
+        val left=13.dp.toPx()
+        val right=size.width-13.dp.toPx()
+        drawLine(Copper.copy(alpha=.30f),Offset(left,0f),Offset(left,size.height),1.dp.toPx())
+        drawLine(Copper.copy(alpha=.22f),Offset(left+9.dp.toPx(),0f),Offset(left+9.dp.toPx(),size.height),1.dp.toPx())
+        drawLine(Copper.copy(alpha=.22f),Offset(right-9.dp.toPx(),0f),Offset(right-9.dp.toPx(),size.height),1.dp.toPx())
+        drawLine(Copper.copy(alpha=.30f),Offset(right,0f),Offset(right,size.height),1.dp.toPx())
+        val frameStep=94.dp.toPx()
+        repeat((size.height/frameStep).toInt()+1){i->
+            val y=i*frameStep+17.dp.toPx()
+            drawCircle(Copper.copy(alpha=.30f),2.dp.toPx(),Offset(left+4.5.dp.toPx(),y))
+            drawCircle(Copper.copy(alpha=.24f),2.dp.toPx(),Offset(right-4.5.dp.toPx(),y))
+            drawLine(Copper.copy(alpha=.105f),Offset(left+13.dp.toPx(),y),Offset(left+28.dp.toPx(),y),1.dp.toPx())
+            drawLine(Copper.copy(alpha=.08f),Offset(right-28.dp.toPx(),y),Offset(right-13.dp.toPx(),y),1.dp.toPx())
+            if(i%2==0){
+                drawLine(Copper.copy(alpha=.12f),Offset(left+17.dp.toPx(),y+34.dp.toPx()),Offset(right-17.dp.toPx(),y+34.dp.toPx()),1.dp.toPx())
+            }
+        }
+        // Soft vignette keeps the central reading area calm while preserving the atmosphere.
+        drawRect(brush=Brush.radialGradient(
+            colors=listOf(Color.Transparent,Color(0xFF09090C).copy(alpha=.54f)),
+            center=center,
+            radius=size.maxDimension*.82f
+        ))
+        repeat(32){i->
+            val y=size.height*(i/32f)
+            drawLine(Color.White.copy(alpha=.018f),Offset(left+14.dp.toPx(),y),Offset(right-14.dp.toPx(),y),.55f)
+        }
     }
 }
 
@@ -1132,56 +1164,63 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
     var activeLesson by remember{mutableStateOf<CourseLesson?>(null)}
     var activeRegion by remember{mutableStateOf<CinemaMacroRegion?>(null)}
     var activeCountry by remember{mutableStateOf<CinemaCountryPath?>(null)}
-    val lessonIds=CinemaCourse.lessons.map{it.id}.toSet()
-    val completedIds=s.completedLessons.intersect(lessonIds)
-    val total=CinemaCourse.lessons.size
-    val completed=completedIds.size
-    val progress=if(total==0)0f else completed.toFloat()/total.toFloat()
-    val regionsUnlocked=total>0&&completed==total
+    var activeCountryLesson by remember{mutableStateOf<CourseLesson?>(null)}
+    val coreIds=CinemaCourse.lessons.map{it.id}.toSet()
+    val completedCore=s.completedLessons.intersect(coreIds)
+    val totalCore=CinemaCourse.lessons.size
+    val coreCompleted=completedCore.size
+    val progress=if(totalCore==0)0f else coreCompleted.toFloat()/totalCore.toFloat()
+    val regionsUnlocked=totalCore>0&&coreCompleted==totalCore
+    val worldLessons=WorldCinemaCourse.regions.flatMap{it.countries}.flatMap{it.lessons}
+    val worldCompleted=s.completedLessons.intersect(worldLessons.map{it.id}.toSet()).size
+    val worldTotal=worldLessons.size
+
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text("ALFRED / DIPARTIMENTO CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall)
-            Text("La scuola di cinema",color=Ivory,style=MaterialTheme.typography.headlineLarge)
-            Text("Un percorso per imparare a leggere le immagini, riconoscere i linguaggi e orientarsi nella storia del cinema.",color=Muted,style=MaterialTheme.typography.bodySmall)
-        }
-        Surface(shape=RoundedCornerShape(13.dp),color=CardBg,border=BorderStroke(1.dp,Copper.copy(alpha=.45f))){
-            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF38252A),Color(0xFF201D23),Color(0xFF17171C))))){
+        NoirPageHeader(
+            "ALFRED / DIPARTIMENTO CINEMA",
+            "La scuola di cinema",
+            "Un percorso di studio, dai fondamentali del linguaggio alle cinematografie del mondo.",
+            Modifier.fillMaxWidth(),
+            "SCUOLA"
+        )
+        Surface(shape=RoundedCornerShape(13.dp),color=CardBg,border=BorderStroke(1.dp,Copper.copy(alpha=.55f))){
+            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF492B35),Color(0xFF292027),Color(0xFF17171C))))){
                 Column(Modifier.fillMaxWidth().padding(17.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        Text("PERCORSO 01  /  FONDAMENTA",color=Copper,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
-                        Text("OBBLIGATORIO",color=Ivory.copy(alpha=.68f),style=MaterialTheme.typography.labelSmall)
+                        Text("PERCORSO 01 / FONDAMENTA",color=Copper,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
+                        Text("OBBLIGATORIO",color=Ivory.copy(alpha=.76f),style=MaterialTheme.typography.labelSmall)
                     }
                     Text("Imparare il linguaggio del cinema",color=Ivory,style=MaterialTheme.typography.headlineMedium)
-                    Text("Dodici lezioni per costruire un metodo di analisi: dalla composizione dell'inquadratura alla storia, fino alla scrittura critica.",color=Ivory.copy(alpha=.82f),style=MaterialTheme.typography.bodySmall)
-                    Divider(color=Copper.copy(alpha=.35f))
+                    Text("Dodici lezioni per costruire un metodo di analisi: inquadratura, fotografia, montaggio, suono, narrazione, storia e critica.",color=Ivory.copy(alpha=.88f),style=MaterialTheme.typography.bodySmall)
+                    Divider(color=Copper.copy(alpha=.45f))
                     Row(verticalAlignment=Alignment.Bottom){
-                        Text(completed.toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.displaySmall.copy(fontFamily=FontFamily.Monospace))
-                        Text(" / "+total.toString().padStart(2,'0')+" LEZIONI",color=Muted,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(start=8.dp,bottom=7.dp))
+                        Text(coreCompleted.toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.displaySmall.copy(fontFamily=FontFamily.Monospace))
+                        Text(" / 12 LEZIONI",color=Muted,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(start=8.dp,bottom=7.dp))
                         Spacer(Modifier.weight(1f))
                         Text((progress*100).toInt().toString()+"%",color=Ivory,style=MaterialTheme.typography.titleLarge)
                     }
                     LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp),color=Copper,trackColor=FineLine)
                     Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text("7 MODULI",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Text("12 LEZIONI",color=Muted,style=MaterialTheme.typography.labelSmall)
                         Text("·",color=Copper)
                         Text("ESERCIZI E VERIFICHE",color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
                 }
-                Text("A",Modifier.align(Alignment.BottomEnd).padding(end=13.dp,bottom=2.dp),color=Copper.copy(alpha=.055f),style=MaterialTheme.typography.displayLarge.copy(fontSize=112.sp))
+                Text("A",Modifier.align(Alignment.BottomEnd).padding(end=13.dp,bottom=2.dp),color=Copper.copy(alpha=.075f),style=MaterialTheme.typography.displayLarge.copy(fontSize=112.sp))
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text("IL PROGRAMMA",color=Copper,style=MaterialTheme.typography.labelSmall)
+                Text("PROGRAMMA DI BASE",color=Copper,style=MaterialTheme.typography.labelSmall)
                 Text("Le 12 lezioni fondamentali",color=Ivory,style=MaterialTheme.typography.titleLarge)
             }
-            Text(completed.toString()+"/"+total,color=Muted,style=MaterialTheme.typography.labelMedium)
+            Text(coreCompleted.toString()+"/12",color=Muted,style=MaterialTheme.typography.labelMedium)
         }
         CinemaCourse.lessons.forEachIndexed{index,lesson->
-            val done=completedIds.contains(lesson.id)
-            Card(modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.97f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.38f)else FineLine.copy(alpha=.75f))){
+            val done=s.completedLessons.contains(lesson.id)
+            Card(modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.97f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.42f)else FineLine.copy(alpha=.88f))){
                 Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
-                    Surface(modifier=Modifier.size(42.dp),shape=RoundedCornerShape(7.dp),color=if(done)Wine else Ink,border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.45f)else FineLine)){
+                    Surface(modifier=Modifier.size(42.dp),shape=RoundedCornerShape(7.dp),color=if(done)Wine else Ink,border=BorderStroke(1.dp,if(done)Copper.copy(alpha=.5f)else FineLine)){
                         Box(contentAlignment=Alignment.Center){Text((index+1).toString().padStart(2,'0'),color=if(done)Copper else Muted,style=MaterialTheme.typography.titleMedium.copy(fontFamily=FontFamily.Monospace))}
                     }
                     Spacer(Modifier.width(12.dp))
@@ -1189,49 +1228,70 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
                         Text(lesson.unit,color=Copper,style=MaterialTheme.typography.labelSmall)
                         Text(lesson.title,color=Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
                         Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        Text(lesson.duration+"  ·  "+lesson.level,color=Muted.copy(alpha=.85f),style=MaterialTheme.typography.labelSmall)
+                        Text(lesson.duration+" · "+lesson.level,color=Muted.copy(alpha=.9f),style=MaterialTheme.typography.labelSmall)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(if(done)"✓" else "↗",color=if(done)Copper else Muted,style=MaterialTheme.typography.titleLarge)
+                    Text(if(done)"✓" else "→",color=if(done)Copper else Muted,style=MaterialTheme.typography.titleLarge)
                 }
             }
         }
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text("OLTRE LE FONDAMENTA",color=Copper,style=MaterialTheme.typography.labelSmall)
-            Text("Le cinematografie del mondo",color=Ivory,style=MaterialTheme.typography.titleLarge)
-            Text("Cinque macroregioni, con percorsi nazionali dedicati a movimenti, autori, opere e contesti culturali.",color=Muted,style=MaterialTheme.typography.bodySmall)
+
+        Surface(color=Color(0xFF211B20),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,Copper.copy(alpha=.28f))){
+            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Text("ATLANTE DEL CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall)
+                Text("Le cinematografie del mondo",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                Text("Cinque macroregioni · 25 percorsi nazionali · "+worldTotal+" lezioni di approfondimento.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                if(regionsUnlocked){
+                    Text(worldCompleted.toString()+" / "+worldTotal+" lezioni avanzate completate",color=Copper,style=MaterialTheme.typography.labelSmall)
+                    LinearProgressIndicator(progress={if(worldTotal==0)0f else worldCompleted.toFloat()/worldTotal},modifier=Modifier.fillMaxWidth().height(4.dp),color=Copper,trackColor=FineLine)
+                }else{
+                    Text("I percorsi internazionali si aprono dopo il completamento delle 12 lezioni fondamentali.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                }
+            }
         }
         if(!regionsUnlocked){
-            Surface(color=Wine.copy(alpha=.32f),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,Copper.copy(alpha=.2f))){
+            Surface(color=Wine.copy(alpha=.30f),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,Copper.copy(alpha=.23f))){
                 Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("Ⅱ",color=Copper,style=MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.width(10.dp))
                     Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text("ARCHIVIO INTERNAZIONALE BLOCCATO",color=Copper,style=MaterialTheme.typography.labelSmall)
-                        Text("Completa tutte le 12 lezioni fondamentali per aprire i percorsi regionali.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                        Text("ATLANTE IN ATTESA DI SBLOCCO",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text("Supera le verifiche di tutte le 12 lezioni per accedere alle scuole nazionali.",color=Muted,style=MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-        }else Text("PERCORSO SBLOCCATO",color=Color(0xFF9FC6A4),style=MaterialTheme.typography.labelSmall)
+        }else Text("ATLANTE SBLOCCATO",color=Color(0xFF9FC6A4),style=MaterialTheme.typography.labelSmall)
+
         WorldCinemaCourse.regions.forEachIndexed{index,region->
-            Card(modifier=Modifier.fillMaxWidth().then(if(regionsUnlocked)Modifier.clickable{activeRegion=region}else Modifier),colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.96f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(regionsUnlocked)Copper.copy(alpha=.32f)else FineLine.copy(alpha=.7f))){
+            val regionLessons=region.countries.flatMap{it.lessons}
+            val regionDone=s.completedLessons.intersect(regionLessons.map{it.id}.toSet()).size
+            Card(modifier=Modifier.fillMaxWidth().then(if(regionsUnlocked)Modifier.clickable{activeRegion=region}else Modifier),colors=CardDefaults.cardColors(containerColor=CardBg.copy(alpha=.97f)),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,if(regionsUnlocked)Copper.copy(alpha=.38f)else FineLine.copy(alpha=.78f))){
                 Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text((index+1).toString().padStart(2,'0'),color=Copper.copy(alpha=if(regionsUnlocked)1f else .55f),style=MaterialTheme.typography.headlineMedium.copy(fontFamily=FontFamily.Monospace))
+                    Text((index+1).toString().padStart(2,'0'),color=Copper.copy(alpha=if(regionsUnlocked)1f else .56f),style=MaterialTheme.typography.headlineMedium.copy(fontFamily=FontFamily.Monospace))
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text(region.title,color=Ivory,style=MaterialTheme.typography.titleMedium)
                         Text(region.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
-                        Text(region.countries.size.toString()+" PERCORSI NAZIONALI",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text(region.countries.size.toString()+" SCUOLE NAZIONALI · "+regionDone+"/"+regionLessons.size+" LEZIONI",color=Copper,style=MaterialTheme.typography.labelSmall)
                     }
-                    Text(if(regionsUnlocked)"→" else "LOCKED",color=if(regionsUnlocked)Copper else Muted,style=MaterialTheme.typography.labelSmall)
+                    Text(if(regionsUnlocked)"→" else "LOCK",color=if(regionsUnlocked)Copper else Muted,style=MaterialTheme.typography.labelSmall)
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
     }
-    activeLesson?.let{lesson->CourseLessonDialog(lesson=lesson,completed=completedIds.contains(lesson.id),onClose={activeLesson=null},onComplete={onComplete(lesson.id);activeLesson=null})}
-    activeRegion?.let{region->CinemaRegionDialog(region=region,onClose={activeRegion=null},onCountry={country->activeRegion=null;activeCountry=country})}
-    activeCountry?.let{country->CinemaCountryDialog(country=country,onClose={activeCountry=null})}
+    activeLesson?.let{lesson->
+        CourseLessonDialog(lesson=lesson,completed=s.completedLessons.contains(lesson.id),onClose={activeLesson=null},onComplete={onComplete(lesson.id);activeLesson=null})
+    }
+    activeRegion?.let{region->
+        CinemaRegionDialog(region=region,onClose={activeRegion=null},onCountry={country->activeRegion=null;activeCountry=country})
+    }
+    activeCountry?.let{country->
+        CinemaCountryDialog(country=country,completedIds=s.completedLessons,onClose={activeCountry=null},onLesson={lesson->activeCountry=null;activeCountryLesson=lesson})
+    }
+    activeCountryLesson?.let{lesson->
+        CourseLessonDialog(lesson=lesson,completed=s.completedLessons.contains(lesson.id),onClose={activeCountryLesson=null},onComplete={onComplete(lesson.id);activeCountryLesson=null})
+    }
 }
 
 @Composable
@@ -1254,6 +1314,7 @@ private fun CinemaRegionDialog(region:CinemaMacroRegion,onClose:()->Unit,onCount
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                             Text(country.name,color=Ivory,fontWeight=FontWeight.SemiBold)
                             Text(country.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+                            Text(country.lessons.size.toString()+" LEZIONI",color=Copper,style=MaterialTheme.typography.labelSmall)
                         }
                         Text("→",color=Copper)
                     }
@@ -1265,26 +1326,50 @@ private fun CinemaRegionDialog(region:CinemaMacroRegion,onClose:()->Unit,onCount
 }
 
 @Composable
-private fun CinemaCountryDialog(country:CinemaCountryPath,onClose:()->Unit){
+private fun CinemaCountryDialog(
+    country:CinemaCountryPath,
+    completedIds:Set<String>,
+    onClose:()->Unit,
+    onLesson:(CourseLesson)->Unit
+){
+    val done=country.lessons.count{completedIds.contains(it.id)}
+    val progress=if(country.lessons.isEmpty())0f else done.toFloat()/country.lessons.size
     AlertDialog(
-        onDismissRequest=onClose,containerColor=CardBg,
+        onDismissRequest=onClose,
+        containerColor=CardBg,
         title={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text("CINEMATOGRAFIA NAZIONALE",color=Copper,style=MaterialTheme.typography.labelSmall)
+            Text("SCUOLA NAZIONALE / ATLANTE",color=Copper,style=MaterialTheme.typography.labelSmall)
             Text(country.name,color=Ivory,style=MaterialTheme.typography.headlineMedium)
             Text(country.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+            Text(done.toString()+" / "+country.lessons.size+" LEZIONI COMPLETATE",color=Copper,style=MaterialTheme.typography.labelSmall)
+            LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().padding(top=3.dp).height(4.dp),color=Copper,trackColor=FineLine)
         }},
-        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Text("INDICE DEL PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
-            country.syllabus.forEachIndexed{index,topic->
-                Row(verticalAlignment=Alignment.Top){
-                    Text((index+1).toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.width(10.dp))
-                    Text(topic,color=Ivory,style=MaterialTheme.typography.bodyMedium)
+        text={
+            Column(Modifier.heightIn(max=550.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("IL PERCORSO",color=Copper,style=MaterialTheme.typography.labelSmall)
+                country.lessons.forEachIndexed{index,lesson->
+                    val isDone=completedIds.contains(lesson.id)
+                    Card(
+                        modifier=Modifier.fillMaxWidth().clickable{onLesson(lesson)},
+                        colors=CardDefaults.cardColors(containerColor=Night),
+                        shape=RoundedCornerShape(8.dp),
+                        border=BorderStroke(1.dp,if(isDone)Copper.copy(alpha=.40f)else FineLine)
+                    ){
+                        Row(Modifier.fillMaxWidth().padding(11.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text((index+1).toString().padStart(2,'0'),color=Copper,style=MaterialTheme.typography.titleMedium.copy(fontFamily=FontFamily.Monospace))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                Text(lesson.title,color=Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleSmall)
+                                Text(lesson.subtitle,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                Text(lesson.duration+" · "+lesson.level,color=Muted,style=MaterialTheme.typography.labelSmall)
+                            }
+                            Text(if(isDone)"✓" else "→",color=if(isDone)Copper else Muted)
+                        }
+                    }
                 }
-                if(index<country.syllabus.lastIndex)Divider(color=FineLine)
+                Text("Ogni unità contiene quadro storico, autori e opere, analisi del linguaggio, lessico, esercizio e verifica.",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
-            Text("Il percorso nazionale approfondisce contesto storico, industria, movimenti, autori e opere rappresentative.",color=Muted,style=MaterialTheme.typography.bodySmall)
-        }},
+        },
         confirmButton={TextButton(onClick=onClose){Text("Chiudi")}}
     )
 }
