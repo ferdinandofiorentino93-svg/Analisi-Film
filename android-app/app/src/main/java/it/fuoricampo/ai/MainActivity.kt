@@ -792,14 +792,32 @@ private fun SettingsScreen(
         Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                 Text("Modello locale",fontWeight=FontWeight.Bold)
-                Text("Qwen3 0.6B · LiteRT-LM")
-                Text("Modello da circa 614 MB, conservato nella memoria privata dell'app. Non è incluso nell'APK.")
+                Text("Modello attivo: ${s.modelName}",color=Ivory,fontWeight=FontWeight.SemiBold)
+                Text("Qwen3 1.7B INT4 · circa 932 MB. È più capace del precedente 0.6B e continua a funzionare interamente sul telefono.",color=Muted,style=MaterialTheme.typography.bodySmall)
                 Text(s.status,color=Copper)
                 if(s.downloading)LinearProgressIndicator(progress={s.progress/100f},modifier=Modifier.fillMaxWidth(),color=Copper)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(onClick=download,enabled=!s.downloading&&!s.ready){Text("Scarica modello")}
-                    OutlinedButton(onClick=load,enabled=!s.downloading&&!s.ready){Text("Carica")}
+                Button(
+                    onClick=download,
+                    enabled=!s.downloading&&s.canUpgradeModel,
+                    modifier=Modifier.fillMaxWidth()
+                ){
+                    Text(
+                        when {
+                            s.modelName=="Nessun modello" -> "Scarica Qwen3 1.7B · 932 MB"
+                            s.hasModelFile -> "Passa a Qwen3 1.7B · 932 MB"
+                            else -> "Scarica Qwen3 1.7B · 932 MB"
+                        }
+                    )
                 }
+                OutlinedButton(
+                    onClick=load,
+                    enabled=!s.downloading&&!s.ready&&s.hasModelFile,
+                    modifier=Modifier.fillMaxWidth()
+                ){Text("Carica il modello installato")}
+                Text(
+                    "Alfred prova prima l'accelerazione GPU e ripiega sulla CPU se non è disponibile. Il modello 0.6B resta sul telefono come fallback: archivio, appunti e conversazioni salvate non vengono cancellati.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
                 s.error?.let{Text(it,color=Color(0xFFFF8A80))}
             }
         }
