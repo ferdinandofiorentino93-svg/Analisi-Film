@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Delete
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -287,6 +289,216 @@ private fun CinemaBackdrop(modifier:Modifier=Modifier){
             )
         )
     }
+}
+
+
+@Composable
+private fun DialogueHubScreen(
+    s:AiUiState,
+    onAnalyze:()->Unit,
+    onDeepen:()->Unit,
+    onAdvice:()->Unit,
+    onFree:()->Unit,
+    onResumeFree:()->Unit,
+    onResumeFilm:(String)->Unit,
+    modifier:Modifier
+){
+    val recentFilm=s.films.firstOrNull{it.id==s.filmDiscussionFilmId}
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=12.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)
+    ){
+        NoirPageHeader(
+            "ALFRED / DIPARTIMENTO CINEMA",
+            "Dialogo",
+            "Analizza, approfondisci e parla di cinema con Alfred.",
+            Modifier.fillMaxWidth(),
+            "04"
+        )
+        Surface(
+            color=CardBg,
+            shape=RoundedCornerShape(13.dp),
+            border=BorderStroke(1.dp,Copper.copy(alpha=.42f))
+        ){
+            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text("LA TUA CONVERSAZIONE SUL CINEMA",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.1.sp))
+                Text("Da una scena a un'idea.",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                Text(
+                    "Scegli un punto di partenza. Alfred può discutere le tue interpretazioni, mettere alla prova le ipotesi e suggerire nuove prospettive.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        Text("INIZIA UNA CONVERSAZIONE",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp))
+        DialogueActionCard(
+            "Analizza un film o una serie",
+            "Temi, stile, regia e significati",
+            Icons.Default.Movie,
+            onAnalyze
+        )
+        DialogueActionCard(
+            "Approfondisci un argomento",
+            "Autori, generi, movimenti e teorie",
+            Icons.Default.School,
+            onDeepen
+        )
+        DialogueActionCard(
+            "Chiedi un consiglio",
+            "Cosa vedere e percorsi di visione",
+            Icons.Default.Search,
+            onAdvice
+        )
+        DialogueActionCard(
+            "Conversazione libera",
+            "Parla di cinema senza un tema prestabilito",
+            Icons.Default.Chat,
+            onFree
+        )
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text("CONVERSAZIONI RECENTI",color=Ivory,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+            Text("Sul dispositivo",color=Muted,style=MaterialTheme.typography.labelSmall)
+        }
+        if(recentFilm!=null&&s.filmDiscussionMessages.isNotEmpty()){
+            DialogueRecentCard(
+                title=recentFilm.title,
+                subtitle=if(recentFilm.year.isBlank())"Analisi di un film" else "Analisi · ${recentFilm.year}",
+                preview=s.filmDiscussionMessages.lastOrNull()?.text.orEmpty(),
+                onClick={onResumeFilm(recentFilm.id)}
+            )
+        }
+        if(s.messages.isNotEmpty()){
+            DialogueRecentCard(
+                title="Conversazione libera",
+                subtitle="${s.messages.size} messaggi",
+                preview=s.messages.lastOrNull()?.text.orEmpty(),
+                onClick=onResumeFree
+            )
+        }
+        if((recentFilm==null||s.filmDiscussionMessages.isEmpty())&&s.messages.isEmpty()){
+            Text(
+                "Le conversazioni che inizierai compariranno qui. Potrai riprenderle tornando a questa sezione.",
+                color=Muted,style=MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun DialogueActionCard(
+    title:String,
+    subtitle:String,
+    icon:ImageVector,
+    onClick:()->Unit
+){
+    Card(
+        modifier=Modifier.fillMaxWidth().clickable(onClick=onClick),
+        colors=CardDefaults.cardColors(containerColor=CardBg),
+        shape=RoundedCornerShape(11.dp),
+        border=BorderStroke(1.dp,Copper.copy(alpha=.38f))
+    ){
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=12.dp),
+            verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(12.dp)
+        ){
+            Icon(icon,contentDescription=null,tint=Copper,modifier=Modifier.size(29.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(title,color=Ivory,style=MaterialTheme.typography.titleMedium)
+                Text(subtitle,color=Muted,style=MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.Default.ArrowForward,contentDescription=null,tint=Copper)
+        }
+    }
+}
+
+@Composable
+private fun DialogueRecentCard(
+    title:String,
+    subtitle:String,
+    preview:String,
+    onClick:()->Unit
+){
+    Card(
+        modifier=Modifier.fillMaxWidth().clickable(onClick=onClick),
+        colors=CardDefaults.cardColors(containerColor=CardBg),
+        shape=RoundedCornerShape(10.dp),
+        border=BorderStroke(1.dp,FineLine)
+    ){
+        Row(
+            Modifier.fillMaxWidth().padding(11.dp),
+            verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(10.dp)
+        ){
+            Icon(Icons.Default.Chat,contentDescription=null,tint=Copper,modifier=Modifier.size(25.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(title,color=Ivory,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(subtitle,color=Copper,style=MaterialTheme.typography.labelSmall)
+                if(preview.isNotBlank())Text(preview,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Default.ArrowForward,contentDescription="Riprendi conversazione",tint=Copper)
+        }
+    }
+}
+
+@Composable
+private fun DialogueFilmPickerDialog(
+    state:AiUiState,
+    onDismiss:()->Unit,
+    onSelect:(String)->Unit,
+    onOpenArchive:()->Unit
+){
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        containerColor=CardBg,
+        title={
+            Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Analizza un film o una serie",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                Text("Scegli un titolo dalla tua Cineteca per iniziare una conversazione dedicata.",color=Muted,style=MaterialTheme.typography.bodySmall)
+            }
+        },
+        text={
+            if(state.films.isEmpty()){
+                Text("La Cineteca è ancora vuota. Aggiungi prima un film all'Archivio.",color=Ivory)
+            }else{
+                LazyColumn(
+                    Modifier.heightIn(max=430.dp),
+                    verticalArrangement=Arrangement.spacedBy(7.dp)
+                ){
+                    items(state.films,key={it.id}){film->
+                        Card(
+                            modifier=Modifier.fillMaxWidth().clickable{onSelect(film.id)},
+                            colors=CardDefaults.cardColors(containerColor=Night),
+                            shape=RoundedCornerShape(9.dp),
+                            border=BorderStroke(1.dp,FineLine)
+                        ){
+                            Row(
+                                Modifier.fillMaxWidth().padding(10.dp),
+                                verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(10.dp)
+                            ){
+                                FilmPosterThumbnail(film.posterUrl,film.title,Modifier.width(42.dp).height(62.dp))
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                    Text(film.title,color=Ivory,fontWeight=FontWeight.SemiBold)
+                                    Text(listOfNotNull(film.year.takeIf{it.isNotBlank()},film.director.takeIf{it.isNotBlank()}).joinToString(" · "),color=Muted,style=MaterialTheme.typography.bodySmall)
+                                }
+                                Icon(Icons.Default.ArrowForward,contentDescription="Seleziona",tint=Copper)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton={
+            if(state.films.isEmpty()){
+                TextButton(onClick=onOpenArchive){Text("Apri Archivio",color=Copper)}
+            }else{
+                TextButton(onClick=onDismiss){Text("Annulla",color=Copper)}
+            }
+        },
+        dismissButton={
+            if(state.films.isEmpty()) TextButton(onClick=onDismiss){Text("Chiudi",color=Muted)}
+        }
+    )
 }
 
 @Composable
@@ -1198,9 +1410,8 @@ private fun DiscussionScreen(
             "SALA DI ANALISI / 04",
             "Un confronto, non una recensione",
             "Un'analisi che resta legata al film, ai tuoi appunti e alle tue domande.",
-            Modifier.fillMaxWidth(),
-            "04",
-            Modifier.weight(1f)
+            Modifier.weight(1f),
+            "04"
         )
         }
         Spacer(Modifier.height(9.dp))
