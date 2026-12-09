@@ -897,9 +897,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     override fun onCleared(){
         executor.execute{
             try{conversation?.close()}catch(_:Exception){}
-            try{filmConversation?.close()}catch(_:Exception){}
             try{engine?.close()}catch(_:Exception){}
-            conversation=null;filmConversation=null;engine=null
+            conversation=null
+            conversationSessionId=null
+            engine=null
             executor.shutdown()
         }
     }
