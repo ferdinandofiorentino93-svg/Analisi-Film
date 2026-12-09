@@ -3086,7 +3086,8 @@ private fun StreamingScreen(
                             style=MaterialTheme.typography.bodySmall
                         )
                     }
-                    if(detail.creators.isNotBlank()||detail.country.isNotBlank()){
+                    if(detail.creators.isNotBlank()||detail.country.isNotBlank()||
+                        (detail.mediaType=="tv"&&(detail.seasonCount>0||detail.episodeCount>0||detail.seriesStatus.isNotBlank()))){
                         Divider(color=FineLine)
                         Column(
                             Modifier.fillMaxWidth().padding(horizontal=11.dp,vertical=8.dp),
