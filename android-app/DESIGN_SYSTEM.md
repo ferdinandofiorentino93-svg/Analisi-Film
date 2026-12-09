@@ -59,7 +59,7 @@ La barra inferiore è condivisa e lo stato selezionato è evidenziato in bordeau
 
 ## Stato dell'implementazione v0.12.0
 
-- **Home e shell:** marchio Alfred, Film del giorno, accessi rapidi e barra inferiore con sei destinazioni.
+- **Home e shell:** marchio Alfred con Playfair Display, Film del giorno con recupero della locandina reale (TMDB quando configurato, ripiego sulle immagini di pagina Wikipedia), accessi rapidi con testo meno compresso e barra inferiore con sei destinazioni che rispetta l'area di navigazione Android. Il fallback grafico resta visibile quando una fonte non restituisce immagini o il dispositivo è offline.
 - **Archivio:** schede con locandine quando disponibili, ricerca e filtri Film/Serie distinti; il tipo è persistito e le vecchie schede vengono interpretate come film. Le Serie mostrano creatori, stagioni, episodi e stato quando TMDB li fornisce; i metadati restano intatti quando si modificano voto, opinione o data. Cambiando identità del titolo vengono rimossi i riferimenti TMDB non più validi.
 - **Taccuino:** viste aggregate Analisi, Idee, Citazioni e Lezioni. Le note del Corso mantengono l'ID della lezione e consentono di riaprirla direttamente; le note film restano collegate alla Cineteca.
 - **Dialogo:** hub con archivio locale di sessioni indipendenti, apertura, nuova conversazione, rinomina ed eliminazione. Le sessioni mantengono messaggi, titolo e film associato; le due cronologie precedenti (chat libera e analisi film) vengono migrate al primo avvio. Il contesto del modello viene ricostruito all'apertura usando gli ultimi scambi, mentre l'intera cronologia resta consultabile.
