@@ -1,8 +1,19 @@
 package it.fuoricampo.ai
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.SpeechRecognizer.ERROR_NO_MATCH
+import android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,26 +27,34 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.UUID
 
-private val Night=Color(0xFF121519)
-private val CardBg=Color(0xFF202830)
-private val Copper=Color(0xFFD9A16F)
-private val Ivory=Color(0xFFF2E9DF)
-private val Muted=Color(0xFFB7B0A8)
+private val Night=Color(0xFF101116)
+private val CardBg=Color(0xFF1E2028)
+private val Copper=Color(0xFFC9A96E)
+private val Ivory=Color(0xFFF1E9DA)
+private val Muted=Color(0xFFB5AA9A)
+private val Wine=Color(0xFF512E38)
+private val FilmRule=Color(0xFF3B3331)
 
 class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
@@ -47,6 +66,9 @@ class MainActivity:ComponentActivity(){
 @Composable
 fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     val state by vm.ui.collectAsStateWithLifecycle()
+    val context=LocalContext.current
+    val onboardingPrefs=remember(context){context.getSharedPreferences("alfred_ui",android.content.Context.MODE_PRIVATE)}
+    var showIntroduction by remember{mutableStateOf(!onboardingPrefs.getBoolean("introduction_seen",false))}
     var input by remember{mutableStateOf("")}
     var tab by remember{mutableIntStateOf(0)}
     var token by remember{mutableStateOf(vm.tmdbToken())}
@@ -54,8 +76,38 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
     var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
+    val finishIntroduction={
+        onboardingPrefs.edit().putBoolean("introduction_seen",true).apply()
+        showIntroduction=false
+    }
 
-    MaterialTheme(colorScheme=darkColorScheme(primary=Copper,secondary=Copper,background=Night,surface=CardBg,onPrimary=Night,onBackground=Ivory,onSurface=Ivory)){
+    val baseTypography=Typography()
+    val refinedTypography=baseTypography.copy(
+        displayLarge=baseTypography.displayLarge.copy(fontFamily=FontFamily.Serif),
+        displayMedium=baseTypography.displayMedium.copy(fontFamily=FontFamily.Serif),
+        headlineLarge=baseTypography.headlineLarge.copy(fontFamily=FontFamily.Serif),
+        headlineMedium=baseTypography.headlineMedium.copy(fontFamily=FontFamily.Serif),
+        headlineSmall=baseTypography.headlineSmall.copy(fontFamily=FontFamily.Serif),
+        titleLarge=baseTypography.titleLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Medium),
+        titleMedium=baseTypography.titleMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Medium)
+    )
+    MaterialTheme(
+        colorScheme=darkColorScheme(
+            primary=Copper,secondary=Ivory,tertiary=Wine,background=Night,surface=CardBg,
+            surfaceVariant=Color(0xFF2A2529),onPrimary=Night,onBackground=Ivory,onSurface=Ivory
+        ),
+        typography=refinedTypography,
+        shapes=Shapes(
+            extraSmall=RoundedCornerShape(5.dp),
+            small=RoundedCornerShape(8.dp),
+            medium=RoundedCornerShape(12.dp),
+            large=RoundedCornerShape(16.dp),
+            extraLarge=RoundedCornerShape(20.dp)
+        )
+    ){
+        if(showIntroduction){
+            AlfredIntroduction(onSkip=finishIntroduction,onFinish=finishIntroduction)
+        }else {
         Scaffold(
             containerColor=Night,
             topBar={
@@ -63,12 +115,13 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     Modifier.fillMaxWidth().background(Night).padding(horizontal=18.dp,vertical=10.dp),
                     verticalAlignment=Alignment.CenterVertically
                 ){
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text("ALFRED",color=Copper,fontWeight=FontWeight.Bold)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text("A",color=Copper,fontFamily=FontFamily.Serif,fontSize=24.sp,fontWeight=FontWeight.Bold,lineHeight=24.sp)
+                        Text("ALFRED  ·  CINEMA & CULTURA VISIVA",color=Copper,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
                         Text("Il tuo laboratorio di cinema",style=MaterialTheme.typography.titleLarge,color=Ivory)
                         Text(
-                            if(state.ready)"Modello locale pronto" else state.status,
-                            color=if(state.ready)Color(0xFF8FD2A4)else Copper,
+                            if(state.ready)"MODELLO LOCALE PRONTO" else state.status.uppercase(),
+                            color=if(state.ready)Color(0xFF9AB59A)else Muted,
                             style=MaterialTheme.typography.labelSmall,
                             maxLines=1,
                             overflow=TextOverflow.Ellipsis
@@ -78,7 +131,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 }
             },
             bottomBar={
-                NavigationBar(containerColor=CardBg){
+                NavigationBar(containerColor=Color(0xFF17171D),tonalElevation=8.dp){
                     NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Text("◉")},label={Text("Alfred")})
                     NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Text("▤")},label={Text("Archivio")})
                     NavigationBarItem(selected=tab==2,onClick={tab=2},icon={Text("✎")},label={Text("Taccuino")})
@@ -91,7 +144,9 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             when{
                 showSettings->SettingsScreen(
                     state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
-                    onBack={showSettings=false},Modifier.padding(pad)
+                    onBack={showSettings=false},
+                    onTutorial={showSettings=false;showIntroduction=true},
+                    Modifier.padding(pad)
                 )
                 tab==0->ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.padding(pad))
                 tab==1->ArchiveScreen(
@@ -129,34 +184,221 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 onSave={vm.saveFilm(it);editingFilm=null}
             )
         }
+        }
+    }
+}
+
+
+@Composable
+private fun VoiceDictationButton(
+    text:String,
+    onTextChange:(String)->Unit,
+    enabled:Boolean,
+    modifier:Modifier=Modifier
+){
+    val context=LocalContext.current
+    var listening by remember{mutableStateOf(false)}
+    var status by remember{mutableStateOf("")}
+    var recognizer by remember{mutableStateOf<SpeechRecognizer?>(null)}
+    var startRequested by remember{mutableStateOf(false)}
+    var baseText by remember{mutableStateOf("")}
+
+    val permissionLauncher=rememberLauncherForActivityResult(
+        contract=ActivityResultContracts.RequestPermission()
+    ){granted->
+        if(granted)startRequested=true
+        else status="Permesso microfono necessario per dettare."
+    }
+
+    LaunchedEffect(startRequested){
+        if(startRequested){
+            startRequested=false
+            val speech=try{
+                if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)){
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                }else{
+                    SpeechRecognizer.createSpeechRecognizer(context)
+                }
+            }catch(e:Exception){
+                status="Riconoscimento vocale non disponibile su questo dispositivo."
+                listening=false
+                null
+            }
+            if(speech!=null){
+                runCatching{recognizer?.destroy()}
+                recognizer=speech
+                baseText=text.trim()
+                listening=true
+                status="Avvio del microfono…"
+                speech.setRecognitionListener(object:RecognitionListener{
+                    private fun mergeTranscript(value:String){
+                        val clean=value.trim()
+                        onTextChange(listOf(baseText,clean).filter{it.isNotBlank()}.joinToString(" "))
+                    }
+                    override fun onReadyForSpeech(params:Bundle?){status="Ti ascolto…"}
+                    override fun onBeginningOfSpeech(){status="Sto ascoltando…"}
+                    override fun onRmsChanged(rmsdB:Float){}
+                    override fun onBufferReceived(buffer:ByteArray?){}
+                    override fun onEndOfSpeech(){listening=false;status="Sto completando la trascrizione…"}
+                    override fun onError(error:Int){
+                        listening=false
+                        status=when(error){
+                            ERROR_NO_MATCH,ERROR_SPEECH_TIMEOUT->"Non ho riconosciuto parole. Riprova parlando più vicino al microfono."
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS->"Permesso microfono non disponibile."
+                            SpeechRecognizer.ERROR_NETWORK,SpeechRecognizer.ERROR_NETWORK_TIMEOUT->"Servizio vocale non raggiungibile. Verifica la connessione."
+                            else->"Dettatura interrotta. Puoi riprovare."
+                        }
+                    }
+                    override fun onResults(results:Bundle?){
+                        val words=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if(words.isNotBlank())mergeTranscript(words)
+                        listening=false
+                        status=if(words.isBlank())"Nessuna trascrizione ricevuta." else "Trascrizione pronta: controlla il testo."
+                    }
+                    override fun onPartialResults(partialResults:Bundle?){
+                        val words=partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if(words.isNotBlank())mergeTranscript(words)
+                    }
+                    override fun onEvent(eventType:Int,params:Bundle?){}
+                })
+                val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply{
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE,"it-IT")
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT,"Parla con Alfred")
+                }
+                runCatching{speech.startListening(intent)}.onFailure{
+                    listening=false
+                    status="Impossibile avviare la dettatura. Riprova."
+                }
+            }
+        }
+    }
+
+    DisposableEffect(recognizer){
+        onDispose{
+            runCatching{recognizer?.cancel()}
+            runCatching{recognizer?.destroy()}
+        }
+    }
+
+    IconButton(
+        onClick={
+            if(listening){
+                runCatching{recognizer?.stopListening()}
+                listening=false
+                status="Sto completando la trascrizione…"
+            }else if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
+                startRequested=true
+            }else{
+                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        enabled=enabled,
+        modifier=modifier
+    ){
+        Icon(
+            if(listening)Icons.Default.Stop else Icons.Default.Mic,
+            contentDescription=if(listening)"Termina dettatura" else "Detta un messaggio",
+            tint=if(listening)Color(0xFFE0A19A)else Copper
+        )
+    }
+    if(status.isNotBlank()){
+        Text(status,color=if(listening)Copper else Muted,style=MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun AlfredIntroduction(onSkip:()->Unit,onFinish:()->Unit){
+    data class IntroPage(val eyebrow:String,val title:String,val body:String,val detail:String,val emblem:String)
+    val pages=listOf(
+        IntroPage("BENVENUTO","Il cinema, osservato da vicino.","Alfred è il tuo compagno di esplorazione cinematografica: uno spazio per discutere, prendere appunti, studiare e custodire i film che hai visto.","Non è qui per assegnare sentenze: ti aiuta a costruire uno sguardo più consapevole.","A"),
+        IntroPage("01  ·  CONVERSAZIONE","Parla. Scrivi. Ragiona.","Puoi dialogare con Alfred digitando oppure usando il microfono. La voce viene trascritta nel campo di testo: puoi correggere le parole prima di inviarle.","Il modello Qwen3 funziona sul telefono. Alla conversazione arriva il testo, non una registrazione audio.","✦"),
+        IntroPage("02  ·  CINETECA","La tua memoria di cinema.","Cerca un film online e aggiungilo tra quelli visti. Conserva anno, regia, sinossi, il tuo parere e gli appunti collegati all'opera.","La cineteca rimane sul dispositivo e cresce con le tue visioni.","▤"),
+        IntroPage("03  ·  TACCUINO","Fermare un pensiero, al momento giusto.","Durante la visione annota una scena, un'inquadratura, una scelta sonora o una reazione personale. Puoi associare ogni nota a un timecode.","Gli appunti potranno diventare il punto di partenza per una conversazione più precisa.","✎"),
+        IntroPage("04  ·  DIALOGO","Un confronto, non un applauso.","Scegli un film dalla cineteca e discuti con Alfred. Può spiegare le scelte formali, suggerire letture alternative e mettere alla prova un'interpretazione, senza darti ragione per forza.","Più dettagli e timecode condividi, più concreta potrà essere l'analisi.","◉"),
+        IntroPage("05  ·  SCUOLA E STREAMING","Imparare, ritrovare, approfondire.","La Scuola di cinema propone lezioni, lessico ed esercizi. La sezione Streaming cerca dove è disponibile un film. Nelle Impostazioni gestisci modello locale, connessione e fonti.","Puoi tornare a questa introduzione dalle Impostazioni in qualsiasi momento.","⌕")
+    )
+    var page by remember{mutableIntStateOf(0)}
+    val current=pages[page]
+    Column(
+        Modifier.fillMaxSize().background(Night).padding(horizontal=25.dp,vertical=22.dp),
+        verticalArrangement=Arrangement.SpaceBetween
+    ){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("ALFRED",color=Copper,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=3.sp)
+                Text("CINEMA  ·  CULTURA VISIVA",color=Muted,fontSize=9.sp,letterSpacing=1.8.sp)
+            }
+            TextButton(onClick=onSkip){Text("Salta",color=Muted)}
+        }
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(18.dp)){
+            Box(
+                Modifier.fillMaxWidth().height(205.dp).background(Color(0xFF17171D),RoundedCornerShape(14.dp)),
+                contentAlignment=Alignment.Center
+            ){
+                Text(
+                    current.emblem,
+                    color=Copper,
+                    fontFamily=FontFamily.Serif,
+                    fontSize=if(page==0)130.sp else 100.sp,
+                    fontWeight=FontWeight.Light
+                )
+            }
+            Text(current.eyebrow,color=Copper,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
+            Text(current.title,color=Ivory,style=MaterialTheme.typography.headlineMedium)
+            Text(current.body,color=Ivory.copy(alpha=.9f),style=MaterialTheme.typography.bodyLarge)
+            Surface(color=CardBg,shape=RoundedCornerShape(10.dp)){
+                Text(current.detail,Modifier.fillMaxWidth().padding(14.dp),color=Muted,style=MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Column(verticalArrangement=Arrangement.spacedBy(13.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()){
+                pages.forEachIndexed{index,_->
+                    Box(
+                        Modifier.weight(1f).height(3.dp)
+                            .background(if(index<=page)Copper else FilmRule,RoundedCornerShape(2.dp))
+                    )
+                }
+            }
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text("${page+1} / ${pages.size}",color=Muted,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
+                Button(onClick={if(page==pages.lastIndex)onFinish()else page++}){
+                    Text(if(page==pages.lastIndex)"Entra in Alfred" else "Continua")
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->Unit,clear:()->Unit,modifier:Modifier){
     val uriHandler=LocalUriHandler.current
-    Column(modifier.fillMaxSize().padding(horizontal=14.dp)){
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){
-                Text("Confrontati con Alfred",color=Copper,fontWeight=FontWeight.SemiBold)
-                Text("Per capire il cinema, non per ricevere sentenze.",style=MaterialTheme.typography.bodySmall,color=Muted)
+    Column(modifier.fillMaxSize().padding(horizontal=16.dp)){
+        Row(Modifier.fillMaxWidth().padding(top=7.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("La conversazione",color=Copper,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
+                Text("Un pensiero, una scena, una domanda.",style=MaterialTheme.typography.bodySmall,color=Muted)
             }
             IconButton(onClick=clear){Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Copper)}
         }
-        if(!s.ready)Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(18.dp)){
+        Divider(color=FilmRule,modifier=Modifier.padding(top=9.dp,bottom=7.dp))
+        if(!s.ready)Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(12.dp)){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Buonasera. Sono Alfred.",color=Ivory,style=MaterialTheme.typography.titleMedium)
-                Text("Una volta configurato il modello, potremo esplorare insieme il linguaggio, la storia e le idee del cinema.",color=Ivory.copy(alpha=.78f))
+                Text("Buonasera. Sono Alfred.",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                Text("Configura il modello locale per esplorare insieme il linguaggio, la storia e le idee del cinema.",color=Ivory.copy(alpha=.78f))
                 if(s.downloading)LinearProgressIndicator(progress={s.progress/100f},modifier=Modifier.fillMaxWidth(),color=Copper)
                 s.error?.let{Text(it,color=Color(0xFFFF8A80))}
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             items(s.messages){line->
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=if(line.role=="user")Alignment.End else Alignment.Start){
-                    Text(if(line.role=="user")"TU" else "ALFRED",color=Copper,style=MaterialTheme.typography.labelSmall)
-                    Surface(color=if(line.role=="user")Color(0xFF3B3028)else CardBg,shape=RoundedCornerShape(16.dp)){
-                        Text(line.text,Modifier.padding(13.dp),color=Ivory)
+                    Text(if(line.role=="user")"TU" else "ALFRED",color=Copper,style=MaterialTheme.typography.labelSmall,letterSpacing=1.5.sp)
+                    Surface(color=if(line.role=="user")Wine else CardBg,shape=RoundedCornerShape(12.dp)){
+                        Text(line.text,Modifier.padding(14.dp),color=Ivory)
                     }
                     line.sources.forEach{source->
                         Text(
@@ -167,14 +409,16 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
                     }
                 }
             }
-            if(s.busy)item{Text("Sto preparando la risposta…",color=Copper)}
+            if(s.busy)item{Text("Alfred sta preparando la risposta…",color=Copper)}
         }
         s.error?.let{Text(it,color=Color(0xFFFF8A80),style=MaterialTheme.typography.bodySmall)}
-        Row(Modifier.fillMaxWidth().padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
-            OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f),placeholder={Text("Una scena, un'idea o una domanda…")},maxLines=4)
-            Spacer(Modifier.width(8.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+            OutlinedTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f),placeholder={Text("Scrivi oppure detta il tuo pensiero…")},maxLines=4)
+            VoiceDictationButton(text=input,onTextChange=onInput,enabled=s.ready&&!s.busy)
+            Spacer(Modifier.width(5.dp))
             FilledIconButton(onClick=send,enabled=s.ready&&!s.busy&&input.isNotBlank()){Icon(Icons.Default.Send,contentDescription="Invia")}
         }
+        Text("La dettatura usa il servizio vocale di Android; ad Alfred viene inviato il testo trascritto.",color=Muted,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(bottom=5.dp))
     }
 }
 
@@ -204,7 +448,7 @@ private fun ArchiveScreen(
             }
         }else LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=18.dp)){
             items(films,key={it.id}){film->
-                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(16.dp)){
+                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(12.dp)){
                     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         Row(verticalAlignment=Alignment.Top){
                             Column(Modifier.weight(1f)){
@@ -275,7 +519,7 @@ private fun FilmSearchDialog(
                     contentPadding=PaddingValues(bottom=5.dp)
                 ){
                     items(s.filmSearchResults,key={it.id}){film->
-                        Card(colors=CardDefaults.cardColors(containerColor=Night),shape=RoundedCornerShape(13.dp)){
+                        Card(colors=CardDefaults.cardColors(containerColor=Night),shape=RoundedCornerShape(10.dp)){
                             Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                                 Text(
                                     if(film.year.isBlank())film.title else "${film.title} (${film.year})",
@@ -504,7 +748,7 @@ private fun DiscussionScreen(
                 }
             }
             selected?.let{film->
-                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(14.dp),modifier=Modifier.padding(top=8.dp)){
+                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(10.dp),modifier=Modifier.padding(top=8.dp)){
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Text("IL TUO PUNTO DI PARTENZA",color=Copper,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
                         Text(film.opinion.ifBlank{"Non hai ancora scritto un parere: puoi cominciare raccontando la tua impressione."},color=Ivory)
@@ -516,7 +760,7 @@ private fun DiscussionScreen(
             val discussionMessages=if(s.filmDiscussionFilmId==selected?.id)s.filmDiscussionMessages else emptyList()
             LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 items(discussionMessages.takeLast(18)){line->
-                    Surface(color=if(line.role=="user")Color(0xFF3B3028)else CardBg,shape=RoundedCornerShape(14.dp)){
+                    Surface(color=if(line.role=="user")Wine else CardBg,shape=RoundedCornerShape(14.dp)){
                         Column(Modifier.fillMaxWidth().padding(11.dp)){
                             Text(if(line.role=="user")"TU" else "ALFRED",color=Copper,style=MaterialTheme.typography.labelSmall)
                             Text(line.text,color=Ivory)
@@ -528,15 +772,19 @@ private fun DiscussionScreen(
                 }
                 if(s.busy)item{Text("Alfred sta riflettendo…",color=Copper)}
             }
-            OutlinedTextField(
-                value=question,onValueChange={question=it},modifier=Modifier.fillMaxWidth(),
-                label={Text("Quale aspetto vuoi discutere?")},
-                placeholder={Text("Ad esempio: il finale mi ha lasciato perplesso perché…")},
-                maxLines=3
-            )
+            Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                OutlinedTextField(
+                    value=question,onValueChange={question=it},modifier=Modifier.weight(1f),
+                    label={Text("Quale aspetto vuoi discutere?")},
+                    placeholder={Text("Racconta la scena o detta il tuo pensiero…")},
+                    maxLines=3
+                )
+                VoiceDictationButton(text=question,onTextChange={question=it},enabled=s.ready&&!s.busy)
+            }
+            Text("Puoi scrivere o dettare. Controlla la trascrizione prima di inviarla.",color=Muted,style=MaterialTheme.typography.labelSmall)
             Button(
                 onClick={selected?.let{onSend(it.id,question);question=""}},
-                enabled=selected!=null&&s.ready&&!s.busy,
+                enabled=selected!=null&&s.ready&&!s.busy&&question.isNotBlank(),
                 modifier=Modifier.fillMaxWidth().padding(top=7.dp)
             ){Text("Discuti con Alfred")}
         }
@@ -580,7 +828,7 @@ private fun CourseScreen(s:AiUiState,onComplete:(String)->Unit,modifier:Modifier
                 Card(
                     modifier=Modifier.fillMaxWidth().clickable{activeLesson=lesson},
                     colors=CardDefaults.cardColors(containerColor=CardBg),
-                    shape=RoundedCornerShape(15.dp)
+                    shape=RoundedCornerShape(12.dp)
                 ){
                     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){
@@ -783,7 +1031,7 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
 @Composable
 private fun SettingsScreen(
     s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Unit,download:()->Unit,load:()->Unit,
-    online:(Boolean)->Unit,onBack:()->Unit,modifier:Modifier
+    online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,modifier:Modifier
 ){
     Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
@@ -837,6 +1085,9 @@ private fun SettingsScreen(
                 Text("Il token è facoltativo. Senza token, l'Archivio cerca tramite Wikidata e Wikipedia; per lo streaming viene aperta la ricerca aggiornata su JustWatch Italia.",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
         }
-        Text("Archivio, appunti, pareri, progressi del corso e chat sono conservati localmente sul telefono. Le richieste online inviano dati solo ai servizi necessari quando la modalità online è attiva.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth()){
+            Text("Rivedi l'introduzione di Alfred")
+        }
+        Text("Archivio, appunti, pareri, progressi del corso e chat sono conservati localmente sul telefono. La dettatura usa il servizio vocale di Android: il testo riconosciuto viene inserito nel campo di scrittura e puoi correggerlo prima dell'invio.",color=Muted,style=MaterialTheme.typography.bodySmall)
     }
 }
