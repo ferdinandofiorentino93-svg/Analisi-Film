@@ -1,5 +1,12 @@
 # Alfred — Android
 
+## Versione 0.9.0
+- Dettatura vocale in chat e nella discussione dei film tramite il servizio Android SpeechRecognizer.
+- Trascrizione in italiano inserita nel campo di testo, modificabile prima dell'invio; riconoscimento on-device quando disponibile, con ripiego sul servizio vocale di sistema.
+- Richiesta del permesso microfono solo quando l'utente avvia la dettatura; l'app non conserva registrazioni audio.
+- Introduzione guidata al primo avvio, con avanzamento e possibilità di saltare; può essere riaperta dalle Impostazioni.
+- Rinnovo del tema grafico in stile cinema classico/noir: antracite, avorio, oro smorzato, accento bordeaux e tipografia serif per i titoli.
+
 ## Versione 0.8.0
 - Dialogo cinematografico meno compiacente: Alfred valuta le tesi dell'utente e non dà ragione in automatico.
 - Analisi più propositive: spiega il rapporto tra scelte formali ed effetto sullo spettatore, propone letture alternative e dettagli da osservare.
