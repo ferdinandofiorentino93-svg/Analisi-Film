@@ -1441,28 +1441,49 @@ private fun FilmSearchDialog(
     onDismiss:()->Unit
 ){
     var query by remember{mutableStateOf("")}
+    var typeFilter by remember{mutableStateOf("Tutti")}
+    val visibleResults=s.filmSearchResults.filter{film->
+        when(typeFilter){
+            "Film"->film.mediaType!="tv"
+            "Serie"->film.mediaType=="tv"
+            else->true
+        }
+    }
     val uriHandler=LocalUriHandler.current
     AlertDialog(
         onDismissRequest=onDismiss,
         containerColor=CardBg,
         title={
             Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text("Cerca un film da aggiungere",color=Copper)
-                Text("Alfred consulta più cataloghi online. Verifica titolo e anno prima di aggiungere il film; il tuo parere resterà separato.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                Text("Cerca un film o una serie",color=Copper)
+                Text("Alfred consulta i cataloghi di film e serie. Verifica titolo e anno prima di aggiungere il titolo alla tua Cineteca.",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
         },
         text={
             Column(Modifier.heightIn(max=570.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                 OutlinedTextField(
                     value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),
-                    singleLine=true,label={Text("Titolo del film")},
+                    singleLine=true,label={Text("Titolo del film o della serie")},
                     placeholder={Text("Titolo italiano o originale")}
                 )
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    listOf("Tutti","Film","Serie").forEach{option->
+                        FilterChip(
+                            selected=typeFilter==option,
+                            onClick={typeFilter=option},
+                            label={Text(option)},
+                            colors=FilterChipDefaults.filterChipColors(
+                                selectedContainerColor=Wine,
+                                selectedLabelColor=Ivory
+                            )
+                        )
+                    }
+                }
                 Button(
                     onClick={onSearch(query)},
                     enabled=query.isNotBlank()&&!s.filmSearchLoading,
                     modifier=Modifier.fillMaxWidth()
-                ){Text(if(s.filmSearchLoading)"Cerco su Internet…" else "Cerca film")}
+                ){Text(if(s.filmSearchLoading)"Cerco su Internet…" else "Cerca titoli")}
                 if(s.filmSearchLoading)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Copper)
                 s.filmSearchError?.let{Text(it,color=if(it.contains("aggiunto"))Color(0xFF8FD2A4)else Color(0xFFFFB38A),style=MaterialTheme.typography.bodySmall)}
                 if(!s.filmSearchLoading && s.filmSearchError!=null && !s.filmSearchError!!.contains("aggiunto",true) && !s.filmSearchError!!.contains("già presente",true) && query.isNotBlank()){
@@ -1475,21 +1496,25 @@ private fun FilmSearchDialog(
                     verticalArrangement=Arrangement.spacedBy(8.dp),
                     contentPadding=PaddingValues(bottom=5.dp)
                 ){
-                    items(s.filmSearchResults,key={it.id}){film->
+                    items(visibleResults,key={it.id}){film->
                         Card(colors=CardDefaults.cardColors(containerColor=Night),shape=RoundedCornerShape(10.dp)){
                             Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                Text(if(film.mediaType=="tv")"SERIE" else "FILM",color=Copper,style=MaterialTheme.typography.labelSmall)
                                 Text(
                                     if(film.year.isBlank())film.title else "${film.title} (${film.year})",
                                     color=Ivory,fontWeight=FontWeight.Bold
                                 )
                                 if(film.originalTitle.isNotBlank()&&film.originalTitle!=film.title)Text("Titolo originale: ${film.originalTitle}",color=Muted,style=MaterialTheme.typography.bodySmall)
-                                if(film.director.isNotBlank())Text("Regia: ${film.director}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                                if(film.director.isNotBlank())Text(
+                                    (if(film.mediaType=="tv")"Creatori: " else "Regia: ")+film.director,
+                                    color=Muted,style=MaterialTheme.typography.bodySmall
+                                )
                                 if(film.overview.isNotBlank())Text(film.overview,color=Ivory.copy(alpha=.8f),style=MaterialTheme.typography.bodySmall,maxLines=4,overflow=TextOverflow.Ellipsis)
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     TextButton(onClick={runCatching{uriHandler.openUri(film.sourceUrl)}}){Text("Fonte")}
                                     Spacer(Modifier.weight(1f))
                                     Button(onClick={onAddFilm(film)},enabled=!s.filmSearchLoading){
-                                        Text("Aggiungi tra i visti")
+                                        Text("Aggiungi alla Cineteca")
                                     }
                                 }
                             }
@@ -1775,6 +1800,7 @@ private fun NoteGroupCard(
 @Composable
 private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmEntry)->Unit){
     var title by remember(initial?.id){mutableStateOf(initial?.title.orEmpty())}
+    var mediaType by remember(initial?.id){mutableStateOf(initial?.mediaType ?: "movie")}
     var year by remember(initial?.id){mutableStateOf(initial?.year.orEmpty())}
     var director by remember(initial?.id){mutableStateOf(initial?.director.orEmpty())}
     var opinion by remember(initial?.id){mutableStateOf(initial?.opinion.orEmpty())}
@@ -1787,10 +1813,24 @@ private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmE
         title={Text(if(initial==null)"Aggiungi alla cineteca" else "Modifica scheda",color=Copper)},
         text={
             Column(Modifier.heightIn(max=530.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
-                OutlinedTextField(value=title,onValueChange={title=it},label={Text("Titolo del film *")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(value=title,onValueChange={title=it},label={Text("Titolo del film o della serie *")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    FilterChip(
+                        selected=mediaType=="movie",
+                        onClick={mediaType="movie"},
+                        label={Text("Film")},
+                        colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Wine,selectedLabelColor=Ivory)
+                    )
+                    FilterChip(
+                        selected=mediaType=="tv",
+                        onClick={mediaType="tv"},
+                        label={Text("Serie")},
+                        colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Wine,selectedLabelColor=Ivory)
+                    )
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedTextField(value=year,onValueChange={year=it},label={Text("Anno")},modifier=Modifier.weight(1f),singleLine=true)
-                    OutlinedTextField(value=director,onValueChange={director=it},label={Text("Regia")},modifier=Modifier.weight(2f),singleLine=true)
+                    OutlinedTextField(value=director,onValueChange={director=it},label={Text(if(mediaType=="tv")"Creatori" else "Regia")},modifier=Modifier.weight(2f),singleLine=true)
                 }
                 Text("Il tuo parere",color=Copper,fontWeight=FontWeight.SemiBold)
                 OutlinedTextField(value=opinion,onValueChange={opinion=it},modifier=Modifier.fillMaxWidth(),minLines=3,label={Text("Cosa ne pensi? Cosa ti ha colpito?")})
@@ -1813,7 +1853,7 @@ private fun FilmEditorDialog(initial:FilmEntry?,onDismiss:()->Unit,onSave:(FilmE
         confirmButton={Button(onClick={
             if(title.isNotBlank())onSave(FilmEntry(
                 id=initial?.id ?: UUID.randomUUID().toString(),
-                title=title,year=year,director=director,opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt
+                title=title,mediaType=mediaType,year=year,director=director,opinion=opinion,notes=notes,rating=rating,watchedAt=watchedAt
             ))
         },enabled=title.isNotBlank()){Text("Salva")}},
         dismissButton={TextButton(onClick=onDismiss){Text("Annulla")}}
