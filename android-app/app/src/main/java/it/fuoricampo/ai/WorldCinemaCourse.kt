@@ -10,7 +10,8 @@ private data class CinemaNationalLessonSpec(
     val keyTerm:String,
     val keyDefinition:String,
     val focus:String,
-    val explanation:String
+    val explanation:String,
+    val referenceNote:String
 )
 
 data class CinemaCountryPath(
@@ -64,7 +65,8 @@ private fun nationalLesson(
             LessonSection("1. Coordinate storiche e produttive",spec.context),
             LessonSection("2. Autori, opere e snodi",spec.works),
             LessonSection("3. Forme e linguaggio",spec.language),
-            LessonSection("4. Una traccia per l'analisi","Non fermarti all'etichetta del movimento o al nome del regista. Scegli una sequenza e osserva come spazio, corpi, durata, inquadratura, montaggio e suono costruiscono il rapporto tra opera e contesto. Distingui sempre ciò che il film mostra da ciò che la tua interpretazione aggiunge.")
+            LessonSection("4. Un riferimento da ricordare",spec.referenceNote),
+            LessonSection("5. Una traccia per l'analisi","Non fermarti all'etichetta del movimento o al nome del regista. Scegli una sequenza e osserva come spazio, corpi, durata, inquadratura, montaggio e suono costruiscono il rapporto tra opera e contesto. Distingui sempre ciò che il film mostra da ciò che la tua interpretazione aggiunge.")
         ),
         terms=listOf(
             LessonTerm(spec.keyTerm,spec.keyDefinition),
@@ -108,8 +110,9 @@ private fun lesson(
     keyTerm:String,
     keyDefinition:String,
     focus:String,
-    explanation:String
-)=CinemaNationalLessonSpec(title,subtitle,context,works,language,exercise,keyTerm,keyDefinition,focus,explanation)
+    explanation:String,
+    referenceNote:String
+)=CinemaNationalLessonSpec(title,subtitle,context,works,language,exercise,keyTerm,keyDefinition,focus,explanation,referenceNote)
 
 object WorldCinemaCourse{
     val regions=listOf(
