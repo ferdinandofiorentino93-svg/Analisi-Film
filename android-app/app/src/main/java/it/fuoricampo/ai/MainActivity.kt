@@ -219,8 +219,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     )
                     tab==3->DiscussionScreen(
                         state,discussionFilmId,{filmId->
-                            vm.openOrCreateFilmDialogue(filmId)
-                            discussionFilmId=filmId
+                            if(!state.busy){
+                                vm.openOrCreateFilmDialogue(filmId)
+                                discussionFilmId=filmId
+                            }
                         },onSend={id,q->vm.discussFilm(id,q)},
                         sessionTitle=state.dialogueSessions.firstOrNull{it.id==state.activeDialogueSessionId}?.title ?: "Analisi del film",
                         onBack={dialogueHub=true},
