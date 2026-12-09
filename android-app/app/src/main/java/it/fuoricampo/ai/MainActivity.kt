@@ -275,6 +275,44 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
 }
 
 @Composable
+private fun NoirPageHeader(
+    eyebrow:String,
+    title:String,
+    subtitle:String,
+    modifier:Modifier=Modifier,
+    stamp:String="01"
+){
+    Surface(
+        modifier=modifier,
+        color=CardBg.copy(alpha=.88f),
+        shape=RoundedCornerShape(9.dp),
+        border=BorderStroke(1.dp,FineLine.copy(alpha=.9f))
+    ){
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal=11.dp,vertical=10.dp),
+            verticalAlignment=Alignment.CenterVertically
+        ){
+            Box(
+                Modifier.width(3.dp).height(48.dp)
+                    .background(Brush.verticalGradient(listOf(Copper,Wine)))
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(eyebrow,color=Copper,style=MaterialTheme.typography.labelSmall)
+                Text(title,color=Ivory,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(subtitle,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(5.dp))
+            Text(
+                stamp,
+                color=Copper.copy(alpha=.22f),
+                style=MaterialTheme.typography.headlineLarge.copy(fontFamily=FontFamily.Serif,fontSize=34.sp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun CinemaBackdrop(modifier:Modifier=Modifier){
     Canvas(modifier.fillMaxSize()){
         drawRect(brush=Brush.verticalGradient(listOf(Color(0xFF17151A),Night,Color(0xFF111116))))
@@ -302,10 +340,13 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
             horizontalArrangement=Arrangement.SpaceBetween,
             verticalAlignment=Alignment.CenterVertically
         ){
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text("La conversazione",color=Copper,style=MaterialTheme.typography.titleLarge)
-                Text("Idee, linguaggio e storia del cinema.",style=MaterialTheme.typography.bodySmall,color=Muted)
-            }
+            NoirPageHeader(
+                "CABINA DI PROIEZIONE / 01",
+                "La conversazione",
+                "Idee, linguaggio e storia del cinema.",
+                Modifier.weight(1f),
+                "A"
+            )
             IconButton(onClick=clear){
                 Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
             }
@@ -681,12 +722,19 @@ private fun ArchiveScreen(
     var search by remember{mutableStateOf("")}
     val films=s.films.filter{it.title.contains(search,true)||it.director.contains(search,true)}
     Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=12.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){
-                Text("La tua cineteca",color=Copper,style=MaterialTheme.typography.titleLarge)
-                Text("${s.films.size} film conservati su questo dispositivo",color=Muted,style=MaterialTheme.typography.bodySmall)
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            NoirPageHeader(
+                "ARCHIVIO PRIVATO / 02",
+                "La tua cineteca",
+                "${s.films.size} film conservati su questo dispositivo",
+                Modifier.fillMaxWidth(),
+                "02"
+            )
+            Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){
+                Icon(Icons.Default.Add,contentDescription=null)
+                Spacer(Modifier.width(7.dp))
+                Text("Cerca film online")
             }
-            Button(onClick=onAdd){Icon(Icons.Default.Add,contentDescription=null);Spacer(Modifier.width(5.dp));Text("Cerca film online")}
         }
         OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth().padding(vertical=9.dp),singleLine=true,label={Text("Cerca titolo o regista")})
         if(films.isEmpty()){
@@ -695,7 +743,7 @@ private fun ArchiveScreen(
             }
         }else LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=18.dp)){
             items(films,key={it.id}){film->
-                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(12.dp)){
+                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,FineLine)){
                     Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         Row(verticalAlignment=Alignment.Top){
                             Column(Modifier.weight(1f)){
@@ -819,8 +867,13 @@ private fun ViewingNotesScreen(
     )
     val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
     Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=10.dp)){
-        Text("Taccuino di visione",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text("Annota ciò che noti mentre il film scorre. Ogni nota resta collegata al film e al suo timecode.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        NoirPageHeader(
+            "NOTE DI REGIA / 03",
+            "Taccuino di visione",
+            "Annota ciò che noti mentre il film scorre. Ogni nota resta collegata al film e al suo timecode.",
+            Modifier.fillMaxWidth(),
+            "03"
+        )
         Spacer(Modifier.height(9.dp))
         if(s.films.isEmpty()){
             Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
@@ -896,7 +949,7 @@ private fun ViewingNotesScreen(
                 }else{
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp),contentPadding=PaddingValues(bottom=14.dp)){
                         items(film.timeline.sortedBy{it.createdAt},key={it.id}){entry->
-                            Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(12.dp)){
+                            Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,FineLine)){
                                 Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                     Row(verticalAlignment=Alignment.CenterVertically){
                                         Text(entry.timecode.ifBlank{"Senza timecode"},color=Copper,fontWeight=FontWeight.Bold)
@@ -975,10 +1028,12 @@ private fun DiscussionScreen(
     val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
     val uriHandler=LocalUriHandler.current
     Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=9.dp)){
-        Text("Un confronto, non una recensione",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text(
+        NoirPageHeader(
+            "SALA DI ANALISI / 04",
+            "Un confronto, non una recensione",
             "Un'analisi che resta legata al film, ai tuoi appunti e alle tue domande.",
-            color=Muted,style=MaterialTheme.typography.bodySmall
+            Modifier.fillMaxWidth(),
+            "04"
         )
         Spacer(Modifier.height(9.dp))
         if(s.films.isEmpty()){
@@ -1372,8 +1427,13 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
     var title by remember{mutableStateOf("")}
     val uriHandler=LocalUriHandler.current
     Column(modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("Dove posso vedere questo film?",color=Copper,style=MaterialTheme.typography.titleLarge)
-        Text("Cerca la disponibilità in Italia: abbonamento, noleggio o acquisto digitale.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        NoirPageHeader(
+            "SALA / DISTRIBUZIONE / 05",
+            "Dove posso vedere questo film?",
+            "Disponibilità in Italia: abbonamento, noleggio o acquisto digitale.",
+            Modifier.fillMaxWidth(),
+            "05"
+        )
         OutlinedTextField(value=title,onValueChange={title=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Titolo del film")})
         Button(onClick={onSearch(title)},enabled=title.isNotBlank()&&!s.streamingLoading,modifier=Modifier.fillMaxWidth()){
             Text(if(s.streamingLoading)"Cerco le piattaforme…" else "Cerca dove vederlo")
@@ -1384,7 +1444,7 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
             Text("RISULTATI PER ${s.streamingTitle.uppercase()}",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)
             LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)){
                 items(s.streamingResults){source->
-                    Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(10.dp)){
+                    Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,FineLine)){
                         Row(Modifier.fillMaxWidth().clickable{runCatching{uriHandler.openUri(source.url)}}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                 Text(source.title,color=Ivory,fontWeight=FontWeight.SemiBold)
@@ -1410,7 +1470,13 @@ private fun SettingsScreen(
 ){
     Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text("Impostazioni",color=Copper,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+            NoirPageHeader(
+                "SISTEMA / CONFIGURAZIONE",
+                "Impostazioni",
+                "Preferenze, modello locale e fonti.",
+                Modifier.weight(1f),
+                "06"
+            )
             TextButton(onClick=onBack){Text("Fine")}
         }
         Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
