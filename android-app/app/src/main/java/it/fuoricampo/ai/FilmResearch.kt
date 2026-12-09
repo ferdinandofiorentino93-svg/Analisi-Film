@@ -488,9 +488,9 @@ class FilmResearch {
                                 .filter{it.isNotBlank()}.joinToString(", ")
                         val runtime=if(type=="tv"){
                             val episodes=item.optJSONArray("episode_run_time")
-                            episodes?.optInt(0,0)?.takeIf{it>0}?.let{"$it min per episodio"}
-                                ?:item.optInt("number_of_seasons",0).takeIf{it>0}?.let{"$it stagioni"}
-                                .orEmpty()
+                            episodes?.let{data->
+                                (0 until data.length()).map{data.optInt(it)}.firstOrNull{it>0}
+                            }?.let{"$it min per episodio"}.orEmpty()
                         }else{
                             item.optInt("runtime",0).takeIf{it>0}?.let{"$it min"}.orEmpty()
                         }
