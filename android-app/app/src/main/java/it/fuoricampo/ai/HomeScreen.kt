@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
@@ -43,7 +46,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.BitmapFactory
+import java.net.URL
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class DailyFilm(
     val title: String,
@@ -80,6 +87,7 @@ private fun filmOfTheDay(date: LocalDate): DailyFilm {
 @Composable
 fun HomeScreen(
     state: AiUiState,
+    tmdbToken: String,
     onOpenArchive: () -> Unit,
     onOpenNotebook: () -> Unit,
     onOpenDialogue: (String) -> Unit,
@@ -112,7 +120,6 @@ fun HomeScreen(
                     "Alfred",
                     color = AlfredPalette.Ivory,
                     style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = FontFamily.Serif,
                         fontSize = 39.sp,
                         lineHeight = 40.sp,
                         fontWeight = FontWeight.Normal
@@ -130,9 +137,11 @@ fun HomeScreen(
                 Text(
                     "Il tuo compagno di cinema",
                     color = AlfredPalette.MutedText,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontStyle = FontStyle.Italic
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 16.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Normal
                     )
                 )
             }
@@ -148,6 +157,7 @@ fun HomeScreen(
 
         DailyFilmHero(
             film = dailyFilm,
+            tmdbToken = tmdbToken,
             onDiscuss = {
                 onOpenDialogue(
                     "Vorrei approfondire " + dailyFilm.title + " (" + dailyFilm.year + ") di " + dailyFilm.director +
@@ -228,7 +238,12 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DailyFilmHero(film: DailyFilm, onDiscuss: () -> Unit, onStreaming: () -> Unit) {
+private fun DailyFilmHero(
+    film: DailyFilm,
+    tmdbToken: String,
+    onDiscuss: () -> Unit,
+    onStreaming: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -253,7 +268,7 @@ private fun DailyFilmHero(film: DailyFilm, onDiscuss: () -> Unit, onStreaming: (
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.Top) {
-                DailyFilmPoster(film, Modifier.weight(0.82f).aspectRatio(0.68f))
+                DailyFilmPoster(film, tmdbToken, Modifier.weight(0.82f).aspectRatio(0.68f))
                 Column(modifier = Modifier.weight(1.18f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(film.title, color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(film.director + " · " + film.year, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.bodySmall)
@@ -283,33 +298,132 @@ private fun DailyFilmHero(film: DailyFilm, onDiscuss: () -> Unit, onStreaming: (
 }
 
 @Composable
-private fun DailyFilmPoster(film: DailyFilm, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(
-            Brush.linearGradient(listOf(Color(0xFF3B171D), Color(0xFF17171C), Color(0xFF08090C)))
-        )
+private fun DailyFilmPoster(
+    film: DailyFilm,
+    tmdbToken: String,
+    modifier: Modifier = Modifier
+) {
+    val posterBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = film.title,
+        key2 = film.year,
+        key3 = tmdbToken
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val center = Offset(size.width * 0.52f, size.height * 0.43f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(AlfredPalette.AntiqueGold.copy(alpha = 0.36f), AlfredPalette.Burgundy.copy(alpha = 0.16f), Color.Transparent),
-                    center = center,
-                    radius = size.minDimension * 0.58f
-                ),
-                radius = size.minDimension * 0.58f,
-                center = center
-            )
-            drawCircle(AlfredPalette.AntiqueGold.copy(alpha = 0.50f), size.minDimension * 0.30f, center, style = Stroke(width = 1.dp.toPx()))
-            drawCircle(AlfredPalette.AntiqueGold.copy(alpha = 0.22f), size.minDimension * 0.22f, center, style = Stroke(width = 1.dp.toPx()))
-            drawLine(AlfredPalette.Ivory.copy(alpha = 0.20f), Offset(size.width * 0.10f, size.height * 0.12f), Offset(size.width * 0.90f, size.height * 0.12f), 1.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(AlfredPalette.Ivory.copy(alpha = 0.18f), Offset(size.width * 0.10f, size.height * 0.88f), Offset(size.width * 0.90f, size.height * 0.88f), 1.dp.toPx(), cap = StrokeCap.Round)
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val posterUrl = FilmResearch().findDailyFilmPoster(
+                    title = film.title,
+                    year = film.year,
+                    tmdbToken = tmdbToken
+                )
+                if (posterUrl.isBlank()) return@runCatching null
+                val connection = URL(posterUrl).openConnection().apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("User-Agent", "Alfred Android")
+                }
+                connection.getInputStream().use { stream ->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }.getOrNull()
         }
-        Column(modifier = Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text("ALFRED", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp))
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF3B171D), Color(0xFF17171C), Color(0xFF08090C))
+                )
+            )
+    ) {
+        if (posterBitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = posterBitmap!!,
+                contentDescription = "Locandina di ${film.title}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.20f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.86f)
+                        )
+                    )
+                )
+            )
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                val center = Offset(size.width * 0.52f, size.height * 0.43f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            AlfredPalette.AntiqueGold.copy(alpha = 0.36f),
+                            AlfredPalette.Burgundy.copy(alpha = 0.16f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = size.minDimension * 0.58f
+                    ),
+                    radius = size.minDimension * 0.58f,
+                    center = center
+                )
+                drawCircle(
+                    AlfredPalette.AntiqueGold.copy(alpha = 0.50f),
+                    size.minDimension * 0.30f,
+                    center,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                drawCircle(
+                    AlfredPalette.AntiqueGold.copy(alpha = 0.22f),
+                    size.minDimension * 0.22f,
+                    center,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                drawLine(
+                    AlfredPalette.Ivory.copy(alpha = 0.20f),
+                    Offset(size.width * 0.10f, size.height * 0.12f),
+                    Offset(size.width * 0.90f, size.height * 0.12f),
+                    1.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    AlfredPalette.Ivory.copy(alpha = 0.18f),
+                    Offset(size.width * 0.10f, size.height * 0.88f),
+                    Offset(size.width * 0.90f, size.height * 0.88f),
+                    1.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize().padding(9.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "ALFRED",
+                color = AlfredPalette.AntiqueGold,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp)
+            )
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(film.title.uppercase(), color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
-                Text(film.year, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    film.title.uppercase(),
+                    color = AlfredPalette.Ivory,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 17.sp
+                )
+                Text(
+                    film.year,
+                    color = AlfredPalette.AntiqueGold,
+                    style = MaterialTheme.typography.labelSmall
+                )
             }
         }
     }
@@ -325,15 +439,15 @@ private fun ResumeCard(title: String, subtitle: String, detail: String, actionLa
     ) {
         Row(modifier = Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             Box(
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(AlfredPalette.Burgundy.copy(alpha = 0.78f)),
+                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(AlfredPalette.Burgundy.copy(alpha = 0.78f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, tint = AlfredPalette.Ivory)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (detail.isNotBlank()) Text(detail, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (detail.isNotBlank()) Text(detail, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Text(actionLabel, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelMedium)
             Icon(Icons.Default.ArrowForward, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(16.dp))
@@ -344,7 +458,7 @@ private fun ResumeCard(title: String, subtitle: String, detail: String, actionLa
 @Composable
 private fun QuickAccessCard(title: String, subtitle: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        modifier = modifier.height(88.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        modifier = modifier.height(96.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
         color = AlfredPalette.Surface,
         shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, AlfredPalette.AntiqueGold.copy(alpha = 0.52f))
@@ -360,7 +474,7 @@ private fun QuickAccessCard(title: String, subtitle: String, icon: ImageVector, 
                 title,
                 color = AlfredPalette.Ivory,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -368,7 +482,7 @@ private fun QuickAccessCard(title: String, subtitle: String, icon: ImageVector, 
                 subtitle,
                 color = AlfredPalette.MutedText,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 8.sp,
+                fontSize = 9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
