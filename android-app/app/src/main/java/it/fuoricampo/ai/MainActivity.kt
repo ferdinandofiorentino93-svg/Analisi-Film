@@ -1226,6 +1226,8 @@ private fun ViewingNotesScreen(
     var timecode by remember{mutableStateOf("")}
     var category by remember{mutableStateOf("Scena / momento")}
     var noteText by remember{mutableStateOf("")}
+    var selectedGroup by remember{mutableStateOf("Tutte")}
+
     val categories=listOf(
         "Scena / momento",
         "Inquadratura e regia",
@@ -1236,27 +1238,101 @@ private fun ViewingNotesScreen(
         "Recitazione e personaggi",
         "Tema / simbolo",
         "Domanda da approfondire",
-        "Reazione personale"
+        "Reazione personale",
+        "Citazione",
+        "Lezione / corso"
     )
     val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
+    val allNotes=s.films.flatMap{film->film.timeline.map{film to it}}
+        .sortedByDescending{it.second.createdAt}
+    fun groupOf(note:FilmNote):String = when{
+        note.category.equals("Citazione",true)->"Citazioni"
+        note.category.contains("lezione",true)->"Lezioni"
+        note.category.contains("domanda",true)||note.category.contains("idea",true)||note.category.contains("reazione",true)->"Idee"
+        else->"Analisi"
+    }
+    val groups=listOf("Analisi","Idee","Citazioni","Lezioni")
+    val groupedNotes=allNotes.filter{selectedGroup=="Tutte"||groupOf(it.second)==selectedGroup}
     Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=10.dp)){
         NoirPageHeader(
             "NOTE DI REGIA / 03",
-            "Taccuino di visione",
-            "Annota ciò che noti mentre il film scorre. Ogni nota resta collegata al film e al suo timecode.",
+            "Taccuino",
+            "Appunti, idee, citazioni e materiali di studio collegati ai tuoi film.",
             Modifier.fillMaxWidth(),
             "03"
         )
-        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            NoteGroupCard(
+                "Analisi",
+                allNotes.count{groupOf(it.second)=="Analisi"},
+                Icons.Default.Movie,
+                selectedGroup=="Analisi",
+                Modifier.weight(1f)
+            ){selectedGroup=if(selectedGroup=="Analisi")"Tutte" else "Analisi"}
+            NoteGroupCard(
+                "Idee",
+                allNotes.count{groupOf(it.second)=="Idee"},
+                Icons.Default.Search,
+                selectedGroup=="Idee",
+                Modifier.weight(1f)
+            ){selectedGroup=if(selectedGroup=="Idee")"Tutte" else "Idee"}
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            NoteGroupCard(
+                "Citazioni",
+                allNotes.count{groupOf(it.second)=="Citazioni"},
+                Icons.Default.Chat,
+                selectedGroup=="Citazioni",
+                Modifier.weight(1f)
+            ){selectedGroup=if(selectedGroup=="Citazioni")"Tutte" else "Citazioni"}
+            NoteGroupCard(
+                "Lezioni",
+                allNotes.count{groupOf(it.second)=="Lezioni"},
+                Icons.Default.School,
+                selectedGroup=="Lezioni",
+                Modifier.weight(1f)
+            ){selectedGroup=if(selectedGroup=="Lezioni")"Tutte" else "Lezioni"}
+        }
+        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=2.dp,bottom=5.dp)){
+            Text(
+                if(selectedGroup=="Tutte")"TUTTI GLI APPUNTI" else selectedGroup.uppercase(),
+                color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.1.sp)
+            )
+            Spacer(Modifier.weight(1f))
+            Text("${groupedNotes.size} salvati",color=Muted,style=MaterialTheme.typography.labelSmall)
+            if(selectedGroup!="Tutte"){
+                TextButton(onClick={selectedGroup="Tutte"},contentPadding=PaddingValues(horizontal=5.dp)){
+                    Text("Mostra tutti",color=Copper,style=MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+
         if(s.films.isEmpty()){
-            Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
-                Text("Per iniziare, aggiungi un film alla cineteca dalla sezione Archivio. Poi potrai selezionarlo qui e prendere appunti durante la visione.",Modifier.padding(15.dp),color=Ivory)
+            Card(
+                colors=CardDefaults.cardColors(containerColor=CardBg),
+                border=BorderStroke(1.dp,FineLine),
+                shape=RoundedCornerShape(10.dp)
+            ){
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Text("La tua raccolta inizia dall'Archivio.",color=Ivory,style=MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Aggiungi un film alla Cineteca per collegare appunti, scene e timecode alla relativa scheda.",
+                        color=Muted,style=MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }else{
             Box{
                 OutlinedButton(onClick={menuOpen=true},modifier=Modifier.fillMaxWidth()){
-                    Text(selected?.let{if(it.year.isBlank())it.title else "${it.title} (${it.year})"} ?: "Scegli un film",modifier=Modifier.weight(1f))
-                    Text("⌄")
+                    Icon(Icons.Default.Movie,contentDescription=null,tint=Copper)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        selected?.let{if(it.year.isBlank())it.title else "${it.title} (${it.year})"} ?: "Scegli un film",
+                        modifier=Modifier.weight(1f),
+                        maxLines=1,
+                        overflow=TextOverflow.Ellipsis
+                    )
+                    Text("⌄",color=Copper)
                 }
                 DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
                     s.films.forEach{film->
@@ -1268,21 +1344,26 @@ private fun ViewingNotesScreen(
                 }
             }
             selected?.let{film->
-                Row(Modifier.fillMaxWidth().padding(top=7.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(
+                    Modifier.fillMaxWidth().padding(top=7.dp),
+                    verticalAlignment=Alignment.CenterVertically
+                ){
                     Text("NUOVA ANNOTAZIONE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.weight(1f))
-                    Text("${film.timeline.size} note salvate",color=Muted,style=MaterialTheme.typography.labelSmall)
+                    Text("${film.timeline.size} note per questo titolo",color=Muted,style=MaterialTheme.typography.labelSmall)
                 }
                 OutlinedTextField(
-                    value=timecode,onValueChange={timecode=it},
+                    value=timecode,
+                    onValueChange={timecode=it},
                     modifier=Modifier.fillMaxWidth().padding(top=5.dp),
-                    singleLine=true,label={Text("Minuto / timecode")},
+                    singleLine=true,
+                    label={Text("Minuto / timecode")},
                     placeholder={Text("Es. 00:42:18 oppure 42:18")}
                 )
                 Box{
                     OutlinedButton(onClick={categoryOpen=true},modifier=Modifier.fillMaxWidth()){
                         Text(category,modifier=Modifier.weight(1f))
-                        Text("⌄")
+                        Text("⌄",color=Copper)
                     }
                     DropdownMenu(expanded=categoryOpen,onDismissRequest={categoryOpen=false}){
                         categories.forEach{value->
@@ -1291,11 +1372,13 @@ private fun ViewingNotesScreen(
                     }
                 }
                 OutlinedTextField(
-                    value=noteText,onValueChange={noteText=it},
+                    value=noteText,
+                    onValueChange={noteText=it},
                     modifier=Modifier.fillMaxWidth(),
-                    minLines=3,maxLines=5,
-                    label={Text("Cosa vuoi ricordare?")},
-                    placeholder={Text("Descrivi prima ciò che hai visto o sentito. Aggiungi un'idea, una domanda o una reazione…")}
+                    minLines=2,
+                    maxLines=4,
+                    label={Text("Cosa vuoi conservare?")},
+                    placeholder={Text("Descrivi una scena, annota un'idea o trascrivi una citazione…")}
                 )
                 Button(
                     onClick={
@@ -1313,28 +1396,88 @@ private fun ViewingNotesScreen(
                         }
                     },
                     enabled=noteText.isNotBlank(),
-                    modifier=Modifier.fillMaxWidth()
-                ){Text("Salva appunto")}
-                Divider(color=Muted.copy(alpha=.35f),modifier=Modifier.padding(vertical=7.dp))
-                Text("APPUNTI DELLA VISIONE",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
-                if(film.timeline.isEmpty()){
-                    Text("Ancora nessun appunto. Durante la visione puoi annotare una scena, un'inquadratura, un suono o una domanda.",color=Muted,style=MaterialTheme.typography.bodySmall)
-                }else{
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp),contentPadding=PaddingValues(bottom=14.dp)){
-                        items(film.timeline.sortedBy{it.createdAt},key={it.id}){entry->
-                            Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,FineLine)){
-                                Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                    Row(verticalAlignment=Alignment.CenterVertically){
-                                        Text(entry.timecode.ifBlank{"Senza timecode"},color=Copper,fontWeight=FontWeight.Bold)
-                                        Text(" · ${entry.category}",color=Muted,style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
-                                        IconButton(onClick={onDelete(film.id,entry.id)}){Icon(Icons.Default.Delete,contentDescription="Elimina appunto",tint=Muted)}
-                                    }
-                                    Text(entry.text,color=Ivory)
+                    modifier=Modifier.fillMaxWidth(),
+                    shape=RoundedCornerShape(10.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=Wine,contentColor=Ivory)
+                ){Text("Salva nel Taccuino")}
+            }
+        }
+        Divider(color=Muted.copy(alpha=.35f),modifier=Modifier.padding(vertical=7.dp))
+        if(groupedNotes.isEmpty()){
+            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
+                Text(
+                    if(allNotes.isEmpty())"Gli appunti salvati compariranno qui."
+                    else "Non ci sono appunti in questa categoria.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+            }
+        }else{
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement=Arrangement.spacedBy(7.dp),
+                contentPadding=PaddingValues(bottom=14.dp)
+            ){
+                items(groupedNotes,key{"${it.first.id}:${it.second.id}"}){
+                    val film=it.first
+                    val entry=it.second
+                    Card(
+                        colors=CardDefaults.cardColors(containerColor=CardBg),
+                        shape=RoundedCornerShape(10.dp),
+                        border=BorderStroke(1.dp,FineLine)
+                    ){
+                        Column(
+                            Modifier.fillMaxWidth().padding(11.dp),
+                            verticalArrangement=Arrangement.spacedBy(4.dp)
+                        ){
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Text(
+                                    groupOf(entry).uppercase(),
+                                    color=Copper,
+                                    style=MaterialTheme.typography.labelSmall.copy(letterSpacing=.8.sp)
+                                )
+                                Spacer(Modifier.weight(1f))
+                                IconButton(onClick={onDelete(film.id,entry.id)},modifier=Modifier.size(34.dp)){
+                                    Icon(Icons.Default.Delete,contentDescription="Elimina appunto",tint=Muted,modifier=Modifier.size(18.dp))
                                 }
                             }
+                            Text(film.title,color=Ivory,fontWeight=FontWeight.SemiBold)
+                            Text(
+                                listOfNotNull(entry.timecode.takeIf{it.isNotBlank()},entry.category).joinToString(" · "),
+                                color=Muted,style=MaterialTheme.typography.bodySmall
+                            )
+                            Text(entry.text,color=Ivory.copy(alpha=.92f),style=MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteGroupCard(
+    title:String,
+    count:Int,
+    icon:ImageVector,
+    selected:Boolean,
+    modifier:Modifier=Modifier,
+    onClick:()->Unit
+){
+    Card(
+        modifier=modifier.height(70.dp).clickable(onClick=onClick),
+        colors=CardDefaults.cardColors(containerColor=if(selected)Wine.copy(alpha=.72f)else CardBg),
+        shape=RoundedCornerShape(10.dp),
+        border=BorderStroke(1.dp,if(selected)Copper else FineLine)
+    ){
+        Row(
+            Modifier.fillMaxSize().padding(horizontal=9.dp,vertical=8.dp),
+            verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(7.dp)
+        ){
+            Icon(icon,contentDescription=null,tint=Copper,modifier=Modifier.size(22.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                Text(title,color=Ivory,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text("$count appunti",color=Muted,style=MaterialTheme.typography.labelSmall)
             }
         }
     }
