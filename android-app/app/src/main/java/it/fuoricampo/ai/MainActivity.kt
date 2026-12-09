@@ -1417,7 +1417,7 @@ private fun ViewingNotesScreen(
                 verticalArrangement=Arrangement.spacedBy(7.dp),
                 contentPadding=PaddingValues(bottom=14.dp)
             ){
-                items(groupedNotes,key{"${it.first.id}:${it.second.id}"}){
+                items(groupedNotes,key={"${it.first.id}:${it.second.id}"}){
                     val film=it.first
                     val entry=it.second
                     Card(
