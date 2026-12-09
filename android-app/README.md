@@ -46,6 +46,7 @@ La famiglia Qwen3 supporta la modalità thinking; LiteRT-LM permette di configur
 - **Discussione con Alfred:** usa anche le annotazioni timecode del taccuino per avviare il confronto.
 - **Scuola di cinema:** lezioni strutturate, glossario, esercizi e verifiche.
 - **Dove vedere un film:** provider italiani tramite TMDB quando è configurato il token, oppure collegamento alla ricerca JustWatch Italia.
+- **Backup locale:** esportazione e ripristino JSON di Cineteca, note, sessioni di Dialogo, progressi del Corso, preferenze, Watchlist e ricerche recenti. Il token TMDB è incluso se presente; il modello AI resta escluso.
 
 ## Dispositivo target
 
@@ -68,7 +69,15 @@ La firma viene letta esclusivamente da variabili d'ambiente: `ALFRED_RELEASE_STO
 
 ## Installazione e aggiornamento
 
-L'identificativo dell'app resta `it.fuoricampo.alfred`. Android consente l'aggiornamento in-place solo se APK installata e nuova APK sono firmate con lo stesso certificato. La chiave debug usata per le build di prova e la futura chiave privata di release sono diverse: non disinstallare una versione già in uso e non installare la release definitiva sopra la debug prima di aver predisposto e verificato il trasferimento dei dati locali. Conservare sempre una copia sicura dei dati prima del passaggio.
+L'identificativo dell'app resta `it.fuoricampo.alfred`. Android consente l'aggiornamento in-place solo se APK installata e nuova APK sono firmate con lo stesso certificato. La firma debug usata per le build di prova è diversa dalla futura firma release.
+
+Per passare dalla versione debug alla prima release:
+1. Nella app debug aprire **Impostazioni → Backup locale → Esporta backup JSON** e conservare il file in un luogo privato.
+2. Installare la release firmata. Poiché i certificati sono diversi, Android non consente l'aggiornamento in-place: occorre disinstallare la debug e installare la release.
+3. Nella release aprire **Impostazioni → Backup locale → Ripristina da backup** e selezionare il file esportato.
+4. Verificare Cineteca, note, progressi, cronologie e Watchlist prima di proseguire.
+
+Il backup contiene anche il token TMDB se salvato: trattalo come un dato riservato. Il modello AI non è incluso e, dopo la disinstallazione, dovrà essere scaricato nuovamente dalle Impostazioni. Per tutti gli aggiornamenti successivi della release, conserva la stessa chiave di firma: non rigenerarla e non perderla.
 
 ## TMDB e ricerca
 
