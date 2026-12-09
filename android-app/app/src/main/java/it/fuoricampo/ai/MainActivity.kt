@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -89,6 +90,43 @@ class MainActivity:ComponentActivity(){
 fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     val state by vm.ui.collectAsStateWithLifecycle()
     val context=LocalContext.current
+
+    val backupExportLauncher=rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ){uri->
+        if(uri!=null){
+            val result=runCatching{
+                val output=context.contentResolver.openOutputStream(uri)
+                    ?: error("Impossibile creare il file di backup.")
+                output.bufferedWriter(Charsets.UTF_8).use{it.write(vm.exportBackup())}
+            }
+            Toast.makeText(
+                context,
+                if(result.isSuccess)"Backup Alfred esportato." else "Esportazione non riuscita: ${result.exceptionOrNull()?.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    val backupImportLauncher=rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ){uri->
+        if(uri!=null){
+            val contentResult=runCatching{
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use{it.readText()}
+                    ?: error("Impossibile leggere il file selezionato.")
+            }
+            val message=contentResult.fold(
+                onSuccess={raw->vm.importBackup(raw)},
+                onFailure={error->"Lettura del backup non riuscita: ${error.message}"}
+            )
+            if(message==null)token=vm.tmdbToken()
+            Toast.makeText(
+                context,
+                message ?: "Backup ripristinato. I dati locali sono stati aggiornati.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
     var input by remember{mutableStateOf("")}
     var tab by remember{mutableIntStateOf(0)}
     var token by remember{mutableStateOf(vm.tmdbToken())}
@@ -133,7 +171,11 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 when{
                     showSettings->SettingsScreen(
                         state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
-                        onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
+                        onBack={showSettings=false},
+                        onTutorial={showSettings=false;showOnboarding=true},
+                        onExportBackup={backupExportLauncher.launch("Alfred-backup.json")},
+                        onImportBackup={backupImportLauncher.launch(arrayOf("application/json","text/*"))},
+                        modifier=Modifier.fillMaxSize()
                     )
                     tab==0->HomeScreen(
                         state,
@@ -3324,8 +3366,10 @@ private fun StreamingScreen(
 @Composable
 private fun SettingsScreen(
     s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Unit,download:()->Unit,load:()->Unit,
-    online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,modifier:Modifier
+    online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,
+    onExportBackup:()->Unit,onImportBackup:()->Unit,modifier:Modifier
 ){
+    var confirmBackupRestore by remember{mutableStateOf(false)}
     Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             NoirPageHeader(
@@ -3383,6 +3427,40 @@ private fun SettingsScreen(
                 Button(onClick=saveToken){Text("Salva token sul dispositivo")}
                 Text("Il token è facoltativo. Senza token, l'Archivio cerca tramite Wikidata e Wikipedia; per lo streaming viene aperta la ricerca aggiornata su JustWatch Italia.",color=Muted,style=MaterialTheme.typography.bodySmall)
             }
+        }
+        Card(colors=CardDefaults.cardColors(containerColor=CardBg)){
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("Backup locale",fontWeight=FontWeight.Bold)
+                Text(
+                    "Esporta o ripristina Cineteca, note, progressi del Corso, conversazioni, preferenze e Watchlist. Il file include anche il token TMDB se salvato: conservalo in un luogo privato.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+                Button(onClick=onExportBackup,modifier=Modifier.fillMaxWidth()){
+                    Text("Esporta backup JSON")
+                }
+                OutlinedButton(
+                    onClick={confirmBackupRestore=true},
+                    modifier=Modifier.fillMaxWidth()
+                ){
+                    Text("Ripristina da backup")
+                }
+            }
+        }
+        if(confirmBackupRestore){
+            AlertDialog(
+                onDismissRequest={confirmBackupRestore=false},
+                title={Text("Ripristinare un backup?")},
+                text={Text("Il ripristino sostituisce i dati Alfred presenti sul telefono con quelli contenuti nel file scelto. Esporta prima un backup corrente per sicurezza.")},
+                confirmButton={
+                    TextButton(onClick={
+                        confirmBackupRestore=false
+                        onImportBackup()
+                    }){Text("Scegli file")}
+                },
+                dismissButton={
+                    TextButton(onClick={confirmBackupRestore=false}){Text("Annulla")}
+                }
+            )
         }
         OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth()){
             Text("Rivedi l'introduzione di Alfred")
