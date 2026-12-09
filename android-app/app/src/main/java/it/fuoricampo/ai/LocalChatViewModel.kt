@@ -583,7 +583,12 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                     country=enriched.country,
                     synopsis=enriched.overview,
                     posterUrl=enriched.posterUrl,
-                    sourceUrl=enriched.sourceUrl
+                    sourceUrl=enriched.sourceUrl,
+                    catalogId=enriched.id,
+                    runtimeLabel=enriched.runtimeLabel,
+                    seasonCount=enriched.seasonCount,
+                    episodeCount=enriched.episodeCount,
+                    seriesStatus=enriched.seriesStatus
                 )
                 main{
                     saveFilm(film)
@@ -611,6 +616,56 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     fun deleteFilmNote(filmId:String,noteId:String){
         val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
         saveFilm(film.copy(timeline=film.timeline.filterNot{it.id==noteId}))
+    }
+
+    fun addStreamingTitleToArchive(detail:StreamingTitleDetail):Boolean{
+        val title=detail.title.trim()
+        if(title.isBlank())return false
+        val existing=_ui.value.films.firstOrNull{film->
+            (detail.catalogId.isNotBlank()&&film.catalogId==detail.catalogId) ||
+                (film.mediaType==detail.mediaType&&film.title.equals(title,true)&&
+                    (film.year.isBlank()||detail.year.isBlank()||film.year==detail.year))
+        }
+        val catalogPath=if(detail.mediaType=="tv")"tv" else "movie"
+        val updated=if(existing!=null){
+            existing.copy(
+                title=title,
+                mediaType=detail.mediaType,
+                year=detail.year.ifBlank{existing.year},
+                director=detail.creators.ifBlank{existing.director},
+                genres=detail.genres.ifBlank{existing.genres},
+                country=detail.country.ifBlank{existing.country},
+                synopsis=detail.overview.ifBlank{existing.synopsis},
+                posterUrl=detail.posterUrl.ifBlank{existing.posterUrl},
+                sourceUrl="https://www.themoviedb.org/$catalogPath/${detail.id}",
+                catalogId=detail.catalogId.ifBlank{existing.catalogId},
+                runtimeLabel=detail.runtimeLabel.ifBlank{existing.runtimeLabel},
+                seasonCount=detail.seasonCount.takeIf{it>0}?:existing.seasonCount,
+                episodeCount=detail.episodeCount.takeIf{it>0}?:existing.episodeCount,
+                seriesStatus=detail.seriesStatus.ifBlank{existing.seriesStatus}
+            )
+        }else{
+            FilmEntry(
+                id=UUID.randomUUID().toString(),
+                title=title,
+                mediaType=detail.mediaType,
+                year=detail.year,
+                director=detail.creators,
+                watchedAt="",
+                genres=detail.genres,
+                country=detail.country,
+                synopsis=detail.overview,
+                posterUrl=detail.posterUrl,
+                sourceUrl="https://www.themoviedb.org/$catalogPath/${detail.id}",
+                catalogId=detail.catalogId,
+                runtimeLabel=detail.runtimeLabel,
+                seasonCount=detail.seasonCount,
+                episodeCount=detail.episodeCount,
+                seriesStatus=detail.seriesStatus
+            )
+        }
+        saveFilm(updated)
+        return existing==null
     }
 
     fun saveFilm(film:FilmEntry){
@@ -939,6 +994,11 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 synopsis=o.optString("synopsis"),
                 posterUrl=o.optString("posterUrl"),
                 sourceUrl=o.optString("sourceUrl"),
+                catalogId=o.optString("catalogId"),
+                runtimeLabel=o.optString("runtimeLabel"),
+                seasonCount=o.optInt("seasonCount"),
+                episodeCount=o.optInt("episodeCount"),
+                seriesStatus=o.optString("seriesStatus"),
                 timeline=(o.optJSONArray("timeline") ?: JSONArray()).let{notes->
                     (0 until notes.length()).mapNotNull{j->
                         val n=notes.optJSONObject(j) ?: return@mapNotNull null
@@ -957,6 +1017,9 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt)
                 .put("genres",f.genres).put("country",f.country).put("synopsis",f.synopsis)
                 .put("posterUrl",f.posterUrl).put("sourceUrl",f.sourceUrl)
+                .put("catalogId",f.catalogId).put("runtimeLabel",f.runtimeLabel)
+                .put("seasonCount",f.seasonCount).put("episodeCount",f.episodeCount)
+                .put("seriesStatus",f.seriesStatus)
                 .put("timeline",JSONArray().apply{
                     f.timeline.forEach{n->
                         put(JSONObject().put("id",n.id).put("timecode",n.timecode).put("category",n.category).put("text",n.text).put("createdAt",n.createdAt))
