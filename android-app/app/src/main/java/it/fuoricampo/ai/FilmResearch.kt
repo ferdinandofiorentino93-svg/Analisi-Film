@@ -396,6 +396,17 @@ class FilmResearch {
                 val original=if(isSeries)item.optString("original_name").ifBlank{result.originalTitle}
                     else item.optString("original_title").ifBlank{result.originalTitle}
                 val release=if(isSeries)item.optString("first_air_date") else item.optString("release_date")
+                val runtimeLabel=if(isSeries){
+                    val episodeTimes=item.optJSONArray("episode_run_time")
+                    episodeTimes?.let{times->
+                        (0 until times.length()).map{times.optInt(it)}.firstOrNull{it>0}
+                    }?.let{"$it min per episodio"}.orEmpty()
+                }else{
+                    item.optInt("runtime",0).takeIf{it>0}?.let{"$it min"}.orEmpty()
+                }
+                val seasonCount=if(isSeries)item.optInt("number_of_seasons",0)else 0
+                val episodeCount=if(isSeries)item.optInt("number_of_episodes",0)else 0
+                val seriesStatus=if(isSeries)item.optString("status")else ""
                 result.copy(
                     title=title,
                     originalTitle=original,
@@ -406,6 +417,10 @@ class FilmResearch {
                     overview=item.optString("overview").ifBlank{result.overview},
                     posterUrl=item.optString("poster_path").takeIf{it.isNotBlank()&&it!="null"}
                         ?.let{"https://image.tmdb.org/t/p/w500$it"}?:result.posterUrl,
+                    runtimeLabel=runtimeLabel,
+                    seasonCount=seasonCount,
+                    episodeCount=episodeCount,
+                    seriesStatus=seriesStatus,
                     sourceUrl="https://www.themoviedb.org/$path/$id"
                 )
             }
@@ -456,6 +471,7 @@ class FilmResearch {
                 overview=searchRow.optString("overview"),
                 posterUrl=posterValue.takeIf{it.isNotBlank()&&it!="null"}
                     ?.let{"https://image.tmdb.org/t/p/w500$it"}.orEmpty(),
+                catalogId="tmdb:$type:$id",
                 rating=searchRow.optDouble("vote_average",0.0)
             )
 
@@ -481,6 +497,40 @@ class FilmResearch {
                         val fullTitle=if(type=="tv")item.optString("name") else item.optString("title")
                         val fullOriginal=if(type=="tv")item.optString("original_name") else item.optString("original_title")
                         val fullDate=if(type=="tv")item.optString("first_air_date") else item.optString("release_date")
+                        val creators=if(type=="tv"){
+                            val rows=item.optJSONArray("created_by")
+                            rows?.let{data->
+                                (0 until data.length()).mapNotNull{data.optJSONObject(it)?.optString("name")?.takeIf{n->n.isNotBlank()}}
+                                    .distinct().joinToString(", ")
+                            }.orEmpty()
+                        }else{
+                            val crew=item.optJSONObject("credits")?.optJSONArray("crew")
+                            crew?.let{data->
+                                (0 until data.length()).mapNotNull{index->
+                                    val person=data.optJSONObject(index)?:return@mapNotNull null
+                                    if(person.optString("job")=="Director")person.optString("name").takeIf{it.isNotBlank()} else null
+                                }.firstOrNull().orEmpty()
+                            }.orEmpty()
+                        }
+                        val country=if(type=="tv"){
+                            val origins=item.optJSONArray("origin_country")
+                            origins?.let{data->
+                                (0 until data.length()).mapNotNull{index->
+                                    val code=data.optString(index)
+                                    code.takeIf{it.isNotBlank()}?.let{Locale("",it).getDisplayCountry(Locale.ITALIAN)}
+                                        ?.takeIf{it.isNotBlank()}
+                                }.joinToString(", ")
+                            }.orEmpty()
+                        }else{
+                            val countries=item.optJSONArray("production_countries")
+                            countries?.let{data->
+                                (0 until data.length()).mapNotNull{data.optJSONObject(it)?.optString("name")?.takeIf{n->n.isNotBlank()}}
+                                    .joinToString(", ")
+                            }.orEmpty()
+                        }
+                        val seasonCount=if(type=="tv")item.optInt("number_of_seasons",0)else 0
+                        val episodeCount=if(type=="tv")item.optInt("number_of_episodes",0)else 0
+                        val seriesStatus=if(type=="tv")item.optString("status")else ""
                         detail=detail.copy(
                             title=fullTitle.ifBlank{detail.title},
                             originalTitle=fullOriginal.ifBlank{detail.originalTitle},
@@ -489,8 +539,13 @@ class FilmResearch {
                             posterUrl=item.optString("poster_path").takeIf{it.isNotBlank()&&it!="null"}
                                 ?.let{"https://image.tmdb.org/t/p/w500$it"}?:detail.posterUrl,
                             genres=genreText,
+                            country=country,
+                            creators=creators,
                             rating=item.optDouble("vote_average",detail.rating),
-                            runtimeLabel=runtime
+                            runtimeLabel=runtime,
+                            seasonCount=seasonCount,
+                            episodeCount=episodeCount,
+                            seriesStatus=seriesStatus
                         )
                     }
                 }
