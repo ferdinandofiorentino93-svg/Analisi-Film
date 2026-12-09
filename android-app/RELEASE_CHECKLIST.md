@@ -48,12 +48,16 @@ Dopo la configurazione, avviare manualmente **Actions → Build Alfred Android A
 
 Android installa un aggiornamento sopra un'app esistente solo quando la nuova APK usa lo stesso certificato di firma. La APK debug di test e la APK release firmata con una nuova chiave hanno certificati differenti: non tentare un aggiornamento in-place.
 
-Prima della prima installazione release su un dispositivo che contiene già dati Alfred:
-- verificare un percorso affidabile di esportazione e ripristino di archivio, note, sessioni di Dialogo e progressi del Corso;
-- non disinstallare la versione già presente e non cancellarne i dati finché la migrazione non è stata verificata;
-- verificare che una seconda installazione della stessa release firmata aggiorni correttamente la prima senza perdere i dati.
+Alfred include **Impostazioni → Backup locale** con esportazione e ripristino JSON. Il backup contiene i due archivi SharedPreferences dell'app: Cineteca, note, sessioni di Dialogo, progressi del Corso, preferenze, Watchlist e ricerche recenti. Include anche il token TMDB se salvato; il file va conservato in modo privato. Il modello AI non è incluso.
 
-Il modello locale non è incluso nell'APK e può essere scaricato di nuovo; non è necessario inserirlo nel backup dei dati personali.
+Prima della prima installazione release su un dispositivo che contiene già dati Alfred:
+- esportare il backup dalla versione attualmente installata e verificare che il file JSON sia stato creato;
+- conservare il file al di fuori dell'app, in un luogo sicuro;
+- per il passaggio debug → release, disinstallare la debug solo dopo l'esportazione, installare la release firmata e ripristinare il JSON;
+- verificare conteggio e contenuto della Cineteca, note, sessioni, lezioni completate e Watchlist;
+- installare una seconda build con la stessa chiave release e verificare l'aggiornamento in-place senza perdita dei dati.
+
+Il modello locale non è incluso nell'APK e, dopo la disinstallazione della debug, dovrà essere scaricato nuovamente.
 
 ## Verifica funzionale sul Galaxy A35
 
@@ -68,6 +72,7 @@ Eseguire i test sul dispositivo reale, con una installazione pulita e una verifi
 - [ ] Modello locale: download, caricamento GPU e ripiego CPU quando necessario; invio e ricezione di più messaggi.
 - [ ] Dettatura: richiesta del permesso al momento dell'uso, trascrizione e annullamento.
 - [ ] Impostazioni: preferenza online/offline e token TMDB salvati sul dispositivo.
+- [ ] Backup locale: esportazione JSON, verifica del file e ripristino su installazione release, controllando Cineteca, note, Dialogo, Corso e Watchlist.
 - [ ] Streaming: gestione di rete assente, ricerca vuota, dati provider non disponibili e collegamenti JustWatch.
 - [ ] Layout con caratteri di sistema ingranditi, tastiera aperta, rotazione supportata e scrolling delle schermate lunghe.
 - [ ] Chiusura forzata e riapertura dell'app senza perdita di dati.
