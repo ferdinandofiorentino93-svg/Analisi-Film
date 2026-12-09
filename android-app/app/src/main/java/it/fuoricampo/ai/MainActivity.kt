@@ -196,7 +196,6 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         containerColor=Color(0xFF19161B),
                         contentColor=Ivory,
                         tonalElevation=0.dp,
-                        windowInsets=WindowInsets(0,0,0,0)
                     ){
                         val itemColors=NavigationBarItemDefaults.colors(
                             selectedIconColor=Copper,
@@ -323,13 +322,13 @@ private fun CinemaBackdrop(modifier:Modifier=Modifier){
         drawCircle(Color(0xFFD7B77F).copy(alpha=.055f),size.width*.22f,reelCenter,style=androidx.compose.ui.graphics.drawscope.Stroke(width=1.dp.toPx()))
         drawCircle(Color(0xFFD7B77F).copy(alpha=.045f),size.width*.045f,reelCenter)
         repeat(5){i->
-            val angle=(i*72f-90f)*Math.PI.toFloat()/180f
+            val angle=(i*72.0-90.0)*Math.PI/180.0
             val inner=size.width*.075f
             val outer=size.width*.205f
-            val a=Offset(reelCenter.x+kotlin.math.cos(angle)*inner,reelCenter.y+kotlin.math.sin(angle)*inner)
-            val b=Offset(reelCenter.x+kotlin.math.cos(angle)*outer,reelCenter.y+kotlin.math.sin(angle)*outer)
+            val a=Offset(reelCenter.x+kotlin.math.cos(angle).toFloat()*inner,reelCenter.y+kotlin.math.sin(angle).toFloat()*inner)
+            val b=Offset(reelCenter.x+kotlin.math.cos(angle).toFloat()*outer,reelCenter.y+kotlin.math.sin(angle).toFloat()*outer)
             drawLine(Color(0xFFD7B77F).copy(alpha=.075f),a,b,1.dp.toPx())
-            drawCircle(Color(0xFFD7B77F).copy(alpha=.055f),size.width*.033f,Offset(reelCenter.x+kotlin.math.cos(angle)*size.width*.14f,reelCenter.y+kotlin.math.sin(angle)*size.width*.14f))
+            drawCircle(Color(0xFFD7B77F).copy(alpha=.055f),size.width*.033f,Offset(reelCenter.x+kotlin.math.cos(angle).toFloat()*size.width*.14f,reelCenter.y+kotlin.math.sin(angle).toFloat()*size.width*.14f))
         }
 
         // Two perforated film edges and frame divisions.
