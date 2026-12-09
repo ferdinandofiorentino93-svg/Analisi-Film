@@ -11,6 +11,7 @@ data class FilmNote(
 data class FilmSearchResult(
     val id: String,
     val title: String,
+    val mediaType: String = "movie",
     val originalTitle: String = "",
     val year: String = "",
     val director: String = "",
@@ -21,9 +22,35 @@ data class FilmSearchResult(
     val sourceUrl: String = ""
 )
 
+data class StreamingTitleDetail(
+    val id: Int,
+    val title: String,
+    val originalTitle: String = "",
+    val mediaType: String = "movie",
+    val year: String = "",
+    val overview: String = "",
+    val posterUrl: String = "",
+    val genres: String = "",
+    val rating: Double = 0.0,
+    val runtimeLabel: String = ""
+)
+
+data class StreamingLookup(
+    val detail: StreamingTitleDetail? = null,
+    val providers: List<WebSource> = emptyList()
+)
+
+data class CourseNote(
+    val id: String,
+    val lessonId: String,
+    val text: String,
+    val createdAt: String
+)
+
 data class FilmEntry(
     val id: String,
     val title: String,
+    val mediaType: String = "movie",
     val year: String = "",
     val director: String = "",
     val opinion: String = "",
