@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,12 +41,15 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
@@ -56,6 +60,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.UUID
+import java.net.URL
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Night = AlfredPalette.Charcoal
 private val CardBg = AlfredPalette.SurfaceRaised
@@ -638,48 +646,186 @@ private fun ArchiveScreen(
     modifier:Modifier
 ){
     var search by remember{mutableStateOf("")}
-    val films=s.films.filter{it.title.contains(search,true)||it.director.contains(search,true)}
+    var filter by remember{mutableStateOf("Tutti")}
+    val ratedCount=s.films.count{it.rating>0}
+    val noteCount=s.films.count{it.timeline.isNotEmpty()}
+    val matching=s.films.filter{film->
+        search.isBlank() ||
+            film.title.contains(search,true) ||
+            film.director.contains(search,true) ||
+            film.year.contains(search,true) ||
+            film.genres.contains(search,true) ||
+            film.country.contains(search,true)
+    }
+    val films=when(filter){
+        "Valutati"->matching.filter{it.rating>0}
+        "Con appunti"->matching.filter{it.timeline.isNotEmpty()||it.notes.isNotBlank()||it.opinion.isNotBlank()}
+        else->matching
+    }
+
     Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=12.dp)){
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            NoirPageHeader(
-                "ARCHIVIO PRIVATO / 02",
-                "La tua cineteca",
-                "${s.films.size} film conservati su questo dispositivo",
-                Modifier.fillMaxWidth(),
-                "02"
-            )
-            Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){
-                Icon(Icons.Default.Add,contentDescription=null)
-                Spacer(Modifier.width(7.dp))
-                Text("Cerca film online")
+        NoirPageHeader(
+            "ARCHIVIO PRIVATO / 02",
+            "La tua cineteca",
+            "${s.films.size} titoli conservati su questo dispositivo",
+            Modifier.fillMaxWidth(),
+            "02"
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(vertical=7.dp),
+            horizontalArrangement=Arrangement.spacedBy(8.dp)
+        ){
+            ArchiveStat("TITOLI",s.films.size.toString(),Modifier.weight(1f))
+            ArchiveStat("VALUTATI",ratedCount.toString(),Modifier.weight(1f))
+            ArchiveStat("CON APPUNTI",noteCount.toString(),Modifier.weight(1f))
+        }
+        Button(
+            onClick=onAdd,
+            modifier=Modifier.fillMaxWidth(),
+            shape=RoundedCornerShape(11.dp),
+            colors=ButtonDefaults.buttonColors(containerColor=Wine,contentColor=Ivory)
+        ){
+            Icon(Icons.Default.Add,contentDescription=null)
+            Spacer(Modifier.width(7.dp))
+            Text("Aggiungi dalla ricerca online")
+        }
+        OutlinedTextField(
+            value=search,
+            onValueChange={search=it},
+            modifier=Modifier.fillMaxWidth().padding(top=9.dp,bottom=5.dp),
+            singleLine=true,
+            shape=RoundedCornerShape(11.dp),
+            label={Text("Cerca titolo, regista, anno o genere")},
+            leadingIcon={Icon(Icons.Default.Search,contentDescription=null,tint=Copper)}
+        )
+        Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.padding(bottom=9.dp)){
+            listOf("Tutti","Valutati","Con appunti").forEach{option->
+                FilterChip(
+                    selected=filter==option,
+                    onClick={filter=option},
+                    label={Text(option)},
+                    colors=FilterChipDefaults.filterChipColors(
+                        selectedContainerColor=Wine,
+                        selectedLabelColor=Ivory
+                    )
+                )
             }
         }
-        OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth().padding(vertical=9.dp),singleLine=true,label={Text("Cerca titolo o regista")})
         if(films.isEmpty()){
-            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
-                Text(if(s.films.isEmpty())"La cineteca è ancora vuota.\nAggiungi il primo film che hai visto." else "Nessun film corrisponde alla ricerca.",color=Muted)
+            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
+                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)){
+                    Icon(Icons.Default.Movie,contentDescription=null,tint=Copper,modifier=Modifier.size(38.dp))
+                    Text(
+                        when{
+                            s.films.isEmpty()->"La tua cineteca è ancora vuota."
+                            search.isNotBlank()->"Nessun titolo corrisponde alla ricerca."
+                            filter=="Valutati"->"Non hai ancora assegnato valutazioni."
+                            else->"Non ci sono ancora titoli con appunti."
+                        },
+                        color=Ivory,style=MaterialTheme.typography.titleMedium
+                    )
+                    if(s.films.isEmpty()){
+                        Text("Cerca un film e aggiungilo alla tua collezione personale.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick=onAdd){Text("Cerca un film")}
+                    }
+                }
             }
-        }else LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=18.dp)){
-            items(films,key={it.id}){film->
-                Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(10.dp),border=BorderStroke(1.dp,FineLine)){
-                    Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                        Row(verticalAlignment=Alignment.Top){
-                            Column(Modifier.weight(1f)){
-                                Text(film.title,color=Ivory,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                                Text(listOfNotNull(film.year.takeIf{it.isNotBlank()},film.director.takeIf{it.isNotBlank()}).joinToString(" · ").ifBlank{"Dati non inseriti"},color=Muted,style=MaterialTheme.typography.bodySmall)
+        }else{
+            Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(bottom=5.dp)){
+                Text("I TUOI TITOLI",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp))
+                Spacer(Modifier.weight(1f))
+                Text("${films.size} risultati",color=Muted,style=MaterialTheme.typography.labelSmall)
+            }
+            LazyColumn(
+                modifier=Modifier.weight(1f),
+                verticalArrangement=Arrangement.spacedBy(9.dp),
+                contentPadding=PaddingValues(bottom=18.dp)
+            ){
+                items(films,key={it.id}){film->
+                    Card(
+                        colors=CardDefaults.cardColors(containerColor=CardBg),
+                        shape=RoundedCornerShape(11.dp),
+                        border=BorderStroke(1.dp,Copper.copy(alpha=.36f))
+                    ){
+                        Row(
+                            Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment=Alignment.Top,
+                            horizontalArrangement=Arrangement.spacedBy(11.dp)
+                        ){
+                            FilmPosterThumbnail(
+                                film.posterUrl,
+                                film.title,
+                                Modifier.width(76.dp).height(112.dp)
+                            )
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement=Arrangement.spacedBy(4.dp)
+                            ){
+                                Text(
+                                    film.title,
+                                    color=Ivory,
+                                    fontWeight=FontWeight.SemiBold,
+                                    style=MaterialTheme.typography.titleMedium,
+                                    maxLines=2,
+                                    overflow=TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    listOfNotNull(
+                                        film.year.takeIf{it.isNotBlank()},
+                                        film.director.takeIf{it.isNotBlank()}
+                                    ).joinToString(" · ").ifBlank{"Regia e anno da completare"},
+                                    color=Muted,
+                                    style=MaterialTheme.typography.bodySmall,
+                                    maxLines=2,
+                                    overflow=TextOverflow.Ellipsis
+                                )
+                                if(film.rating>0){
+                                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                        Text("★",color=Copper)
+                                        Text("${film.rating}/5",color=Ivory,style=MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                if(film.genres.isNotBlank()||film.country.isNotBlank()){
+                                    Text(
+                                        listOfNotNull(
+                                            film.genres.takeIf{it.isNotBlank()},
+                                            film.country.takeIf{it.isNotBlank()}
+                                        ).joinToString(" · "),
+                                        color=Copper,
+                                        style=MaterialTheme.typography.labelSmall,
+                                        maxLines=2,
+                                        overflow=TextOverflow.Ellipsis
+                                    )
+                                }
+                                if(film.synopsis.isNotBlank()){
+                                    Text(
+                                        film.synopsis,
+                                        color=Ivory.copy(alpha=.78f),
+                                        style=MaterialTheme.typography.bodySmall,
+                                        maxLines=2,
+                                        overflow=TextOverflow.Ellipsis
+                                    )
+                                }
+                                if(film.timeline.isNotEmpty()){
+                                    Text("${film.timeline.size} appunti nel Taccuino",color=Muted,style=MaterialTheme.typography.labelSmall)
+                                }
+                                Row(
+                                    verticalAlignment=Alignment.CenterVertically,
+                                    horizontalArrangement=Arrangement.spacedBy(1.dp)
+                                ){
+                                    TextButton(
+                                        onClick={onDiscuss(film.id)},
+                                        contentPadding=PaddingValues(horizontal=5.dp,vertical=3.dp)
+                                    ){Text("Dialoga",color=Copper,style=MaterialTheme.typography.labelMedium)}
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(onClick={onEdit(film),modifier=Modifier.size(38.dp)){
+                                        Icon(Icons.Default.Edit,contentDescription="Modifica scheda",tint=Copper,modifier=Modifier.size(19.dp))
+                                    }
+                                    IconButton(onClick={onDelete(film.id),modifier=Modifier.size(38.dp)){
+                                        Icon(Icons.Default.Delete,contentDescription="Elimina titolo",tint=Muted,modifier=Modifier.size(19.dp))
+                                    }
+                                }
                             }
-                            if(film.rating>0)Text("★".repeat(film.rating),color=Copper)
-                        }
-                        if(film.genres.isNotBlank() || film.country.isNotBlank())Text(listOfNotNull(film.genres.takeIf{it.isNotBlank()},film.country.takeIf{it.isNotBlank()}).joinToString(" · "),color=Muted,style=MaterialTheme.typography.bodySmall)
-                        if(film.synopsis.isNotBlank())Text(film.synopsis,color=Ivory.copy(alpha=.78f),style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=TextOverflow.Ellipsis)
-                        if(film.opinion.isNotBlank())Text(film.opinion,color=Ivory.copy(alpha=.9f),maxLines=3,overflow=TextOverflow.Ellipsis)
-                        else Text("Parere personale non ancora inserito",color=Copper,style=MaterialTheme.typography.bodySmall)
-                        if(film.timeline.isNotEmpty())Text("${film.timeline.size} appunti nel taccuino",color=Muted,style=MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
-                            TextButton(onClick={onDiscuss(film.id)}){Text("Discuti con Alfred")}
-                            Spacer(Modifier.weight(1f))
-                            IconButton(onClick={onEdit(film)}){Icon(Icons.Default.Edit,contentDescription="Modifica",tint=Copper)}
-                            IconButton(onClick={onDelete(film.id)}){Icon(Icons.Default.Delete,contentDescription="Elimina",tint=Muted)}
                         }
                     }
                 }
@@ -688,6 +834,60 @@ private fun ArchiveScreen(
     }
 }
 
+@Composable
+private fun ArchiveStat(label:String,value:String,modifier:Modifier=Modifier){
+    Surface(
+        modifier=modifier,
+        color=CardBg,
+        shape=RoundedCornerShape(9.dp),
+        border=BorderStroke(1.dp,FineLine)
+    ){
+        Column(Modifier.padding(horizontal=8.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+            Text(value,color=Ivory,style=MaterialTheme.typography.titleLarge)
+            Text(label,color=Muted,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun FilmPosterThumbnail(url:String,title:String,modifier:Modifier=Modifier){
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue=null,key1=url){
+        value=if(url.isBlank())null else withContext(Dispatchers.IO){
+            runCatching{
+                val connection=URL(url).openConnection().apply{
+                    connectTimeout=7000
+                    readTimeout=7000
+                    setRequestProperty("User-Agent","Alfred Android")
+                }
+                connection.getInputStream().use{stream->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
+    Surface(
+        modifier=modifier,
+        color=Ink,
+        shape=RoundedCornerShape(8.dp),
+        border=BorderStroke(1.dp,Copper.copy(alpha=.34f))
+    ){
+        Box(contentAlignment=Alignment.Center){
+            if(bitmap!=null){
+                Image(
+                    bitmap=bitmap!!,
+                    contentDescription="Locandina di $title",
+                    modifier=Modifier.fillMaxSize(),
+                    contentScale=ContentScale.Crop
+                )
+            }else{
+                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Icon(Icons.Default.Movie,contentDescription=null,tint=Copper,modifier=Modifier.size(25.dp))
+                    Text("ALFRED",color=Muted,style=MaterialTheme.typography.labelSmall,letterSpacing=1.sp)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun FilmSearchDialog(
