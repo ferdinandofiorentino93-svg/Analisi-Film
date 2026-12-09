@@ -552,31 +552,33 @@ class FilmResearch {
             }
 
             val providersUrl="https://api.themoviedb.org/3/$type/$id/watch/providers"
-            val providers=client.newCall(
-                Request.Builder().url(providersUrl).header("Authorization","Bearer $tmdbToken").build()
-            ).execute().use{response->
-                if(!response.isSuccessful)return@use emptyList<WebSource>()
-                val italy=JSONObject(response.body?.string().orEmpty())
-                    .optJSONObject("results")?.optJSONObject("IT")
-                    ?:return@use emptyList<WebSource>()
-                val watchLink=italy.optString("link").ifBlank{justWatchUrl}
-                val result=mutableListOf<WebSource>()
-                val categories=listOf(
-                    "free" to "Gratuito",
-                    "ads" to "Gratuito con pubblicità",
-                    "flatrate" to "Incluso in abbonamento",
-                    "rent" to "Noleggio",
-                    "buy" to "Acquisto digitale"
-                )
-                categories.forEach{(key,label)->
-                    val rows=italy.optJSONArray(key)?:return@forEach
-                    for(index in 0 until rows.length()){
-                        val provider=rows.optJSONObject(index)?.optString("provider_name").orEmpty()
-                        if(provider.isNotBlank())result+=WebSource(provider,watchLink,label)
+            val providers=runCatching{
+                client.newCall(
+                    Request.Builder().url(providersUrl).header("Authorization","Bearer $tmdbToken").build()
+                ).execute().use{response->
+                    if(!response.isSuccessful)return@use emptyList<WebSource>()
+                    val italy=JSONObject(response.body?.string().orEmpty())
+                        .optJSONObject("results")?.optJSONObject("IT")
+                        ?:return@use emptyList<WebSource>()
+                    val watchLink=italy.optString("link").ifBlank{justWatchUrl}
+                    val result=mutableListOf<WebSource>()
+                    val categories=listOf(
+                        "free" to "Gratuito",
+                        "ads" to "Gratuito con pubblicità",
+                        "flatrate" to "Incluso in abbonamento",
+                        "rent" to "Noleggio",
+                        "buy" to "Acquisto digitale"
+                    )
+                    categories.forEach{(key,label)->
+                        val rows=italy.optJSONArray(key)?:return@forEach
+                        for(index in 0 until rows.length()){
+                            val provider=rows.optJSONObject(index)?.optString("provider_name").orEmpty()
+                            if(provider.isNotBlank())result+=WebSource(provider,watchLink,label)
+                        }
                     }
+                    result.distinctBy{it.title to it.extract}.take(15)
                 }
-                result.distinctBy{it.title to it.extract}.take(15)
-            }
+            }.getOrDefault(emptyList())
             val providerList=if(providers.isEmpty()){
                 listOf(WebSource(
                     "Verifica su JustWatch Italia",
