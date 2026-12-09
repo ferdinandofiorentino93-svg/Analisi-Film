@@ -17,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -2036,6 +2037,7 @@ private fun StreamingScreen(
     val hasProviderBreakdown=s.streamingResults.any{!it.title.contains("justwatch",true)}
     val filteredResults=s.streamingResults.filter{source->
         when(filter){
+            "Gratuito"->source.extract.contains("gratuito",true)
             "Abbonamento"->source.extract.contains("abbonamento",true)
             "Noleggio"->source.extract.contains("noleggio",true)
             "Acquisto"->source.extract.contains("acquisto",true)
@@ -2122,8 +2124,11 @@ private fun StreamingScreen(
             }
 
             if(hasProviderBreakdown){
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    listOf("Tutti","Abbonamento","Noleggio","Acquisto").forEach{option->
+                Row(
+                    modifier=Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(6.dp)
+                ){
+                    listOf("Tutti","Gratuito","Abbonamento","Noleggio","Acquisto").forEach{option->
                         FilterChip(
                             selected=filter==option,
                             onClick={filter=option},
