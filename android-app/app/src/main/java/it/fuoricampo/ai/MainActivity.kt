@@ -1169,7 +1169,7 @@ private fun ArchiveScreen(
     onSearchConsumed:()->Unit,
     modifier:Modifier
 ){
-    var search by remember(initialSearch){mutableStateOf(initialSearch)}
+    var search by remember{mutableStateOf(initialSearch)}
     LaunchedEffect(initialSearch){
         if(initialSearch.isNotBlank()){
             search=initialSearch
