@@ -2809,7 +2809,7 @@ private fun CourseLessonDialog(
 @Composable
 private fun StreamingScreen(
     s:AiUiState,
-    onSearch:(String)->Unit,
+    onSearch:(String,String)->Unit,
     onDiscuss:(String)->Unit,
     onOpenArchive:()->Unit,
     modifier:Modifier
@@ -2826,6 +2826,7 @@ private fun StreamingScreen(
         mutableStateOf(prefs.getStringSet("recent_searches",emptySet())?.toList().orEmpty())
     }
     var filter by remember{mutableStateOf("Tutti")}
+    var mediaType by remember(s.streamingMediaType){mutableStateOf(s.streamingMediaType)}
     val uriHandler=LocalUriHandler.current
 
     fun persist(key:String,values:List<String>){
@@ -2838,14 +2839,15 @@ private fun StreamingScreen(
             recentSearches=(listOf(clean)+recentSearches.filterNot{it.equals(clean,true)}).take(6)
             persist("recent_searches",recentSearches)
             filter="Tutti"
-            onSearch(clean)
+            onSearch(clean,mediaType)
         }
     }
     val isShowingResults=s.streamingTitle.isNotBlank() || s.streamingLoading || s.streamingError!=null
     val hasProviderBreakdown=s.streamingResults.any{!it.title.contains("justwatch",true)}
     val filteredResults=s.streamingResults.filter{source->
         when(filter){
-            "Gratuito"->source.extract.contains("gratuito",true)
+            "Gratuito"->source.extract.contains("gratuito",true)&&!source.extract.contains("pubblicità",true)
+            "Con pubblicità"->source.extract.contains("pubblicità",true)
             "Abbonamento"->source.extract.contains("abbonamento",true)
             "Noleggio"->source.extract.contains("noleggio",true)
             "Acquisto"->source.extract.contains("acquisto",true)
@@ -2870,7 +2872,7 @@ private fun StreamingScreen(
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Text("SALA / DISTRIBUZIONE",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.4.sp))
                     Text("Streaming",color=Ivory,style=MaterialTheme.typography.headlineMedium)
-                    Text("Cerca un film o una serie e scopri dove vederlo.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                    Text("Scheda del titolo, provider e disponibilità in Italia.",color=Muted,style=MaterialTheme.typography.bodySmall)
                 }
                 Text("▣",color=Copper,style=MaterialTheme.typography.displaySmall)
             }
@@ -2882,9 +2884,23 @@ private fun StreamingScreen(
             modifier=Modifier.fillMaxWidth(),
             singleLine=true,
             shape=RoundedCornerShape(12.dp),
-            label={Text("Cerca film, serie, attori…")},
-            placeholder={Text("Es. La Dolce Vita")}
+            label={Text(if(mediaType=="tv")"Cerca una serie" else "Cerca un film")},
+            placeholder={Text(if(mediaType=="tv")"Es. The Bear" else "Es. La Dolce Vita")}
         )
+        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            FilterChip(
+                selected=mediaType=="movie",
+                onClick={mediaType="movie"},
+                label={Text("Film")},
+                colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Wine,selectedLabelColor=Ivory)
+            )
+            FilterChip(
+                selected=mediaType=="tv",
+                onClick={mediaType="tv"},
+                label={Text("Serie TV")},
+                colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Wine,selectedLabelColor=Ivory)
+            )
+        }
         Button(
             onClick={runSearch(title)},
             enabled=title.isNotBlank()&&!s.streamingLoading,
@@ -2914,8 +2930,8 @@ private fun StreamingScreen(
             if(s.streamingTitle.isNotBlank()){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text("DISPONIBILITÀ PER",color=Copper,style=MaterialTheme.typography.labelSmall)
-                        Text(s.streamingTitle,color=Ivory,style=MaterialTheme.typography.titleLarge)
+                        Text(if(s.streamingMediaType=="tv")"SERIE TV · DISPONIBILITÀ IN ITALIA" else "FILM · DISPONIBILITÀ IN ITALIA",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text(s.streamingDetail?.title?.takeIf{it.isNotBlank()} ?: s.streamingTitle,color=Ivory,style=MaterialTheme.typography.titleLarge)
                     }
                     if(!watchlist.any{it.equals(s.streamingTitle,true)}){
                         OutlinedButton(
@@ -2931,12 +2947,61 @@ private fun StreamingScreen(
                 }
             }
 
+            s.streamingDetail?.let{detail->
+                Card(
+                    colors=CardDefaults.cardColors(containerColor=CardBg),
+                    shape=RoundedCornerShape(12.dp),
+                    border=BorderStroke(1.dp,Copper.copy(alpha=.42f))
+                ){
+                    Row(
+                        Modifier.fillMaxWidth().padding(11.dp),
+                        verticalAlignment=Alignment.Top,
+                        horizontalArrangement=Arrangement.spacedBy(11.dp)
+                    ){
+                        FilmPosterThumbnail(
+                            detail.posterUrl,
+                            detail.title,
+                            Modifier.width(88.dp).height(130.dp)
+                        )
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement=Arrangement.spacedBy(5.dp)
+                        ){
+                            Text(if(detail.mediaType=="tv")"SERIE" else "FILM",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.sp))
+                            Text(
+                                listOfNotNull(
+                                    detail.year.takeIf{it.isNotBlank()},
+                                    detail.runtimeLabel.takeIf{it.isNotBlank()}
+                                ).joinToString(" · ").ifBlank{"Scheda TMDB"},
+                                color=Muted,style=MaterialTheme.typography.bodySmall
+                            )
+                            if(detail.rating>0.0){
+                                Text("★ ${String.format(java.util.Locale.ITALIAN,"%.1f",detail.rating)}/10",color=Copper,style=MaterialTheme.typography.labelMedium)
+                            }
+                            if(detail.genres.isNotBlank())Text(detail.genres,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            if(detail.originalTitle.isNotBlank()&&detail.originalTitle!=detail.title){
+                                Text("Titolo originale: ${detail.originalTitle}",color=Muted,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    if(detail.overview.isNotBlank()){
+                        Divider(color=FineLine)
+                        Text(
+                            detail.overview,
+                            Modifier.fillMaxWidth().padding(11.dp),
+                            color=Ivory.copy(alpha=.88f),
+                            style=MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
             if(hasProviderBreakdown){
                 Row(
                     modifier=Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(6.dp)
                 ){
-                    listOf("Tutti","Gratuito","Abbonamento","Noleggio","Acquisto").forEach{option->
+                    listOf("Tutti","Gratuito","Con pubblicità","Abbonamento","Noleggio","Acquisto").forEach{option->
                         FilterChip(
                             selected=filter==option,
                             onClick={filter=option},
@@ -3007,7 +3072,7 @@ private fun StreamingScreen(
                 }
             }
             Text(
-                "La disponibilità può cambiare. I risultati TMDB indicano provider associati al catalogo italiano; quando è mostrata la ricerca JustWatch, Alfred non ha potuto verificare direttamente l'elenco dei provider.",
+                "La disponibilità può cambiare. La scheda descrittiva e i provider arrivano da TMDB; la ricerca su JustWatch consente la verifica finale di catalogo, prezzi e variazioni.",
                 color=Muted,style=MaterialTheme.typography.bodySmall
             )
             TextButton(onClick={
