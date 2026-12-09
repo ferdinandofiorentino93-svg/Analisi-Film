@@ -143,7 +143,13 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         DiscussionScreen(state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},Modifier.fillMaxSize())
                     }
                     tab==4->CourseScreen(state,onComplete={vm.completeLesson(it)},Modifier.fillMaxSize())
-                    else->StreamingScreen(state,onSearch={vm.findStreaming(it)},Modifier.fillMaxSize())
+                    else->StreamingScreen(
+                        state,
+                        onSearch={vm.findStreaming(it)},
+                        onDiscuss={filmTitle->input="Vorrei analizzare $filmTitle: temi, stile, regia e contesto.";dialogueMode="free";tab=3},
+                        onOpenArchive={tab=1},
+                        modifier=Modifier.fillMaxSize()
+                    )
                 }
             }
         }
@@ -1387,43 +1393,304 @@ private fun CourseLessonDialog(
 }
 
 @Composable
-private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifier){
-    var title by remember{mutableStateOf("")}
+private fun StreamingScreen(
+    s:AiUiState,
+    onSearch:(String)->Unit,
+    onDiscuss:(String)->Unit,
+    onOpenArchive:()->Unit,
+    modifier:Modifier
+){
+    val context=LocalContext.current
+    val prefs=remember{
+        context.getSharedPreferences("alfred_streaming",android.content.Context.MODE_PRIVATE)
+    }
+    var title by remember(s.streamingTitle){mutableStateOf(s.streamingTitle)}
+    var watchlist by remember{
+        mutableStateOf(prefs.getStringSet("watchlist",emptySet())?.toList().orEmpty())
+    }
+    var recentSearches by remember{
+        mutableStateOf(prefs.getStringSet("recent_searches",emptySet())?.toList().orEmpty())
+    }
+    var filter by remember{mutableStateOf("Tutti")}
     val uriHandler=LocalUriHandler.current
-    Column(modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        NoirPageHeader(
-            "SALA / DISTRIBUZIONE / 05",
-            "Dove posso vedere questo film?",
-            "Disponibilità in Italia: abbonamento, noleggio o acquisto digitale.",
-            Modifier.fillMaxWidth(),
-            "05"
-        )
-        OutlinedTextField(value=title,onValueChange={title=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Titolo del film")})
-        Button(onClick={onSearch(title)},enabled=title.isNotBlank()&&!s.streamingLoading,modifier=Modifier.fillMaxWidth()){
-            Text(if(s.streamingLoading)"Cerco le piattaforme…" else "Cerca dove vederlo")
+
+    fun persist(key:String,values:List<String>){
+        prefs.edit().putStringSet(key,values.toSet()).apply()
+    }
+    val runSearch:(String)->Unit={raw->
+        val clean=raw.trim()
+        if(clean.isNotBlank()){
+            title=clean
+            recentSearches=(listOf(clean)+recentSearches.filterNot{it.equals(clean,true)}).take(6)
+            persist("recent_searches",recentSearches)
+            filter="Tutti"
+            onSearch(clean)
         }
-        if(s.streamingLoading)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Copper)
-        s.streamingError?.let{Text(it,color=Color(0xFFFFB38A))}
-        if(s.streamingResults.isNotEmpty()){
-            Text("RISULTATI PER ${s.streamingTitle.uppercase()}",color=Copper,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)
-            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)){
-                items(s.streamingResults){source->
-                    Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,FineLine)){
-                        Row(Modifier.fillMaxWidth().clickable{runCatching{uriHandler.openUri(source.url)}}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+    }
+    val isShowingResults=s.streamingTitle.isNotBlank() || s.streamingLoading || s.streamingError!=null
+    val hasProviderBreakdown=s.streamingResults.any{!it.title.contains("justwatch",true)}
+    val filteredResults=s.streamingResults.filter{source->
+        when(filter){
+            "Abbonamento"->source.extract.contains("abbonamento",true)
+            "Noleggio"->source.extract.contains("noleggio",true)
+            "Acquisto"->source.extract.contains("acquisto",true)
+            else->true
+        }
+    }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=15.dp,vertical=12.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)
+    ){
+        if(isShowingResults){
+            NoirPageHeader(
+                "DIPARTIMENTO CINEMA / 06",
+                "Risultati",
+                "Dove vedere film e serie in Italia.",
+                Modifier.fillMaxWidth(),
+                "06"
+            )
+        }else{
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text("SALA / DISTRIBUZIONE",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.4.sp))
+                    Text("Streaming",color=Ivory,style=MaterialTheme.typography.headlineMedium)
+                    Text("Cerca un film o una serie e scopri dove vederlo.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                }
+                Text("▣",color=Copper,style=MaterialTheme.typography.displaySmall)
+            }
+        }
+
+        OutlinedTextField(
+            value=title,
+            onValueChange={title=it},
+            modifier=Modifier.fillMaxWidth(),
+            singleLine=true,
+            shape=RoundedCornerShape(12.dp),
+            label={Text("Cerca film, serie, attori…")},
+            placeholder={Text("Es. La Dolce Vita")}
+        )
+        Button(
+            onClick={runSearch(title)},
+            enabled=title.isNotBlank()&&!s.streamingLoading,
+            modifier=Modifier.fillMaxWidth(),
+            shape=RoundedCornerShape(11.dp),
+            colors=ButtonDefaults.buttonColors(containerColor=Wine,contentColor=Ivory)
+        ){
+            Icon(Icons.Default.Search,contentDescription=null)
+            Spacer(Modifier.width(7.dp))
+            Text(if(s.streamingLoading)"Verifico le piattaforme…" else "Cerca dove vederlo")
+        }
+
+        if(s.streamingLoading){
+            LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Copper,trackColor=FineLine)
+        }
+        s.streamingError?.let{message->
+            Surface(
+                color=CardBg,
+                shape=RoundedCornerShape(10.dp),
+                border=BorderStroke(1.dp,FineLine)
+            ){
+                Text(message,Modifier.fillMaxWidth().padding(12.dp),color=Muted,style=MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        if(isShowingResults){
+            if(s.streamingTitle.isNotBlank()){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text("DISPONIBILITÀ PER",color=Copper,style=MaterialTheme.typography.labelSmall)
+                        Text(s.streamingTitle,color=Ivory,style=MaterialTheme.typography.titleLarge)
+                    }
+                    if(!watchlist.any{it.equals(s.streamingTitle,true)}){
+                        OutlinedButton(
+                            onClick={
+                                watchlist=(watchlist+s.streamingTitle).distinct().take(50)
+                                persist("watchlist",watchlist)
+                            },
+                            shape=RoundedCornerShape(9.dp)
+                        ){Text("＋ Lista")}
+                    }else{
+                        Text("✓ In lista",color=Color(0xFF9FB79C),style=MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            if(hasProviderBreakdown){
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    listOf("Tutti","Abbonamento","Noleggio","Acquisto").forEach{option->
+                        FilterChip(
+                            selected=filter==option,
+                            onClick={filter=option},
+                            label={Text(option)},
+                            colors=FilterChipDefaults.filterChipColors(
+                                selectedContainerColor=Wine,
+                                selectedLabelColor=Ivory
+                            )
+                        )
+                    }
+                }
+            }
+
+            if(filteredResults.isEmpty()&&!s.streamingLoading){
+                Text("Nessuna piattaforma trovata per questo filtro.",color=Muted,style=MaterialTheme.typography.bodySmall)
+            }else{
+                filteredResults.forEach{source->
+                    val externalCheck=source.title.contains("justwatch",true)
+                    Card(
+                        colors=CardDefaults.cardColors(containerColor=CardBg),
+                        shape=RoundedCornerShape(10.dp),
+                        border=BorderStroke(1.dp,if(externalCheck)FineLine else Copper.copy(alpha=.45f))
+                    ){
+                        Row(
+                            Modifier.fillMaxWidth().clickable{
+                                runCatching{uriHandler.openUri(source.url)}
+                            }.padding(13.dp),
+                            verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(11.dp)
+                        ){
+                            Surface(
+                                modifier=Modifier.size(42.dp),
+                                color=if(externalCheck)Ink else Wine.copy(alpha=.55f),
+                                shape=RoundedCornerShape(8.dp),
+                                border=BorderStroke(1.dp,Copper.copy(alpha=.35f))
+                            ){
+                                Box(contentAlignment=Alignment.Center){
+                                    Text(if(externalCheck)"↗" else "▶",color=Copper,style=MaterialTheme.typography.titleLarge)
+                                }
+                            }
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                 Text(source.title,color=Ivory,fontWeight=FontWeight.SemiBold)
                                 Text(source.extract,color=Muted,style=MaterialTheme.typography.bodySmall)
+                                Text(
+                                    if(externalCheck)"Disponibilità da verificare su JustWatch Italia"
+                                    else "Provider segnalato per l'Italia · verifica finale su JustWatch",
+                                    color=if(externalCheck)Muted else Copper,
+                                    style=MaterialTheme.typography.labelSmall
+                                )
                             }
-                            Text("Apri ↗",color=Copper,style=MaterialTheme.typography.labelMedium)
+                            Icon(Icons.Default.ArrowForward,contentDescription="Apri",tint=Copper)
+                        }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                OutlinedButton(onClick=onOpenArchive,modifier=Modifier.weight(1f),shape=RoundedCornerShape(10.dp)){
+                    Text("Apri Archivio")
+                }
+                Button(
+                    onClick={onDiscuss(s.streamingTitle)},
+                    modifier=Modifier.weight(1f),
+                    shape=RoundedCornerShape(10.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=Wine,contentColor=Ivory)
+                ){
+                    Text("Analizza con Alfred")
+                }
+            }
+            Text(
+                "La disponibilità può cambiare. I risultati TMDB indicano provider associati al catalogo italiano; quando è mostrata la ricerca JustWatch, Alfred non ha potuto verificare direttamente l'elenco dei provider.",
+                color=Muted,style=MaterialTheme.typography.bodySmall
+            )
+            TextButton(onClick={
+                title=""
+            }){Text("Nuova ricerca",color=Copper)}
+        }else{
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("ESPLORA",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp))
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    listOf("Classici","Noir","Drammatici").forEach{genre->
+                        AssistChip(
+                            onClick={runSearch("$genre film")},
+                            label={Text(genre)},
+                            border=BorderStroke(1.dp,FineLine)
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("La mia Watchlist",color=Ivory,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+                    Text(watchlist.size.toString(),color=Muted,style=MaterialTheme.typography.labelMedium)
+                }
+                if(watchlist.isEmpty()){
+                    Text("Salva qui i titoli che vuoi cercare o guardare più avanti.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                }else{
+                    watchlist.forEach{saved->
+                        Card(colors=CardDefaults.cardColors(containerColor=CardBg),shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,FineLine)){
+                            Row(Modifier.fillMaxWidth().padding(horizontal=11.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.weight(1f).clickable{runSearch(saved)}.padding(vertical=4.dp)){
+                                    Text(saved,color=Ivory,fontWeight=FontWeight.SemiBold)
+                                    Text("Tocca per verificare la disponibilità",color=Muted,style=MaterialTheme.typography.labelSmall)
+                                }
+                                IconButton(onClick={
+                                    watchlist=watchlist.filterNot{it==saved}
+                                    persist("watchlist",watchlist)
+                                }){
+                                    Icon(Icons.Default.Delete,contentDescription="Rimuovi dalla Watchlist",tint=Muted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Ultime ricerche",color=Ivory,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+                    if(recentSearches.isNotEmpty()){
+                        TextButton(onClick={recentSearches=emptyList();persist("recent_searches",recentSearches)}){
+                            Text("Svuota",color=Copper)
+                        }
+                    }
+                }
+                if(recentSearches.isEmpty()){
+                    Text("Le ricerche effettuate compariranno qui.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                }else{
+                    recentSearches.forEach{recent->
+                        Surface(
+                            modifier=Modifier.fillMaxWidth().clickable{runSearch(recent)},
+                            color=CardBg,
+                            shape=RoundedCornerShape(9.dp),
+                            border=BorderStroke(1.dp,FineLine)
+                        ){
+                            Row(Modifier.padding(11.dp),verticalAlignment=Alignment.CenterVertically){
+                                Icon(Icons.Default.Search,contentDescription=null,tint=Copper)
+                                Spacer(Modifier.width(9.dp))
+                                Text(recent,color=Ivory,modifier=Modifier.weight(1f))
+                                Icon(Icons.Default.ArrowForward,contentDescription=null,tint=Copper)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if(s.films.isNotEmpty()){
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text("Dalla tua cineteca",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                    s.films.take(5).forEach{film->
+                        Surface(
+                            modifier=Modifier.fillMaxWidth().clickable{runSearch(film.title)},
+                            color=CardBg,
+                            shape=RoundedCornerShape(9.dp),
+                            border=BorderStroke(1.dp,FineLine)
+                        ){
+                            Row(Modifier.padding(11.dp),verticalAlignment=Alignment.CenterVertically){
+                                Icon(Icons.Default.Movie,contentDescription=null,tint=Copper)
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)){
+                                    Text(film.title,color=Ivory,fontWeight=FontWeight.SemiBold)
+                                    Text("Verifica dove guardarlo",color=Muted,style=MaterialTheme.typography.labelSmall)
+                                }
+                                Icon(Icons.Default.ArrowForward,contentDescription=null,tint=Copper)
+                            }
                         }
                     }
                 }
             }
         }
-        Text(
-            "Nota: la disponibilità dei cataloghi cambia nel tempo. Con un token TMDB salvato nelle Impostazioni Alfred mostra i provider rilevati per l'Italia; senza token apre la ricerca aggiornata su JustWatch.",
-            color=Muted,style=MaterialTheme.typography.bodySmall
-        )
+        Spacer(Modifier.height(8.dp))
     }
 }
 
