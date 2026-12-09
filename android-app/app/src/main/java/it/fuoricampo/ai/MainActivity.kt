@@ -56,15 +56,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.UUID
 
-private val Night=Color(0xFF0F0E12)
-private val CardBg=Color(0xFF201D23)
-private val Copper=Color(0xFFD0AD78)
-private val Ivory=Color(0xFFF2E8D8)
-private val Muted=Color(0xFFB7AA9A)
-private val Wine=Color(0xFF542B35)
-private val FineLine=Color(0xFF51464A)
-private val RedGlow=Color(0xFF7C3A45)
-private val Ink=Color(0xFF17151A)
+private val Night = AlfredPalette.Charcoal
+private val CardBg = AlfredPalette.SurfaceRaised
+private val Copper = AlfredPalette.AntiqueGold
+private val Ivory = AlfredPalette.Ivory
+private val Muted = AlfredPalette.MutedText
+private val Wine = AlfredPalette.Burgundy
+private val FineLine = AlfredPalette.Divider
+private val RedGlow = AlfredPalette.Burgundy
+private val Ink = AlfredPalette.Charcoal
 
 class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
@@ -95,43 +95,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
         showOnboarding=false
     }
 
-    val baseTypography=Typography()
-    val alfredTypography=baseTypography.copy(
-        displayLarge=baseTypography.displayLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Normal),
-        headlineLarge=baseTypography.headlineLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Normal),
-        headlineMedium=baseTypography.headlineMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Normal),
-        titleLarge=baseTypography.titleLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Normal),
-        titleMedium=baseTypography.titleMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold),
-        labelLarge=baseTypography.labelLarge.copy(fontFamily=FontFamily.Monospace,letterSpacing=0.8.sp),
-        labelMedium=baseTypography.labelMedium.copy(fontFamily=FontFamily.Monospace,letterSpacing=0.7.sp),
-        labelSmall=baseTypography.labelSmall.copy(fontFamily=FontFamily.Monospace,letterSpacing=0.8.sp)
-    )
-    val alfredShapes=Shapes(
-        extraSmall=RoundedCornerShape(5.dp),
-        small=RoundedCornerShape(8.dp),
-        medium=RoundedCornerShape(10.dp),
-        large=RoundedCornerShape(11.dp),
-        extraLarge=RoundedCornerShape(11.dp)
-    )
-
-    MaterialTheme(
-        colorScheme=darkColorScheme(
-            primary=Copper,
-            onPrimary=Night,
-            secondary=Color(0xFFB88C68),
-            onSecondary=Night,
-            tertiary=Wine,
-            background=Night,
-            surface=CardBg,
-            surfaceVariant=Wine,
-            onBackground=Ivory,
-            onSurface=Ivory,
-            outline=FineLine,
-            error=Color(0xFFE59B89)
-        ),
-        typography=alfredTypography,
-        shapes=alfredShapes
-    ){
+    AlfredTheme {
         Scaffold(
             containerColor=Night,
             topBar={
@@ -190,28 +154,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 }
             },
             bottomBar={
-                Column {
-                    Divider(color=Copper.copy(alpha=.48f),thickness=1.dp)
-                    NavigationBar(
-                        containerColor=Color(0xFF19161B),
-                        contentColor=Ivory,
-                        tonalElevation=0.dp,
-                    ){
-                        val itemColors=NavigationBarItemDefaults.colors(
-                            selectedIconColor=Copper,
-                            selectedTextColor=Ivory,
-                            indicatorColor=Wine.copy(alpha=.78f),
-                            unselectedIconColor=Muted,
-                            unselectedTextColor=Muted
-                        )
-                        NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Icon(Icons.Default.Home,contentDescription="Alfred")},label=null,alwaysShowLabel=false,colors=itemColors)
-                        NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Icon(Icons.Default.Movie,contentDescription="Archivio")},label=null,alwaysShowLabel=false,colors=itemColors)
-                        NavigationBarItem(selected=tab==2,onClick={tab=2},icon={Icon(Icons.Default.Edit,contentDescription="Taccuino")},label=null,alwaysShowLabel=false,colors=itemColors)
-                        NavigationBarItem(selected=tab==3,onClick={tab=3},icon={Icon(Icons.Default.Chat,contentDescription="Dialogo")},label=null,alwaysShowLabel=false,colors=itemColors)
-                        NavigationBarItem(selected=tab==4,onClick={tab=4},icon={Icon(Icons.Default.School,contentDescription="Corso")},label=null,alwaysShowLabel=false,colors=itemColors)
-                        NavigationBarItem(selected=tab==5,onClick={tab=5},icon={Icon(Icons.Default.Search,contentDescription="Streaming")},label=null,alwaysShowLabel=false,colors=itemColors)
-                    }
-                }
+                AlfredBottomNavigation(
+                    selectedIndex = tab,
+                    onSelect = { selectedTab -> tab = selectedTab }
+                )
             }
         ){pad->
             Box(Modifier.fillMaxSize().padding(pad)){
