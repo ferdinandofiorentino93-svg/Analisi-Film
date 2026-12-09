@@ -28,7 +28,7 @@ keytool -genkeypair -v \
 Conservare il keystore originale. Per configurare GitHub Actions, codificarlo in Base64 senza modificarlo:
 
 - Linux: `base64 -w 0 alfred-release.jks`
-- macOS: `base64 < alfred-release.jks | tr -d '\\n'`
+- macOS: \`base64 < alfred-release.jks | tr -d '\n'\`
 - PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("alfred-release.jks"))`
 
 Nel repository GitHub aprire **Settings → Secrets and variables → Actions** e creare questi repository secrets:
