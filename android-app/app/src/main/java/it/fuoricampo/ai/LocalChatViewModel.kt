@@ -35,6 +35,9 @@ data class AiUiState(
     val hasModelFile:Boolean=false,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
     val streamingError:String?=null,
+    val upcomingMovies:List<UpcomingFilmRecommendation> = emptyList(),
+    val upcomingLoading:Boolean=false,
+    val upcomingError:String?=null,
     val dailyPosterTitle:String="",
     val dailyPosterUrl:String=""
 )
@@ -188,7 +191,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val written=prefs.edit().putString("tmdb_token",clean).commit()
         val verified=written && tmdbToken()==clean
         if(verified) {
-            _ui.update{it.copy(dailyPosterTitle="",dailyPosterUrl="")}
+            _ui.update{it.copy(dailyPosterTitle="",dailyPosterUrl="",upcomingMovies=emptyList(),upcomingError=null)}
         }
         return verified
     }
@@ -494,6 +497,38 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             "disponibile su","uscita al cinema"
         )
         return triggers.any{q.contains(it)}
+    }
+
+    fun loadUpcomingRecommendations(forceRefresh:Boolean=false){
+        if(!_ui.value.online){
+            _ui.update{it.copy(upcomingLoading=false,upcomingError="Attiva la connessione Internet nelle Impostazioni per consultare le prossime uscite italiane.")}
+            return
+        }
+        if(tmdbToken().isBlank()){
+            _ui.update{it.copy(upcomingLoading=false,upcomingError="Per personalizzare le uscite al cinema, inserisci il TMDB API Read Access Token nelle Impostazioni.")}
+            return
+        }
+        if(_ui.value.upcomingLoading)return
+        if(!forceRefresh && _ui.value.upcomingMovies.isNotEmpty())return
+
+        _ui.update{it.copy(upcomingLoading=true,upcomingError=null)}
+        val archiveSnapshot=_ui.value.films.toList()
+        val token=tmdbToken()
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val results=research.upcomingRecommendations(archiveSnapshot,token)
+                main{
+                    _ui.update{it.copy(
+                        upcomingLoading=false,
+                        upcomingMovies=results,
+                        upcomingError=if(results.isEmpty())"TMDB non segnala uscite cinematografiche italiane nei prossimi quattro mesi."
+                            else null
+                    )}
+                }
+            }catch(e:Exception){
+                main{_ui.update{it.copy(upcomingLoading=false,upcomingError=e.message ?: "Non riesco a recuperare le prossime uscite.")}}
+            }
+        }
     }
 
     fun findStreaming(rawTitle:String){
