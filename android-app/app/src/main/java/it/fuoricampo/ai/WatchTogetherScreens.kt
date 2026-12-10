@@ -361,7 +361,7 @@ fun WatchTogetherRoomScreen(
     onRefresh: () -> Unit,
     onStart: () -> Unit,
     onSendMessage: (String) -> Unit,
-    onAdvanceWithAlfred: (Int, (String?) -> Unit) -> Unit,
+    onAdvanceWithAlfred: (Int, String, String, String, String, (String?) -> Unit) -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -452,7 +452,17 @@ fun WatchTogetherRoomScreen(
                                 moderatorBusy = true
                                 localError = ""
                                 localInfo = if (modelReady) "Alfred sta preparando uno spunto con il modello locale…" else "Alfred userà lo spunto guidato."
-                                onAdvanceWithAlfred(session.discussionStage + 1) { result ->
+                                val recent = messages
+                                    .filter { it.authorType == "participant" }
+                                    .takeLast(12)
+                                    .joinToString("\\n") { "${it.authorName}: ${it.body}" }
+                                onAdvanceWithAlfred(
+                                    session.discussionStage + 1,
+                                    watchDiscussionPhases[session.discussionStage + 1].title,
+                                    watchDiscussionPhases[session.discussionStage + 1].goal,
+                                    recent,
+                                    watchDiscussionPhases[session.discussionStage + 1].starter
+                                ) { result ->
                                     moderatorBusy = false
                                     if (result != null) localError = result else localInfo = "Nuova fase aperta da Alfred."
                                 }
@@ -562,7 +572,7 @@ private data class WatchTimeline(
 )
 
 private fun watchTimeline(session: WatchTogetherSessionRecord): WatchTimeline {
-    val started = runCatching { Instant.parse(session.startedAt) }.getOrNull()
+    val started = session.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
         ?: return WatchTimeline(WatchTimelinePart.FIRST_HALF, (session.runtimeMinutes + 1) / 2, "—")
     val zone = ZoneId.systemDefault()
     val half = (session.runtimeMinutes + 1) / 2
