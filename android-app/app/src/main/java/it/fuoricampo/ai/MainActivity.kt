@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1126,7 +1127,7 @@ private fun DiscussionScreen(
                 contentPadding=PaddingValues(vertical=8.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp)
             ){
-                items(discussionMessages.takeLast(18)){line->
+                itemsIndexed(discussionMessages.takeLast(18),key={index,line->"$index:${line.role}"}){_,line->
                     Surface(
                         color=if(line.role=="user")Wine else CardBg,
                         shape=RoundedCornerShape(10.dp),
