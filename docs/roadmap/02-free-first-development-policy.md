@@ -44,6 +44,16 @@ Il modello AI resta on-device (LiteRT-LM e modelli compatibili distribuiti con l
 
 Ogni richiesta deve avere timeout, gestione 429/5xx, numero massimo di tentativi e cache locale con scadenza. Evitare polling, richieste ripetute e caricamenti simultanei non necessari. La cache non deve essere cancellata quando l'utente aggiorna l'app.
 
+### Cache e continuità del catalogo
+
+La stabilizzazione 0.13.7 adotta questi valori iniziali, da rivedere con test reali e senza conservare dati personali:
+- suggerimenti Wikidata: cache per 12 ore, uso del risultato già presente fino a 7 giorni se il servizio non risponde;
+- ricerche Openverse: cache per 30 giorni, uso del risultato esistente fino a 90 giorni in caso di errore;
+- cache collocata nella directory cache privata dell'app, con tetto di 60 file e 8 MB complessivi;
+- ogni contenuto viene identificato tramite chiave SHA-256; non vengono scritti film, voti, note, preferenze o cronologia personale.
+
+La ricerca dei consigli usa il nuovo endpoint Wikidata Query Service v2 tramite POST. Una query di integrazione rappresentativa viene eseguita nella pipeline CI. Il test di rete è distinto dalla compilazione: se il provider è temporaneamente indisponibile, va registrato come problema di dipendenza esterna e non deve bloccare la build APK.
+
 Se un servizio è offline o limita le richieste, mostrare i dati in cache e un messaggio discreto; non bloccare l'app.
 
 ### Livello C — Community online, facoltativa
