@@ -1,5 +1,11 @@
 # Alfred — Android
 
+## Roadmap e sostenibilità
+- [Roadmap Community Foundation 1.0](../docs/roadmap/01-community-foundations.md)
+- [Politica di sviluppo Free-First](../docs/roadmap/02-free-first-development-policy.md)
+
+Alfred segue un approccio **Free-First**: AI locale, dati personali sul dispositivo, servizi online aperti e Community facoltativa. Nessuna API a pagamento o upgrade automatico. Le funzioni online rispettano i limiti dei piani gratuiti e prevedono cache e modalità degradata.
+
 ## Versione 0.13.6
 - Rimossa l'integrazione con il catalogo cinematografico precedente e cancellata dalle preferenze locali la vecchia credenziale, se presente.
 - Sostituito il motore dei consigli con una ricerca aperta su Wikidata: genere, periodo, durata, provenienza e affinità con i gusti annotati nell'Archivio.
