@@ -71,6 +71,8 @@ import it.fuoricampo.ai.community.data.CommunityProfileRecord
 import it.fuoricampo.ai.community.data.CommunityUserSession
 import it.fuoricampo.ai.community.data.WatchTogetherMessageRecord
 import it.fuoricampo.ai.community.data.WatchTogetherSessionRecord
+import it.fuoricampo.ai.community.data.DiscussionRoomMessageRecord
+import it.fuoricampo.ai.community.data.DiscussionRoomRecord
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -143,6 +145,11 @@ fun CommunityScreen(
         String, String, String, String, String, String,
         (String) -> Unit, (String) -> Unit
     ) -> Unit,
+    onGenerateDiscussionPrompt: (
+        DiscussionModeratorRequest,
+        (String) -> Unit,
+        (String) -> Unit
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -157,6 +164,9 @@ fun CommunityScreen(
     var watchSessions by remember { mutableStateOf<List<WatchTogetherSessionRecord>>(emptyList()) }
     var activeWatchSession by remember { mutableStateOf<WatchTogetherSessionRecord?>(null) }
     var watchMessages by remember { mutableStateOf<List<WatchTogetherMessageRecord>>(emptyList()) }
+    var discussionRooms by remember { mutableStateOf<List<DiscussionRoomRecord>>(emptyList()) }
+    var activeDiscussionRoom by remember { mutableStateOf<DiscussionRoomRecord?>(null) }
+    var discussionRoomMessages by remember { mutableStateOf<List<DiscussionRoomMessageRecord>>(emptyList()) }
 
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -195,12 +205,19 @@ fun CommunityScreen(
         notifications = CommunityBackend.getNotifications()
         feed = CommunityBackend.getFeed()
         watchSessions = CommunityBackend.getWatchSessions()
+        discussionRooms = CommunityBackend.getDiscussionRooms()
     }
 
     suspend fun refreshWatchRoom(sessionId: String) {
         activeWatchSession = CommunityBackend.getWatchSession(sessionId)
         watchMessages = CommunityBackend.getWatchMessages(sessionId)
         watchSessions = CommunityBackend.getWatchSessions()
+    }
+
+    suspend fun refreshDiscussionRoom(roomId: String) {
+        activeDiscussionRoom = CommunityBackend.getDiscussionRoom(roomId)
+        discussionRoomMessages = CommunityBackend.getDiscussionRoomMessages(roomId)
+        discussionRooms = CommunityBackend.getDiscussionRooms()
     }
 
     fun perform(block: suspend () -> Unit) {
@@ -602,6 +619,73 @@ fun CommunityScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+        } else if (activeDiscussionRoom != null) {
+            val room = activeDiscussionRoom!!
+            DiscussionRoomScreen(
+                room = room,
+                messages = discussionRoomMessages,
+                currentUserId = session?.userId.orEmpty(),
+                errorMessage = errorMessage,
+                infoMessage = infoMessage,
+                onBack = {
+                    activeDiscussionRoom = null
+                    discussionRoomMessages = emptyList()
+                    errorMessage = ""
+                    infoMessage = ""
+                },
+                onRefresh = {
+                    scope.launch {
+                        runCatching { refreshDiscussionRoom(room.id) }
+                            .onFailure { errorMessage = it.message ?: "Impossibile aggiornare la sala." }
+                    }
+                },
+                onSendMessage = { message ->
+                    perform {
+                        CommunityBackend.sendDiscussionRoomMessage(room.id, message, room.discussionStage)
+                        discussionRoomMessages = CommunityBackend.getDiscussionRoomMessages(room.id)
+                    }
+                },
+                onAdvanceWithAlfred = { request, onCompleted ->
+                    onGenerateDiscussionPrompt(
+                        request,
+                        { generated ->
+                            scope.launch {
+                                try {
+                                    val nextStage = room.discussionStage + 1
+                                    CommunityBackend.sendDiscussionRoomMessage(room.id, generated, nextStage, fromAlfred = true)
+                                    CommunityBackend.advanceDiscussionRoom(room.id, nextStage)
+                                    refreshDiscussionRoom(room.id)
+                                    onCompleted(null)
+                                } catch (failure: Throwable) {
+                                    onCompleted(failure.message ?: "Non è stato possibile aprire la fase successiva.")
+                                }
+                            }
+                        },
+                        { reason ->
+                            scope.launch {
+                                try {
+                                    val nextStage = room.discussionStage + 1
+                                    CommunityBackend.sendDiscussionRoomMessage(room.id, request.fallback, nextStage, fromAlfred = true)
+                                    CommunityBackend.advanceDiscussionRoom(room.id, nextStage)
+                                    refreshDiscussionRoom(room.id)
+                                    infoMessage = "Alfred ha utilizzato la traccia guidata perché il modello locale non ha prodotto uno spunto. $reason"
+                                    onCompleted(null)
+                                } catch (failure: Throwable) {
+                                    onCompleted(failure.message ?: reason)
+                                }
+                            }
+                        }
+                    )
+                },
+                onFinish = {
+                    perform {
+                        CommunityBackend.finishDiscussionRoom(room.id)
+                        refreshDiscussionRoom(room.id)
+                        infoMessage = "Discussione conclusa. La sala e tutti gli interventi restano consultabili."
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         } else {
             val preferredTopics = interests.map { it.key.replace('_', ' ') }.toSet()
             val personalizedFeed = feed.sortedWith(
@@ -678,6 +762,88 @@ fun CommunityScreen(
                                     refreshWatchRoom(watch.id)
                                 } catch (failure: Throwable) {
                                     errorMessage = failure.message ?: "Non è stato possibile entrare nella stanza."
+                                }
+                            }
+                        }
+                    )
+                }
+                item {
+                    DiscussionRoomHub(
+                        rooms = discussionRooms,
+                        films = films,
+                        onRefresh = {
+                            scope.launch {
+                                runCatching { discussionRooms = CommunityBackend.getDiscussionRooms() }
+                                    .onFailure { errorMessage = it.message ?: "Impossibile aggiornare le sale di discussione." }
+                            }
+                        },
+                        onCreate = { draft, onCreated, onFailure ->
+                            scope.launch {
+                                try {
+                                    val id = CommunityBackend.createDiscussionRoom(
+                                        title = draft.title,
+                                        year = draft.year,
+                                        director = draft.director,
+                                        synopsis = draft.synopsis,
+                                        posterUrl = draft.posterUrl,
+                                        hostAnalysis = draft.hostAnalysis,
+                                        openingQuestion = draft.openingQuestion
+                                    )
+                                    refreshDiscussionRoom(id)
+                                    val opening = DiscussionModeratorRequest(
+                                        title = draft.title,
+                                        year = draft.year?.toString().orEmpty(),
+                                        director = draft.director,
+                                        synopsis = draft.synopsis,
+                                        hostAnalysis = draft.hostAnalysis,
+                                        openingQuestion = draft.openingQuestion,
+                                        phaseTitle = "Impressioni e pareri generali",
+                                        phaseGoal = "Far emergere le reazioni personali e mettere in dialogo i primi punti di vista.",
+                                        recent = "Presentazione dell'organizzatore: ${draft.hostAnalysis}\nDomanda iniziale: ${draft.openingQuestion}",
+                                        fallback = "Benvenuti nella sala. Partiamo dalle vostre impressioni: che cosa vi è rimasto più impresso del film e quale sensazione prevale dopo la visione? La lettura proposta dall'organizzatore è un punto di partenza: sentitevi liberi di approfondirla, discuterla o proporre una prospettiva diversa."
+                                    )
+                                    onGenerateDiscussionPrompt(
+                                        opening,
+                                        { generated ->
+                                            scope.launch {
+                                                try {
+                                                    CommunityBackend.sendDiscussionRoomMessage(id, generated, 0, fromAlfred = true)
+                                                    refreshDiscussionRoom(id)
+                                                    discussionRooms = CommunityBackend.getDiscussionRooms()
+                                                    onCreated(id)
+                                                } catch (failure: Throwable) {
+                                                    onFailure(failure.message ?: "La sala è stata creata, ma Alfred non è riuscito ad aprire la discussione.")
+                                                }
+                                            }
+                                        },
+                                        { reason ->
+                                            scope.launch {
+                                                try {
+                                                    CommunityBackend.sendDiscussionRoomMessage(id, opening.fallback, 0, fromAlfred = true)
+                                                    refreshDiscussionRoom(id)
+                                                    discussionRooms = CommunityBackend.getDiscussionRooms()
+                                                    infoMessage = "La sala è aperta. Alfred ha utilizzato la traccia iniziale guidata perché il modello locale non era disponibile. $reason"
+                                                    onCreated(id)
+                                                } catch (failure: Throwable) {
+                                                    onFailure(failure.message ?: reason)
+                                                }
+                                            }
+                                        }
+                                    )
+                                } catch (failure: Throwable) {
+                                    onFailure(failure.message ?: "Non è stato possibile creare la sala.")
+                                }
+                            }
+                        },
+                        onEnter = { discussion ->
+                            scope.launch {
+                                try {
+                                    if (!discussion.joinedByMe) CommunityBackend.joinDiscussionRoom(discussion.id)
+                                    refreshDiscussionRoom(discussion.id)
+                                    errorMessage = ""
+                                    infoMessage = ""
+                                } catch (failure: Throwable) {
+                                    errorMessage = failure.message ?: "Non è stato possibile entrare nella sala."
                                 }
                             }
                         }
