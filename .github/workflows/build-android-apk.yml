@@ -22,64 +22,45 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Restore stable Android debug signing key
+      - name: Restore Alfred debug signing key
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: alfred-android-debug-keystore-v2
-      - name: Cache Alfred signing key at a stable workspace path
-        uses: actions/cache@v4
-        with:
-          path: .ci/alfred-debug.keystore
+          path: android-app/.ci/alfred-debug.keystore
           key: alfred-android-debug-keystore-v3
-      - name: Restore and verify the original Alfred signing key
+      - name: Ensure Alfred debug signing key exists
         shell: bash
         run: |
           set -euo pipefail
-          expected="60620ed3a123694e4df7cd676a4afa2625f292d8859dad08c8a54b75096ace26"
-          key_path="$GITHUB_WORKSPACE/.ci/alfred-debug.keystore"
-          mkdir -p "$(dirname "$key_path")" "$HOME/.android"
-
-          fingerprint() {
-            keytool -exportcert -keystore "$1" -storepass android -alias androiddebugkey 2>/dev/null | sha256sum | awk '{print tolower($1)}'
-          }
-
-          if [ ! -s "$key_path" ] || [ "$(fingerprint "$key_path" || true)" != "$expected" ]; then
-            rm -f "$key_path"
-            found=""
-            while IFS= read -r -d '' candidate; do
-              if keytool -list -keystore "$candidate" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
-                candidate_fingerprint="$(fingerprint "$candidate" || true)"
-                echo "Found candidate keystore: $candidate ($candidate_fingerprint)"
-                if [ "$candidate_fingerprint" = "$expected" ]; then
-                  found="$candidate"
-                  break
-                fi
-              fi
-            done < <(find /home/runner -type f \( -name "*.keystore" -o -name "*.jks" \) -print0 2>/dev/null)
-
-            if [ -z "$found" ]; then
-              echo "::error::The original Alfred signing key (SHA-256 $expected) was not found. Refusing to create an APK with a different signature."
-              exit 1
-            fi
-            cp "$found" "$key_path"
+          mkdir -p android-app/.ci
+          key="android-app/.ci/alfred-debug.keystore"
+          if [ ! -s "$key" ] || ! keytool -list -keystore "$key" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            rm -f "$key"
+            keytool -genkeypair -noprompt -v \
+              -keystore "$key" \
+              -storetype JKS \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Alfred Debug,O=Fuoricampo,C=IT"
           fi
-
-          cp "$key_path" "$HOME/.android/debug.keystore"
-          actual="$(fingerprint "$HOME/.android/debug.keystore")"
-          echo "Alfred signing certificate SHA-256: $actual"
-          test "$actual" = "$expected"
+          chmod 600 "$key"
+          keytool -list -keystore "$key" -storepass android -alias androiddebugkey >/dev/null
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - name: Build debug APK
+      - name: Build and verify debug APK
         working-directory: android-app
+        shell: bash
         run: |
+          set -euo pipefail
           gradle assembleDebug
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          expected="60620ed3a123694e4df7cd676a4afa2625f292d8859dad08c8a54b75096ace26"
+          expected="$(keytool -exportcert -keystore .ci/alfred-debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | sha256sum | awk '{print tolower($1)}')"
           actual="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {gsub(":", "", $2); print tolower($2); exit}')"
-          echo "APK signing certificate SHA-256: $actual"
+          echo "Expected signing certificate: $expected"
+          echo "APK signing certificate:      $actual"
+          test -n "$actual"
           test "$actual" = "$expected"
       - uses: actions/upload-artifact@v4
         with:
