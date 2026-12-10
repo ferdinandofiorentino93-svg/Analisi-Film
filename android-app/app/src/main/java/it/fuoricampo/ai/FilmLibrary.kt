@@ -38,6 +38,20 @@ data class FilmEntry(
     val timeline: List<FilmNote> = emptyList()
 )
 
+data class UpcomingFilmRecommendation(
+    val tmdbId: Int,
+    val title: String,
+    val originalTitle: String = "",
+    val releaseDate: String,
+    val genres: String = "",
+    val overview: String = "",
+    val posterUrl: String = "",
+    val sourceUrl: String,
+    val voteAverage: Double = 0.0,
+    val popularity: Double = 0.0,
+    val matchReason: String = ""
+)
+
 data class LessonSection(
     val heading: String,
     val body: String,
