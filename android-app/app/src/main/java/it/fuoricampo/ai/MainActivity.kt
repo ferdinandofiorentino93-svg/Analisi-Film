@@ -49,6 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -334,6 +337,63 @@ private fun CinemaBackdrop(modifier:Modifier=Modifier){
     }
 }
 
+/**
+ * Small native Markdown renderer for Alfred's local model output.
+ * Supports headings, bold/italic emphasis, bullets and numbered paragraphs
+ * without adding a heavyweight rendering dependency to the phone.
+ */
+@Composable
+private fun AlfredFormattedMessage(
+    text:String,
+    color:Color,
+    modifier:Modifier=Modifier
+){
+    val formatted=remember(text,color){
+        buildAnnotatedString{
+            val lines=text.replace("\r\n","\n").split("\n")
+            lines.forEachIndexed{index,rawLine->
+                val trimmed=rawLine.trim()
+                when{
+                    trimmed.isBlank()->Unit
+                    trimmed.matches(Regex("[-_*]{3,}"))->Unit
+                    trimmed.startsWith("#")->{
+                        val heading=trimmed.trimStart('#',' ','\t').trim().trim('*').trim()
+                        if(heading.isNotBlank()){
+                            withStyle(SpanStyle(color=Copper,fontWeight=FontWeight.Bold,fontSize=18.sp)){
+                                append(heading)
+                            }
+                        }
+                    }
+                    else->appendInlineMarkdown(trimmed)
+                }
+                if(index<lines.lastIndex)append("\n")
+            }
+        }
+    }
+    Text(
+        text=formatted,
+        modifier=modifier,
+        color=color,
+        style=MaterialTheme.typography.bodyMedium.copy(lineHeight=25.sp)
+    )
+}
+
+private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineMarkdown(source:String){
+    val token=Regex("""\*\*(.+?)\*\*|(?<!\*)\*([^*]+?)\*(?!\*)""")
+    var cursor=0
+    token.findAll(source).forEach{match->
+        if(match.range.first>cursor)append(source.substring(cursor,match.range.first))
+        val bold=match.groups[1]?.value
+        val italic=match.groups[2]?.value
+        when{
+            bold!=null->withStyle(SpanStyle(fontWeight=FontWeight.Bold)){append(bold)}
+            italic!=null->withStyle(SpanStyle(fontStyle=androidx.compose.ui.text.font.FontStyle.Italic)){append(italic)}
+        }
+        cursor=match.range.last+1
+    }
+    if(cursor<source.length)append(source.substring(cursor))
+}
+
 @Composable
 private fun ChatScreen(
     s:AiUiState,
@@ -429,7 +489,7 @@ private fun ChatScreen(
                         border=BorderStroke(1.dp,if(line.role=="user")Copper.copy(alpha=.2f)else FineLine),
                         tonalElevation=0.dp
                     ){
-                        Text(line.text,Modifier.padding(horizontal=13.dp,vertical=11.dp),color=Ivory)
+                        AlfredFormattedMessage(line.text,color=Ivory,modifier=Modifier.padding(horizontal=13.dp,vertical=11.dp))
                     }
                     line.sources.forEach{source->
                         Text(
@@ -1139,7 +1199,7 @@ private fun DiscussionScreen(
                                 color=if(line.role=="user")Muted else Copper,
                                 style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.3.sp)
                             )
-                            Text(line.text,color=Ivory)
+                            AlfredFormattedMessage(line.text,color=Ivory)
                             line.sources.forEach{source->
                                 Text(
                                     "Fonte: ${source.title}",
