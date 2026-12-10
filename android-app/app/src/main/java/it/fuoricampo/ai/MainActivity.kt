@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -122,17 +123,16 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        pendingCinemaReminder?.let { reminder ->
-            if (granted) {
-                vm.saveCinemaReminder(reminder)
-            } else {
-                android.widget.Toast.makeText(
-                    context,
-                    "Per ricevere il promemoria, consenti le notifiche ad Alfred.",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-            }
-            pendingCinemaReminder = null
+        val reminder = pendingCinemaReminder
+        pendingCinemaReminder = null
+        if (granted && reminder != null) {
+            vm.saveCinemaReminder(reminder)
+        } else if (!granted) {
+            Toast.makeText(
+                context,
+                "Notifiche disattivate: la proiezione non è stata salvata come promemoria.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
     val requestCinemaReminder: (CinemaReminder) -> Unit = { reminder ->
