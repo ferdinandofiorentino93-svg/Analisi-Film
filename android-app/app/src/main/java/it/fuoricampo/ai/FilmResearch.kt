@@ -738,7 +738,7 @@ class FilmResearch(cacheDirectory: File? = null) {
             "south_america" to "Q18",
             "europe" to "Q46",
             "asia" to "Q48",
-            "oceania" to "Q556"
+            "oceania" to "Q55643"
         )
 
         val continentLabels = mapOf(
