@@ -411,7 +411,7 @@ private fun cinemaFieldColors() = OutlinedTextFieldDefaults.colors(
 
 private fun citySlug(raw: String): String {
     val normalized = Normalizer.normalize(raw.trim().lowercase(Locale.ITALY), Normalizer.Form.NFD)
-        .replace(Regex("\\\\p{M}+"), "")
+        .replace(Regex("\\p{M}+"), "")
     return normalized
         .replace(Regex("[^a-z0-9]+"), "-")
         .trim('-')
