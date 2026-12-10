@@ -1,33 +1,124 @@
 package it.fuoricampo.ai
 
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Interests
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.RssFeed
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.fuoricampo.ai.community.data.CommunityBackend
+import it.fuoricampo.ai.community.data.CommunityDiscussionRecord
+import it.fuoricampo.ai.community.data.CommunityInterestRecord
+import it.fuoricampo.ai.community.data.CommunityNotificationPreferenceRecord
+import it.fuoricampo.ai.community.data.CommunityNotificationRecord
+import it.fuoricampo.ai.community.data.CommunityProfileRecord
+import it.fuoricampo.ai.community.data.CommunityUserSession
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private data class CommunityInterestOption(
+    val type: String,
+    val key: String,
+    val label: String
+)
 
 private val communityInterestOptions = listOf(
-    "Dramma", "Commedia", "Thriller", "Crime", "Fantascienza", "Horror",
-    "Romantico", "Avventura", "Azione", "Animazione", "Documentario",
-    "Storico", "Fantasy", "Western", "Cinema italiano", "Cinema giapponese",
-    "Cinema coreano", "Cinema francese", "Regia", "Fotografia", "Montaggio",
-    "Sceneggiatura", "Suono e musica", "Storia del cinema"
+    CommunityInterestOption("genre", "drama", "Drammatico"),
+    CommunityInterestOption("genre", "comedy", "Commedia"),
+    CommunityInterestOption("genre", "thriller", "Thriller"),
+    CommunityInterestOption("genre", "horror", "Horror"),
+    CommunityInterestOption("genre", "science_fiction", "Fantascienza"),
+    CommunityInterestOption("genre", "animation", "Animazione"),
+    CommunityInterestOption("genre", "fantasy", "Fantasy"),
+    CommunityInterestOption("genre", "western", "Western"),
+    CommunityInterestOption("cinematography", "italian", "Cinema italiano"),
+    CommunityInterestOption("cinematography", "american", "Cinema americano"),
+    CommunityInterestOption("cinematography", "japanese", "Cinema giapponese"),
+    CommunityInterestOption("cinematography", "korean", "Cinema coreano"),
+    CommunityInterestOption("cinematography", "french", "Cinema francese"),
+    CommunityInterestOption("period", "silent", "Cinema muto"),
+    CommunityInterestOption("period", "classic", "Cinema classico"),
+    CommunityInterestOption("period", "modern", "Cinema moderno"),
+    CommunityInterestOption("period", "contemporary", "Cinema contemporaneo"),
+    CommunityInterestOption("movement", "neorealism", "Neorealismo"),
+    CommunityInterestOption("movement", "nouvelle_vague", "Nouvelle Vague"),
+    CommunityInterestOption("movement", "expressionism", "Espressionismo"),
+    CommunityInterestOption("director", "alfred_hitchcock", "Alfred Hitchcock"),
+    CommunityInterestOption("director", "akira_kurosawa", "Akira Kurosawa"),
+    CommunityInterestOption("director", "ingmar_bergman", "Ingmar Bergman"),
+    CommunityInterestOption("director", "federico_fellini", "Federico Fellini")
+)
+
+private val communityTopics = listOf(
+    "cinema", "regia", "fotografia", "sceneggiatura", "montaggio",
+    "storia del cinema", "cinema italiano", "cinema americano",
+    "cinema giapponese", "cinema coreano", "cinema francese"
+)
+
+private val communityNotificationLabels = mapOf(
+    "account_security" to "Account e sicurezza",
+    "replies_and_interactions" to "Risposte e interazioni",
+    "invitations_and_activities" to "Inviti e attività",
+    "scheduled_events" to "Eventi in programma",
+    "alfred_updates" to "Aggiornamenti Alfred"
 )
 
 @Composable
@@ -36,23 +127,160 @@ fun CommunityScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val prefs = remember {
-        context.getSharedPreferences("alfred_community_draft", Context.MODE_PRIVATE)
-    }
-    var displayName by remember { mutableStateOf(prefs.getString("display_name", "").orEmpty()) }
-    var username by remember { mutableStateOf(prefs.getString("username", "").orEmpty()) }
-    var bio by remember { mutableStateOf(prefs.getString("bio", "").orEmpty()) }
-    var selectedInterests by remember {
-        mutableStateOf(prefs.getStringSet("interests", emptySet())?.toSet() ?: emptySet())
-    }
-    var saved by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    var session by remember { mutableStateOf<CommunityUserSession?>(null) }
+    var profile by remember { mutableStateOf<CommunityProfileRecord?>(null) }
+    var interests by remember { mutableStateOf<List<CommunityInterestRecord>>(emptyList()) }
+    var feed by remember { mutableStateOf<List<CommunityDiscussionRecord>>(emptyList()) }
+    var notifications by remember { mutableStateOf<List<CommunityNotificationRecord>>(emptyList()) }
+    var notificationPreferences by remember { mutableStateOf<List<CommunityNotificationPreferenceRecord>>(emptyList()) }
+
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
+    var infoMessage by remember { mutableStateOf("") }
+    var authMode by remember { mutableStateOf("login") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var profileEditor by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var newPost by remember { mutableStateOf("") }
+    var selectedTopic by remember { mutableStateOf("cinema") }
+
+    var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var visibility by remember { mutableStateOf("community") }
+    var selectedInterestKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    suspend fun loadCommunity() {
+        val activeSession = CommunityBackend.currentSession() ?: return
+        session = activeSession
+        profile = CommunityBackend.getMyProfile()
+        interests = CommunityBackend.getMyInterests()
+        selectedInterestKeys = interests.map { "${it.type}:${it.key}" }.toSet()
+        profile?.let {
+            displayName = it.displayName
+            username = it.username
+            bio = it.bio
+            visibility = it.visibility
+        }
+        profileEditor = profile == null
+        CommunityBackend.ensureDefaultNotificationPreferences()
+        notificationPreferences = CommunityBackend.getNotificationPreferences()
+        notifications = CommunityBackend.getNotifications()
+        feed = CommunityBackend.getFeed()
+    }
+
+    fun perform(block: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            errorMessage = ""
+            infoMessage = ""
+            try {
+                block()
+            } catch (failure: Throwable) {
+                errorMessage = failure.message ?: "Operazione non riuscita. Controlla la connessione e riprova."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        try {
+            CommunityBackend.initialize(context)
+            session = CommunityBackend.currentSession()
+            if (session != null) {
+                loadCommunity()
+            }
+        } catch (failure: Throwable) {
+            errorMessage = failure.message ?: "Non riesco a collegarmi alla Community."
+        } finally {
+            loading = false
+        }
+    }
+
+    if (showNotifications && session != null) {
+        AlertDialog(
+            onDismissRequest = { showNotifications = false },
+            title = { Text("Centro notifiche", color = AlfredPalette.Ivory) },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().height(440.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Preferenze in-app", color = AlfredPalette.AntiqueGold, fontWeight = FontWeight.SemiBold)
+                    notificationPreferences.forEach { preference ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                communityNotificationLabels[preference.category] ?: preference.category,
+                                modifier = Modifier.weight(1f),
+                                color = AlfredPalette.Ivory,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = preference.enabled,
+                                onCheckedChange = { enabled ->
+                                    perform {
+                                        CommunityBackend.saveNotificationPreference(preference.category, enabled)
+                                        notificationPreferences = CommunityBackend.getNotificationPreferences()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    Text("Attività recenti", color = AlfredPalette.AntiqueGold, fontWeight = FontWeight.SemiBold)
+                    if (notifications.isEmpty()) {
+                        Text(
+                            "Non ci sono ancora notifiche. Le vedrai qui quando ci saranno risposte, inviti o attività a cui partecipi.",
+                            color = AlfredPalette.MutedText,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        notifications.forEach { notification ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
+                                border = BorderStroke(1.dp, AlfredPalette.Divider)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                    Text(notification.title, color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
+                                    if (notification.body.isNotBlank()) {
+                                        Text(notification.body, color = AlfredPalette.MutedText)
+                                    }
+                                    if (notification.readAt == null) {
+                                        TextButton(onClick = {
+                                            perform {
+                                                CommunityBackend.markNotificationRead(notification.id)
+                                                notifications = CommunityBackend.getNotifications()
+                                            }
+                                        }) {
+                                            Text("Segna come letta", color = AlfredPalette.AntiqueGold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotifications = false }) {
+                    Text("Chiudi", color = AlfredPalette.AntiqueGold)
+                }
+            },
+            containerColor = AlfredPalette.Charcoal
+        )
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Indietro", tint = AlfredPalette.Ivory)
             }
@@ -60,139 +288,444 @@ fun CommunityScreen(
                 Text("ALFRED · INSIEME", color = AlfredPalette.AntiqueGold,
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp))
                 Text("Community", color = AlfredPalette.Ivory, style = MaterialTheme.typography.headlineSmall)
-                Text("Una comunità per chi ama discutere il cinema.", color = AlfredPalette.MutedText,
-                    style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.Default.Groups, contentDescription = null, tint = AlfredPalette.AntiqueGold,
-                modifier = Modifier.size(27.dp))
+                modifier = Modifier.size(26.dp))
         }
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, AlfredPalette.AntiqueGold.copy(alpha = 0.6f))
-        ) {
-            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("ANTEPRIMA DELLA COMMUNITY", color = AlfredPalette.AntiqueGold,
-                    style = MaterialTheme.typography.labelSmall)
-                Text(
-                    "Il profilo e gli interessi che imposti qui vengono salvati soltanto sul telefono. Non sono ancora pubblicati e non sono visibili ad altri utenti.",
-                    color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    "Per attivare registrazione, accesso e feed condiviso serve collegare il progetto Supabase dedicato ad Alfred, separato da NostraTopus.",
-                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall
-                )
+        if (loading) {
+            Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                CircularProgressIndicator(color = AlfredPalette.AntiqueGold)
+                Spacer(Modifier.height(12.dp))
+                Text("Connessione alla Community…", color = AlfredPalette.MutedText)
             }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Person, contentDescription = null, tint = AlfredPalette.AntiqueGold)
-            Text("Il tuo profilo", color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge)
-        }
-        OutlinedTextField(
-            value = displayName, onValueChange = { displayName = it.take(50); saved = false },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Nome visualizzato") },
-            placeholder = { Text("Come vuoi apparire nella Community?") },
-            colors = communityFieldColors()
-        )
-        OutlinedTextField(
-            value = username, onValueChange = { username = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24); saved = false },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Nome utente") }, placeholder = { Text("es. cinefilo_23") },
-            colors = communityFieldColors()
-        )
-        OutlinedTextField(
-            value = bio, onValueChange = { bio = it.take(180); saved = false },
-            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
-            label = { Text("Breve presentazione") },
-            placeholder = { Text("Che cosa ti interessa del cinema?") },
-            colors = communityFieldColors()
-        )
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Interests, contentDescription = null, tint = AlfredPalette.AntiqueGold)
-            Column(Modifier.weight(1f)) {
-                Text("I tuoi interessi cinematografici", color = AlfredPalette.Ivory,
+        } else if (session == null) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Il cinema è più bello quando se ne parla.", color = AlfredPalette.Ivory,
                     style = MaterialTheme.typography.titleLarge)
-                Text("Scegli gli argomenti che vorresti trovare nel feed.", color = AlfredPalette.MutedText,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface.copy(alpha = 0.82f)),
-            shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, AlfredPalette.Divider)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    communityInterestOptions.forEach { interest ->
-                        FilterChip(
-                            selected = interest in selectedInterests,
-                            onClick = {
-                                selectedInterests = if (interest in selectedInterests) selectedInterests - interest
-                                    else selectedInterests + interest
-                                saved = false
-                            },
-                            label = { Text(interest) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AlfredPalette.AntiqueGold.copy(alpha = 0.2f),
-                                selectedLabelColor = AlfredPalette.AntiqueGold,
-                                labelColor = AlfredPalette.Ivory
+                Text(
+                    "Accedi per partecipare alle discussioni. Alfred personale, Archivio e Taccuino continuano a funzionare anche senza account.",
+                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodyMedium
+                )
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
+                    border = BorderStroke(1.dp, AlfredPalette.AntiqueGold.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = authMode == "login",
+                                onClick = { authMode = "login"; errorMessage = ""; infoMessage = "" },
+                                label = { Text("Accedi") },
+                                colors = communityChipColors()
                             )
+                            FilterChip(
+                                selected = authMode == "register",
+                                onClick = { authMode = "register"; errorMessage = ""; infoMessage = "" },
+                                label = { Text("Crea account") },
+                                colors = communityChipColors()
+                            )
+                        }
+                        OutlinedTextField(
+                            value = email, onValueChange = { email = it.trim().take(254) },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            colors = communityFieldColors()
+                        )
+                        OutlinedTextField(
+                            value = password, onValueChange = { password = it.take(128) },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            colors = communityFieldColors()
+                        )
+                        Button(
+                            onClick = {
+                                if (email.isBlank() || password.length < 8) {
+                                    errorMessage = "Inserisci un indirizzo email valido e una password di almeno 8 caratteri."
+                                } else perform {
+                                    if (authMode == "register") {
+                                        CommunityBackend.register(email, password)
+                                        infoMessage = "Richiesta di registrazione inviata. Controlla la casella email e completa la verifica prima di accedere."
+                                    } else {
+                                        val signedIn = CommunityBackend.signIn(email, password)
+                                        session = signedIn
+                                        loadCommunity()
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AlfredPalette.AntiqueGold,
+                                contentColor = AlfredPalette.Charcoal
+                            )
+                        ) {
+                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = AlfredPalette.Charcoal, strokeWidth = 2.dp)
+                            else Text(if (authMode == "register") "Crea il mio account" else "Entra nella Community")
+                        }
+                        if (authMode == "register") {
+                            TextButton(
+                                enabled = !busy && email.isNotBlank(),
+                                onClick = {
+                                    perform {
+                                        CommunityBackend.resendVerification(email)
+                                        infoMessage = "Se l'indirizzo è autorizzato dal servizio email, riceverai un nuovo messaggio di verifica."
+                                    }
+                                }
+                            ) { Text("Invia di nuovo l'email di verifica", color = AlfredPalette.AntiqueGold) }
+                        } else {
+                            TextButton(
+                                enabled = !busy && email.isNotBlank(),
+                                onClick = {
+                                    perform {
+                                        CommunityBackend.requestPasswordReset(email)
+                                        infoMessage = "Richiesta di recupero inviata. Controlla la posta e segui le istruzioni ricevute."
+                                    }
+                                }
+                            ) { Text("Password dimenticata?", color = AlfredPalette.AntiqueGold) }
+                        }
+                    }
+                }
+                if (errorMessage.isNotBlank()) communityMessage(errorMessage, isError = true)
+                if (infoMessage.isNotBlank()) communityMessage(infoMessage, isError = false)
+                Text(
+                    "La verifica email protegge l'identità degli account. Non vengono sincronizzati automaticamente film, voti o appunti del tuo Archivio.",
+                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall
+                )
+            }
+        } else if (profile == null || profileEditor) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                Text(if (profile == null) "Crea il tuo profilo" else "Modifica il profilo",
+                    color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge)
+                Text("Scegli come apparire nella Community. Le preferenze cinematografiche restano private.",
+                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = displayName, onValueChange = { displayName = it.take(50) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Nome visualizzato") }, colors = communityFieldColors()
+                )
+                OutlinedTextField(
+                    value = username, onValueChange = {
+                        username = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24)
+                    },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Nome utente univoco") },
+                    supportingText = { Text("3–24 caratteri: lettere, numeri e underscore.", color = AlfredPalette.MutedText) },
+                    colors = communityFieldColors()
+                )
+                OutlinedTextField(
+                    value = bio, onValueChange = { bio = it.take(180) },
+                    modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                    label = { Text("Presentazione (facoltativa)") }, colors = communityFieldColors()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Profilo visibile a tutti", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (visibility == "public") "Anche chi non ha un account può vedere il profilo."
+                            else "Visibile soltanto agli utenti autenticati della Community.",
+                            color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(checked = visibility == "public", onCheckedChange = {
+                        visibility = if (it) "public" else "community"
+                    })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Interests, contentDescription = null, tint = AlfredPalette.AntiqueGold)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Interessi cinematografici", color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleMedium)
+                }
+                Text("Seleziona ciò che vorresti trovare nella bacheca. Puoi cambiare queste scelte quando vuoi.",
+                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+                communityInterestOptions.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { option ->
+                            FilterChip(
+                                selected = "${option.type}:${option.key}" in selectedInterestKeys,
+                                onClick = {
+                                    val key = "${option.type}:${option.key}"
+                                    selectedInterestKeys = if (key in selectedInterestKeys) selectedInterestKeys - key
+                                    else selectedInterestKeys + key
+                                },
+                                label = { Text(option.label) },
+                                colors = communityChipColors(),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (displayName.isBlank() || username.length < 3) {
+                            errorMessage = "Completa almeno nome visualizzato e nome utente."
+                        } else perform {
+                            CommunityBackend.saveMyProfile(username, displayName, bio, visibility)
+                            val chosen = communityInterestOptions
+                                .filter { "${it.type}:${it.key}" in selectedInterestKeys }
+                                .map { CommunityInterestRecord(it.type, it.key, 1) }
+                            CommunityBackend.replaceMyInterests(chosen)
+                            profile = CommunityBackend.getMyProfile()
+                            interests = CommunityBackend.getMyInterests()
+                            CommunityBackend.ensureDefaultNotificationPreferences()
+                            notificationPreferences = CommunityBackend.getNotificationPreferences()
+                            profileEditor = false
+                            infoMessage = "Profilo Community salvato."
+                            feed = CommunityBackend.getFeed()
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AlfredPalette.AntiqueGold, contentColor = AlfredPalette.Charcoal
+                    )
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = AlfredPalette.Charcoal, strokeWidth = 2.dp)
+                    else Text("Salva profilo e interessi")
+                }
+                if (profile != null) {
+                    TextButton(onClick = { profileEditor = false }) {
+                        Text("Annulla", color = AlfredPalette.MutedText)
+                    }
+                }
+                if (errorMessage.isNotBlank()) communityMessage(errorMessage, true)
+                if (infoMessage.isNotBlank()) communityMessage(infoMessage, false)
+            }
+        } else {
+            val preferredTopics = interests.map { it.key.replace('_', ' ') }.toSet()
+            val personalizedFeed = feed.sortedWith(
+                compareByDescending<CommunityDiscussionRecord> { it.topic.lowercase() in preferredTopics }
+                    .thenByDescending { it.createdAt }
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Bentornato, ${profile?.displayName ?: "cinefilo"}",
+                                color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge)
+                            Text("@${profile?.username.orEmpty()} · spazio di confronto cinematografico",
+                                color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { showNotifications = true }) {
+                            Icon(Icons.Default.Notifications, contentDescription = "Notifiche", tint = AlfredPalette.AntiqueGold)
+                        }
+                        IconButton(onClick = { profileEditor = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Modifica profilo", tint = AlfredPalette.AntiqueGold)
+                        }
+                        IconButton(onClick = {
+                            perform {
+                                CommunityBackend.signOut()
+                                session = null
+                                profile = null
+                                feed = emptyList()
+                            }
+                        }) {
+                            Icon(Icons.Default.Logout, contentDescription = "Esci", tint = AlfredPalette.MutedText)
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
+                        border = BorderStroke(1.dp, AlfredPalette.AntiqueGold.copy(alpha = 0.45f))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Apri una discussione", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = newPost, onValueChange = { newPost = it.take(2000) },
+                                modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
+                                placeholder = { Text("Che cosa ti ha colpito di un film? Quale scena vorresti discutere?") },
+                                supportingText = { Text("${newPost.length}/2000", color = AlfredPalette.MutedText) },
+                                colors = communityFieldColors()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                communityTopics.take(4).forEach { topic ->
+                                    FilterChip(
+                                        selected = selectedTopic == topic,
+                                        onClick = { selectedTopic = topic },
+                                        label = { Text(topic.replaceFirstChar { it.uppercase() }) },
+                                        colors = communityChipColors()
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    if (newPost.isBlank()) errorMessage = "Scrivi qualcosa prima di pubblicare."
+                                    else perform {
+                                        CommunityBackend.createDiscussion(newPost, selectedTopic)
+                                        newPost = ""
+                                        feed = CommunityBackend.getFeed()
+                                        infoMessage = "Discussione pubblicata."
+                                    }
+                                },
+                                enabled = !busy && newPost.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AlfredPalette.AntiqueGold, contentColor = AlfredPalette.Charcoal
+                                )
+                            ) {
+                                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("Pubblica")
+                            }
+                        }
+                    }
+                }
+                if (errorMessage.isNotBlank()) item { communityMessage(errorMessage, true) }
+                if (infoMessage.isNotBlank()) item { communityMessage(infoMessage, false) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Bacheca", color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            perform { feed = CommunityBackend.getFeed() }
+                        }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Aggiorna", tint = AlfredPalette.AntiqueGold)
+                        }
+                    }
+                    if (interests.isNotEmpty()) {
+                        Text("In evidenza secondo i tuoi interessi, poi le discussioni più recenti.",
+                            color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                if (personalizedFeed.isEmpty()) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
+                            border = BorderStroke(1.dp, AlfredPalette.Divider)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("La bacheca è ancora vuota", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Puoi iniziare tu: condividi una riflessione su un film, una scena o un tema cinematografico. Le discussioni pubblicate saranno visibili agli altri membri.",
+                                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(personalizedFeed, key = { it.id }) { post ->
+                        CommunityDiscussionCard(
+                            post = post,
+                            isMine = post.authorId == session?.userId,
+                            onLike = {
+                                perform {
+                                    CommunityBackend.toggleLike(post.id, post.likedByMe)
+                                    feed = CommunityBackend.getFeed()
+                                }
+                            },
+                            onDelete = {
+                                perform {
+                                    CommunityBackend.deleteDiscussion(post.id)
+                                    feed = CommunityBackend.getFeed()
+                                }
+                            }
                         )
                     }
                 }
-                Text(selectedInterests.size.toString() + " interessi selezionati",
-                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall)
+                item {
+                    Text(
+                        "Alfred personale resta sul dispositivo: nessun film dell’Archivio, voto o appunto viene condiviso automaticamente.",
+                        color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
             }
         }
-
-        Button(
-            onClick = {
-                prefs.edit()
-                    .putString("display_name", displayName.trim())
-                    .putString("username", username.trim())
-                    .putString("bio", bio.trim())
-                    .putStringSet("interests", selectedInterests)
-                    .apply()
-                saved = true
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AlfredPalette.AntiqueGold, contentColor = AlfredPalette.Charcoal
-            )
-        ) {
-            Text("Salva la bozza del profilo")
-        }
-        if (saved) {
-            Text("Profilo e interessi salvati sul dispositivo.", color = AlfredPalette.AntiqueGold,
-                style = MaterialTheme.typography.bodySmall)
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.RssFeed, contentDescription = null, tint = AlfredPalette.AntiqueGold)
-            Text("Feed Community", color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge)
-        }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
-            shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, AlfredPalette.Divider)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Nessuna attività condivisa ancora", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Quando il backend sarà collegato, qui compariranno discussioni, selezioni e attività cinematografiche coerenti con i tuoi interessi. Non mostro post fittizi o conversazioni di esempio come se fossero contenuti reali.",
-                    color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-        Text(
-            "Alfred personale resta indipendente: Archivio, opinioni e Taccuino non vengono caricati automaticamente.",
-            color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall
-        )
-        Spacer(Modifier.height(8.dp))
     }
 }
+
+@Composable
+private fun CommunityDiscussionCard(
+    post: CommunityDiscussionRecord,
+    isMine: Boolean,
+    onLike: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
+        border = BorderStroke(1.dp, AlfredPalette.Divider),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(post.authorName, color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
+                    Text("@${post.authorUsername} · ${communityDate(post.createdAt)}",
+                        color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall)
+                }
+                Surface(color = AlfredPalette.AntiqueGold.copy(alpha = 0.13f), shape = RoundedCornerShape(20.dp)) {
+                    Text(post.topic.replaceFirstChar { it.uppercase() }, color = AlfredPalette.AntiqueGold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Text(post.body, color = AlfredPalette.Ivory, style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onLike) {
+                    Icon(
+                        if (post.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (post.likedByMe) "Rimuovi apprezzamento" else "Mi piace",
+                        tint = if (post.likedByMe) AlfredPalette.AntiqueGold else AlfredPalette.MutedText
+                    )
+                }
+                Text(post.likesCount.toString(), color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                if (isMine) {
+                    TextButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = AlfredPalette.MutedText,
+                            modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Elimina", color = AlfredPalette.MutedText)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun communityMessage(message: String, isError: Boolean) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (isError) AlfredPalette.Surface.copy(alpha = 0.95f)
+            else AlfredPalette.Surface
+        ),
+        border = BorderStroke(1.dp, if (isError) AlfredPalette.MutedText else AlfredPalette.AntiqueGold.copy(alpha = 0.45f))
+    ) {
+        Text(
+            message,
+            color = if (isError) AlfredPalette.Ivory else AlfredPalette.AntiqueGold,
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun communityChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = AlfredPalette.AntiqueGold.copy(alpha = 0.2f),
+    selectedLabelColor = AlfredPalette.AntiqueGold,
+    labelColor = AlfredPalette.Ivory
+)
 
 @Composable
 private fun communityFieldColors() = OutlinedTextFieldDefaults.colors(
@@ -204,3 +737,9 @@ private fun communityFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedLabelColor = AlfredPalette.MutedText,
     cursorColor = AlfredPalette.AntiqueGold
 )
+
+private fun communityDate(raw: String): String = runCatching {
+    DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm")
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.parse(raw))
+}.getOrDefault("ora")
