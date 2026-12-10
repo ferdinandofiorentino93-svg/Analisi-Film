@@ -420,7 +420,7 @@ private fun ChatScreen(
 ){
     val uriHandler=LocalUriHandler.current
     var archiveMenuOpen by remember{mutableStateOf(false)}
-    var composerExpanded by remember{mutableStateOf(false)}
+    var composerExpanded by remember{mutableStateOf(s.messages.none{it.role=="assistant"})}
     val hasHistory=s.messages.isNotEmpty()
 
     Column(modifier.fillMaxSize().padding(horizontal=13.dp,vertical=5.dp)){
@@ -439,7 +439,7 @@ private fun ChatScreen(
                     Modifier.weight(1f),
                     "A"
                 )
-                IconButton(onClick=clear){
+                IconButton(onClick={clear;composerExpanded=true}){
                     Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
                 }
             }
