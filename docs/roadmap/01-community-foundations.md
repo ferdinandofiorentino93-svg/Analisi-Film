@@ -32,7 +32,7 @@ La progettazione è basata sul codice esistente, non su una nuova applicazione i
 - `LocalChatViewModel` gestisce modello locale, archivio, note, lezioni e cronologia.
 - I dati personali sono salvati in `SharedPreferences("fuori_campo_ai")`, con serializzazione JSON e scritture su executor dedicato.
 - Le richieste online aperte (Wikidata, Wikipedia e Openverse) usano OkHttp; l'integrazione TMDB è stata rimossa nella versione 0.13.6.
-- Il manifest contiene già il permesso Internet, ma non il servizio FCM né il permesso runtime per le notifiche Android 13+.
+- Il manifest contiene già il permesso Internet. La prima release non integra FCM e non richiede il permesso runtime per notifiche push.
 - Non risultano attualmente dipendenze Supabase o Firebase nel modulo Android.
 
 ### Regole di compatibilità
@@ -253,7 +253,7 @@ Aggiungere un vincolo univoco su `(user_id, interest_type, interest_key)`. I val
 
 I token/identificatori push vanno trattati come dati sensibili dal punto di vista operativo: non esporli nei profili o nei log, associarli soltanto all'account autorizzato e rimuoverli alla disconnessione o quando non sono più validi.
 
-Non creare ancora tabelle per stanze, messaggi, Watch Together, collezioni o incontri in questa fase. Verranno introdotte con le rispettive funzionalità e migrazioni dedicate.
+Non creare ancora tabelle per stanze, messaggi, Watch Together, collezioni, incontri o installazioni push in questa fase. Verranno introdotte con le rispettive funzionalità e migrazioni dedicate.
 
 ## 8. Sicurezza Supabase e RLS
 
@@ -315,27 +315,20 @@ Nella prima versione, l'ordinamento può essere calcolato dall'app usando le pre
 - offline, con messaggio chiaro e possibilità di riprovare;
 - errore temporaneo, senza bloccare le sezioni personali di Alfred.
 
-## 10. Notifiche: infrastruttura di base
+## 10. Notifiche: prima versione in-app
 
-Prevedere due livelli:
+La Foundation 1.0 prevede soltanto il centro notifiche interno, persistito nella tabella `notifications`, con preferenze per categoria e stato di lettura.
 
-1. centro notifiche interno, persistito nella tabella `notifications`;
-2. notifiche push Android tramite Firebase Cloud Messaging.
-
-Le categorie iniziali, attivabili in modo indipendente, sono:
-
+Le categorie potranno includere:
 - account e sicurezza;
 - risposte e interazioni Community;
 - inviti e attività;
 - eventi in programma;
-- prossime uscite cinematografiche;
 - aggiornamenti Alfred.
 
-Le categorie che non hanno ancora una funzionalità sorgente non devono generare notifiche di prova o messaggi fittizi.
+Le categorie senza una funzionalità sorgente non devono generare notifiche di prova o messaggi fittizi.
 
-L'app chiede il permesso Android `POST_NOTIFICATIONS` da Android 13 in poi solo quando l'utente ha capito il valore delle notifiche, non durante il primo avvio. Il rifiuto del permesso non deve impedire l'accesso alla Community.
-
-La registrazione FCM deve gestire gli aggiornamenti dell'identificatore dell'installazione, la disconnessione dell'account e la disattivazione delle notifiche. Le notifiche server-side vengono inviate da una Edge Function o da un servizio backend con credenziali Firebase conservate nei secrets, mai nell'APK.
+Le notifiche push Android tramite Firebase Cloud Messaging, i token d'installazione, il permesso Android `POST_NOTIFICATIONS` e l'invio tramite Edge Function sono rinviati. Non fanno parte della prima release Free-First. Vedere `02-free-first-development-policy.md`.
 
 ## 11. Integrazione UI nella versione 0.13.x
 
@@ -393,13 +386,12 @@ Riutilizzare `AlfredTheme`, `AlfredPalette`, componenti e tipografia già presen
 - repository e ordinamento personalizzato;
 - stati vuoti, offline ed errore.
 
-### 1E — Notifiche di base
+### 1E — Centro notifiche in-app
 
 - preferenze per categoria;
-- centro notifiche;
-- configurazione FCM;
-- richiesta permesso Android nel momento opportuno;
-- gestione installazione e token lato backend.
+- elenco notifiche;
+- stato di lettura;
+- test di isolamento tra account tramite RLS.
 
 ### 1F — Verifica
 
