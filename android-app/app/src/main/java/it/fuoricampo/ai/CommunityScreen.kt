@@ -395,15 +395,11 @@ fun CommunityScreen(
                                 }
                             ) { Text("Invia di nuovo l'email di verifica", color = AlfredPalette.AntiqueGold) }
                         } else {
-                            TextButton(
-                                enabled = !busy && email.isNotBlank(),
-                                onClick = {
-                                    perform {
-                                        CommunityBackend.requestPasswordReset(email)
-                                        infoMessage = "Richiesta di recupero inviata. Controlla la posta e segui le istruzioni ricevute."
-                                    }
-                                }
-                            ) { Text("Password dimenticata?", color = AlfredPalette.AntiqueGold) }
+                            Text(
+                                "Il recupero password sarà attivato insieme al collegamento sicuro che riporta nell’app. Per ora usa l’indirizzo email con cui hai creato l’account.",
+                                color = AlfredPalette.MutedText,
+                                style = MaterialTheme.typography.labelSmall
+                            )
                         }
                     }
                 }
@@ -567,14 +563,18 @@ fun CommunityScreen(
                                 supportingText = { Text("${newPost.length}/2000", color = AlfredPalette.MutedText) },
                                 colors = communityFieldColors()
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                communityTopics.take(4).forEach { topic ->
-                                    FilterChip(
-                                        selected = selectedTopic == topic.key,
-                                        onClick = { selectedTopic = topic.key },
-                                        label = { Text(topic.label) },
-                                        colors = communityChipColors()
-                                    )
+                            communityTopics.chunked(3).forEach { rowTopics ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowTopics.forEach { topic ->
+                                        FilterChip(
+                                            selected = selectedTopic == topic.key,
+                                            onClick = { selectedTopic = topic.key },
+                                            label = { Text(topic.label) },
+                                            colors = communityChipColors(),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    repeat(3 - rowTopics.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                             Button(
