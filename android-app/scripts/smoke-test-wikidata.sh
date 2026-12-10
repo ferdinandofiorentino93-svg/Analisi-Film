@@ -8,19 +8,14 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?film (MIN(?releaseDate) AS ?firstReleaseDate)
 WHERE {
+  VALUES ?wantedGenreLabel { "drama film"@en }
+  ?wantedGenre rdfs:label ?wantedGenreLabel.
+  ?film wdt:P136 ?wantedGenre.
   ?film wdt:P31 wd:Q11424; wdt:P577 ?releaseDate.
   FILTER(
     ?releaseDate >= "2000-01-01T00:00:00Z"^^xsd:dateTime &&
     ?releaseDate < "2027-01-01T00:00:00Z"^^xsd:dateTime
   )
-  FILTER EXISTS {
-    ?film wdt:P136 ?wantedGenre.
-    ?wantedGenre rdfs:label ?wantedGenreLabel.
-    FILTER(
-      LANG(?wantedGenreLabel) = "en" &&
-      LCASE(STR(?wantedGenreLabel)) IN ("drama film")
-    )
-  }
 }
 GROUP BY ?film
 ORDER BY DESC(?firstReleaseDate)
