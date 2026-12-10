@@ -1,5 +1,14 @@
 # Alfred — Android
 
+## Versione 0.13.4
+- Aggiunta la prova sperimentale di **Qwen3 4B INT4** come modello locale superiore, con download dedicato (circa 2,3 GB).
+- Aggiornato LiteRT-LM Android a 0.19.1, necessario per il percorso GPU del nuovo export Qwen3 4B.
+- Il 4B viene provato solo su GPU: se l'avvio fallisce o la memoria non basta, Alfred ripristina automaticamente Qwen3 1.7B. Il modello standard non viene eliminato e resta disponibile il comando per tornare manualmente a 1.7B.
+- Per il download sperimentale vengono richiesti almeno 3,2 GB liberi per file e cache.
+- Aggiunta la funzione **Consigliami un film**: selezione per genere, periodo, durata, provenienza, atmosfera e profilo della selezione.
+- I consigli utilizzano la cineteca per assegnare più peso ai generi dei film apprezzati, escludono i titoli già archiviati e spiegano il motivo della proposta.
+- Sistemata la ricerca TMDB con una sola implementazione dei filtri e la visualizzazione corretta del numero di risultati.
+
 ## Versione 0.13.3
 - Aggiunta modalità lettura nella Conversazione: intestazione e selettore Archivio compatti, area messaggi più ampia e compositore ridotto a una barra espandibile.
 - Tipografia delle risposte più ariosa, con corpo 17 sp e interlinea 29 sp.
