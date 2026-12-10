@@ -165,7 +165,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                                     overflow=TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    if(state.ready)"QWEN3 · MODELLO LOCALE PRONTO" else state.status.uppercase(),
+                                    if(state.ready)"${state.modelName.uppercase()} · MODELLO LOCALE PRONTO" else state.status.uppercase(),
                                     color=if(state.ready)Color(0xFF9FB79C)else Muted,
                                     style=MaterialTheme.typography.labelSmall,
                                     maxLines=1,
