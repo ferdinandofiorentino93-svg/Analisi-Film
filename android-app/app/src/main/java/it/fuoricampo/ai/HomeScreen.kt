@@ -24,6 +24,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
@@ -35,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -585,3 +589,190 @@ private fun UpcomingPoster(url: String, title: String, modifier: Modifier = Modi
         }
     }
 }
+
+
+@Composable
+fun FilmRecommendationsScreen(
+    state:AiUiState,
+    onSearch:(FilmSuggestionFilters)->Unit,
+    onBack:()->Unit,
+    onOpenSettings:()->Unit,
+    modifier:Modifier=Modifier
+){
+    val genres=listOf(
+        0 to "Tutti i generi",18 to "Dramma",35 to "Commedia",53 to "Thriller",
+        80 to "Crime",878 to "Fantascienza",27 to "Horror",10749 to "Romantico",
+        12 to "Avventura",28 to "Azione",16 to "Animazione",99 to "Documentario",
+        9648 to "Mistero",36 to "Storico",14 to "Fantasy",37 to "Western"
+    )
+    val periods=listOf(
+        "any" to "Qualsiasi periodo","pre_1970" to "Prima del 1970",
+        "1970s_80s" to "Anni 70–80","1990s" to "Anni 90",
+        "2000s" to "Anni 2000","2010s" to "Anni 2010","2020s" to "Anni 2020"
+    )
+    val durations=listOf(
+        "any" to "Qualsiasi durata","short" to "Breve · fino a 90 min",
+        "standard" to "90–120 min","long" to "Oltre 120 min"
+    )
+    val origins=listOf(
+        "any" to "Ovunque","italy" to "Italia","europe" to "Europa",
+        "north_america" to "Nord America","asia" to "Asia",
+        "japan" to "Giappone","korea" to "Corea del Sud"
+    )
+    val tones=listOf(
+        "any" to "Qualsiasi atmosfera","light" to "Leggera e brillante",
+        "intense" to "Intensa e drammatica","dark" to "Cupa e misteriosa",
+        "contemplative" to "Contemplativa"
+    )
+    val styles=listOf(
+        "balanced" to "Equilibrata","critics" to "Più apprezzati dalla critica",
+        "discovery" to "Scoperte meno mainstream"
+    )
+    var genreId by remember{mutableStateOf(0)}
+    var period by remember{mutableStateOf("any")}
+    var duration by remember{mutableStateOf("any")}
+    var origin by remember{mutableStateOf("any")}
+    var tone by remember{mutableStateOf("any")}
+    var style by remember{mutableStateOf("balanced")}
+    val uriHandler=LocalUriHandler.current
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal=14.dp,vertical=8.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)
+    ){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("ALFRED / SELEZIONE PERSONALIZZATA",color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.1.sp))
+                Text("Che film guardiamo?",color=AlfredPalette.Ivory,style=MaterialTheme.typography.headlineMedium)
+                Text("Imposta i tuoi criteri: Alfred cercherà titoli adatti alla serata.",color=AlfredPalette.MutedText,style=MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick=onBack){Text("Fine",color=AlfredPalette.AntiqueGold)}
+        }
+
+        Card(
+            colors=CardDefaults.cardColors(containerColor=AlfredPalette.Surface),
+            shape=RoundedCornerShape(14.dp),
+            border=BorderStroke(1.dp,AlfredPalette.Divider)
+        ){
+            Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                Text("I TUOI PARAMETRI",color=AlfredPalette.AntiqueGold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp))
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    SuggestionFilterDropdown("Genere",genres.first{it.first==genreId}.second,genres,{genreId=it},Modifier.weight(1f))
+                    SuggestionFilterDropdown("Periodo",periods.first{it.first==period}.second,periods,{period=it},Modifier.weight(1f))
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    SuggestionFilterDropdown("Durata",durations.first{it.first==duration}.second,durations,{duration=it},Modifier.weight(1f))
+                    SuggestionFilterDropdown("Provenienza",origins.first{it.first==origin}.second,origins,{origin=it},Modifier.weight(1f))
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    SuggestionFilterDropdown("Atmosfera",tones.first{it.first==tone}.second,tones,{tone=it},Modifier.weight(1f))
+                    SuggestionFilterDropdown("Selezione",styles.first{it.first==style}.second,styles,{style=it},Modifier.weight(1f))
+                }
+                Text(
+                    "L'atmosfera è una preferenza orientativa ricavata dai generi associati ai film, non un'etichetta ufficiale di TMDB.",
+                    color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall
+                )
+                Button(
+                    onClick={onSearch(FilmSuggestionFilters(genreId,period,duration,origin,tone,style))},
+                    enabled=!state.filmSuggestionsLoading,
+                    modifier=Modifier.fillMaxWidth()
+                ){
+                    Icon(Icons.Default.Search,contentDescription=null)
+                    Spacer(Modifier.width(7.dp))
+                    Text(if(state.filmSuggestionsLoading)"Sto cercando film…" else "Trova film per me")
+                }
+                if(state.filmSuggestionsLoading)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=AlfredPalette.AntiqueGold)
+            }
+        }
+
+        state.filmSuggestionsError?.let{message->
+            Card(
+                colors=CardDefaults.cardColors(containerColor=AlfredPalette.Surface),
+                shape=RoundedCornerShape(12.dp),
+                border=BorderStroke(1.dp,AlfredPalette.Divider)
+            ){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(message,color=AlfredPalette.Ivory,style=MaterialTheme.typography.bodySmall)
+                    if(message.contains("TMDB",ignoreCase=true)||message.contains("token",ignoreCase=true)){
+                        OutlinedButton(onClick=onOpenSettings,modifier=Modifier.fillMaxWidth()){Text("Apri Impostazioni")}
+                    }
+                }
+            }
+        }
+
+        if(state.filmSuggestions.isNotEmpty()){
+            Text(
+                "FILM SCELTI PER TE · \${state.filmSuggestions.size}",
+                color=AlfredPalette.AntiqueGold,fontWeight=FontWeight.Bold,
+                style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp)
+            )
+            state.filmSuggestions.forEach{movie->
+                Card(
+                    colors=CardDefaults.cardColors(containerColor=AlfredPalette.Surface),
+                    shape=RoundedCornerShape(13.dp),
+                    border=BorderStroke(1.dp,AlfredPalette.Divider)
+                ){
+                    Row(
+                        Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement=Arrangement.spacedBy(11.dp),
+                        verticalAlignment=Alignment.Top
+                    ){
+                        UpcomingPoster(movie.posterUrl,movie.title,Modifier.width(88.dp).height(132.dp))
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text(movie.title,color=AlfredPalette.Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
+                            Text(listOf(movie.year,movie.genres).filter{it.isNotBlank()}.joinToString(" · "),color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall)
+                            if(movie.voteAverage>0.0)Text("TMDB \${String.format(java.util.Locale.ITALY,"%.1f",movie.voteAverage)}/10",color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.labelSmall)
+                            Text(movie.matchReason,color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.bodySmall)
+                            if(movie.overview.isNotBlank())Text(movie.overview,color=AlfredPalette.Ivory.copy(alpha=.88f),style=MaterialTheme.typography.bodySmall,maxLines=5,overflow=TextOverflow.Ellipsis)
+                            TextButton(onClick={runCatching{uriHandler.openUri(movie.sourceUrl)}},contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)){
+                                Text("Scheda TMDB ↗",color=AlfredPalette.AntiqueGold)
+                            }
+                        }
+                    }
+                }
+            }
+        }else if(!state.filmSuggestionsLoading&&state.filmSuggestionsError==null){
+            Text("I risultati compariranno qui. Puoi provare prima con criteri ampi e poi restringere la ricerca.",color=AlfredPalette.MutedText,style=MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            "I film già presenti nel tuo Archivio vengono esclusi. Le proposte usano dati e generi TMDB; la spiegazione di affinità è una stima di Alfred.",
+            color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall
+        )
+        Text(
+            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            color=AlfredPalette.MutedText.copy(alpha=.72f),style=MaterialTheme.typography.labelSmall
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun SuggestionFilterDropdown(
+    label:String,
+    selectedLabel:String,
+    options:List<Pair<String,String>>,
+    onSelected:(String)->Unit,
+    modifier:Modifier=Modifier
+){
+    var expanded by remember{mutableStateOf(false)}
+    Box(modifier){
+        Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(label.uppercase(),color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall)
+            OutlinedButton(
+                onClick={expanded=true},
+                modifier=Modifier.fillMaxWidth().heightIn(min=45.dp),
+                contentPadding=PaddingValues(horizontal=9.dp,vertical=6.dp)
+            ){
+                Text(selectedLabel,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium)
+                Text("⌄",color=AlfredPalette.AntiqueGold)
+            }
+        }
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+            options.forEach{option->
+                DropdownMenuItem(text={Text(option.second)},onClick={onSelected(option.first);expanded=false})
+            }
+        }
+    }
+}
+
