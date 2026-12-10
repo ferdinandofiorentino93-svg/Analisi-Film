@@ -180,6 +180,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 AlfredBottomNavigation(
                     selectedIndex = tab,
                     onSelect = { selectedTab ->
+                    showUpcoming=false
                     if(selectedTab==3)dialogueMode="free"
                     tab = selectedTab
                 }
