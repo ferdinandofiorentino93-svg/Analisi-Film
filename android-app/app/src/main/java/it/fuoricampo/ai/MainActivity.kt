@@ -1811,7 +1811,7 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
 @Composable
 private fun SettingsScreen(
     s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Boolean,download:()->Unit,load:()->Unit,
-    downloadExperimental:()->Unit,useStandardModel:()->Unit,
+    downloadExperimental:()->Unit,downloadGemma:()->Unit,useStandardModel:()->Unit,
     online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,modifier:Modifier
 ){
     val uriHandler=LocalUriHandler.current
@@ -1865,6 +1865,43 @@ private fun SettingsScreen(
                     "Alfred prova prima l'accelerazione GPU e ripiega sulla CPU se non è disponibile. Il modello 0.6B resta sul telefono come fallback: archivio, appunti e conversazioni salvate non vengono cancellati.",
                     color=Muted,style=MaterialTheme.typography.bodySmall
                 )
+                Divider(color=Muted.copy(alpha=.28f))
+                Text("MODELLO INTERMEDIO · GEMMA 4 E2B",color=Copper,fontWeight=FontWeight.Bold)
+                Text(
+                    "Gemma 4 E2B IT · circa 2,59 GB. È una via di mezzo tra Qwen3 1.7B e 4B. Su questo Galaxy Alfred lo prova sulla CPU con XNNPACK, evitando la GPU Mali.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "Prima dell'avvio controlla che ci siano almeno 2 GB di RAM disponibili. Il download richiede 3,5 GB liberi. Se il caricamento fallisce, Alfred torna automaticamente a Qwen3 1.7B; il file Gemma resta disponibile per un nuovo tentativo.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    onClick=downloadGemma,
+                    enabled=!s.downloading&&!s.busy&&s.modelName!="Gemma 4 E2B IT",
+                    modifier=Modifier.fillMaxWidth()
+                ){
+                    Text(
+                        when{
+                            s.modelName=="Gemma 4 E2B IT"->"Gemma 4 E2B già attivo"
+                            s.hasGemmaModel->"Attiva Gemma 4 E2B già scaricato"
+                            else->"Scarica e prova Gemma 4 E2B · 2,59 GB"
+                        }
+                    )
+                }
+                if(s.hasGemmaModel&&s.modelName!="Gemma 4 E2B IT"){
+                    OutlinedButton(
+                        onClick=downloadGemma,
+                        enabled=!s.downloading&&!s.busy,
+                        modifier=Modifier.fillMaxWidth()
+                    ){Text("Riprova l'avvio di Gemma già scaricato")}
+                }
+                if(s.modelName=="Gemma 4 E2B IT"){
+                    OutlinedButton(
+                        onClick=useStandardModel,
+                        enabled=!s.downloading&&!s.busy,
+                        modifier=Modifier.fillMaxWidth()
+                    ){Text("Torna a Qwen3 1.7B")}
+                }
                 Divider(color=Muted.copy(alpha=.28f))
                 Text("PROVA SPERIMENTALE · QWEN3 4B",color=Copper,fontWeight=FontWeight.Bold)
                 Text(
