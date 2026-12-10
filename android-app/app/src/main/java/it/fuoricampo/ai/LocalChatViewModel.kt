@@ -45,6 +45,8 @@ data class AiUiState(
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private val prefs=app.getSharedPreferences("fuori_campo_ai",Context.MODE_PRIVATE)
     private val executor=Executors.newSingleThreadExecutor()
+    // JSON serialization and preference writes must not run on Android's UI thread.
+    private val storageExecutor=Executors.newSingleThreadExecutor()
     private val modelDispatcher=executor.asCoroutineDispatcher()
     private var engine:Engine?=null
     private var conversation:Conversation?=null
@@ -661,9 +663,12 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }catch(_:Exception){emptyList()}
 
     private fun persistMessages(){
-        val a=JSONArray()
-        _ui.value.messages.takeLast(80).forEach{a.put(JSONObject().put("role",it.role).put("text",it.text))}
-        prefs.edit().putString("history",a.toString()).apply()
+        val snapshot=_ui.value.messages.takeLast(80)
+        storageExecutor.execute{
+            val a=JSONArray()
+            snapshot.forEach{a.put(JSONObject().put("role",it.role).put("text",it.text))}
+            prefs.edit().putString("history",a.toString()).apply()
+        }
     }
 
     private fun restoreFilmDiscussionMessages():List<ChatLine> = try{
@@ -675,14 +680,18 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }catch(_:Exception){emptyList()}
 
     private fun persistFilmDiscussionMessages(){
-        val a=JSONArray()
-        _ui.value.filmDiscussionMessages.takeLast(60).forEach{line->
-            a.put(JSONObject().put("role",line.role).put("text",line.text))
+        val filmIdSnapshot=_ui.value.filmDiscussionFilmId
+        val messagesSnapshot=_ui.value.filmDiscussionMessages.takeLast(60)
+        storageExecutor.execute{
+            val a=JSONArray()
+            messagesSnapshot.forEach{line->
+                a.put(JSONObject().put("role",line.role).put("text",line.text))
+            }
+            prefs.edit()
+                .putString("film_discussion_id",filmIdSnapshot)
+                .putString("film_discussion_history",a.toString())
+                .apply()
         }
-        prefs.edit()
-            .putString("film_discussion_id",_ui.value.filmDiscussionFilmId)
-            .putString("film_discussion_history",a.toString())
-            .apply()
     }
 
     private fun restoreFilms():List<FilmEntry> = try{
@@ -714,20 +723,23 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }catch(_:Exception){emptyList()}
 
     private fun persistFilms(){
-        val a=JSONArray()
-        _ui.value.films.forEach{f->
-            a.put(JSONObject()
-                .put("id",f.id).put("title",f.title).put("year",f.year).put("director",f.director)
-                .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt)
-                .put("genres",f.genres).put("country",f.country).put("synopsis",f.synopsis)
-                .put("posterUrl",f.posterUrl).put("sourceUrl",f.sourceUrl)
-                .put("timeline",JSONArray().apply{
-                    f.timeline.forEach{n->
-                        put(JSONObject().put("id",n.id).put("timecode",n.timecode).put("category",n.category).put("text",n.text).put("createdAt",n.createdAt))
-                    }
-                }))
+        val filmsSnapshot=_ui.value.films.toList()
+        storageExecutor.execute{
+            val a=JSONArray()
+            filmsSnapshot.forEach{f->
+                a.put(JSONObject()
+                    .put("id",f.id).put("title",f.title).put("year",f.year).put("director",f.director)
+                    .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt)
+                    .put("genres",f.genres).put("country",f.country).put("synopsis",f.synopsis)
+                    .put("posterUrl",f.posterUrl).put("sourceUrl",f.sourceUrl)
+                    .put("timeline",JSONArray().apply{
+                        f.timeline.forEach{n->
+                            put(JSONObject().put("id",n.id).put("timecode",n.timecode).put("category",n.category).put("text",n.text).put("createdAt",n.createdAt))
+                        }
+                    }))
+            }
+            prefs.edit().putString("films",a.toString()).apply()
         }
-        prefs.edit().putString("films",a.toString()).apply()
     }
 
     private fun restoreLessons():Set<String> = try{
@@ -743,6 +755,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             conversation=null;filmConversation=null;engine=null
             executor.shutdown()
         }
+        storageExecutor.shutdown()
     }
 
     companion object{
