@@ -107,6 +107,8 @@ fun HomeScreen(
     onOpenCourse: () -> Unit,
     onOpenStreaming: (String) -> Unit,
     onOpenFilmSuggestions: () -> Unit,
+    onOpenCinema: () -> Unit,
+    onOpenCommunity: () -> Unit,
     onResumeFilm: (String) -> Unit,
     onResumeDialogue: () -> Unit,
     modifier: Modifier = Modifier
@@ -233,6 +235,10 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuickAccessCard("Corso", "Studia il cinema", Icons.Default.School, Modifier.weight(1f), onOpenCourse)
                 QuickAccessCard("Streaming", "Dove vederli", Icons.Default.Search, Modifier.weight(1f), { onOpenStreaming("") })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAccessCard("Film in sala", "Programmazione e promemoria", Icons.Default.Movie, Modifier.weight(1f), onOpenCinema)
+                QuickAccessCard("Community", "Condividi il cinema", Icons.Default.ChatBubbleOutline, Modifier.weight(1f), onOpenCommunity)
             }
         }
 
