@@ -102,6 +102,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var token by remember{mutableStateOf(vm.tmdbToken())}
     var showSettings by remember{mutableStateOf(false)}
     var showUpcoming by remember{mutableStateOf(false)}
+    var showFilmSuggestions by remember{mutableStateOf(false)}
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
     var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
@@ -185,6 +186,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     selectedIndex = tab,
                     onSelect = { selectedTab ->
                     showUpcoming=false
+                    showFilmSuggestions=false
                     if(selectedTab==3)dialogueMode="free"
                     tab = selectedTab
                 }
@@ -208,6 +210,13 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onOpenSettings={showUpcoming=false;showSettings=true},
                         modifier=Modifier.fillMaxSize()
                     )
+                    showFilmSuggestions->FilmRecommendationsScreen(
+                        state,
+                        onSearch={filters->vm.findFilmSuggestions(filters)},
+                        onBack={showFilmSuggestions=false},
+                        onOpenSettings={showFilmSuggestions=false;showSettings=true},
+                        modifier=Modifier.fillMaxSize()
+                    )
                     tab==0->HomeScreen(
                         state,
                         onLoadDailyPoster={title,year->vm.findDailyFilmPoster(title,year)},
@@ -217,6 +226,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onOpenCourse={tab=4},
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
                         onOpenUpcoming={showUpcoming=true;vm.loadUpcomingRecommendations(forceRefresh=true)},
+                        onOpenFilmSuggestions={showFilmSuggestions=true},
                         onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";tab=3},
                         onResumeDialogue={dialogueMode="free";tab=3},
                         modifier=Modifier.fillMaxSize()
