@@ -472,3 +472,44 @@ Questa specifica definisce l'architettura, ma alcuni dettagli operativi richiedo
 **Funzioni già cablate nell'app:** login/registrazione, profilo pubblico, preferenze private, bacheca testuale, apprezzamenti, preferenze notifiche in-app. I token vengono cifrati sul dispositivo; le richieste scadute provano a rinnovare la sessione.
 
 **Limiti da risolvere prima di una beta aperta:** SMTP per email esterne, redirect consentito per il recupero password, test con due utenti e test sul dispositivo. Il servizio email predefinito non è un mittente per una community pubblica: non abbassare il livello di sicurezza disattivando le conferme email.
+
+
+## 16. Watch Together e dibattito guidato — release 0.14.0
+
+**Stato:** prima implementazione condivisa aggiunta nel branch; compilazione Android e test sul dispositivo in verifica.
+
+### Watch Together
+- Una persona crea una stanza e seleziona un film dall'Archivio oppure inserisce titolo, anno e sinossi.
+- Alfred prova a recuperare la durata da Wikidata (proprietà runtime). Se non trova una corrispondenza esatta o una durata verificabile, l'organizzatore può inserirla manualmente.
+- La pausa centrale è impostata a 10 minuti per default, modificabile entro limiti brevi, e viene programmata a metà della durata dichiarata.
+- L'organizzatore avvia l'orologio comune; i partecipanti si uniscono alle stanze aperte e vedono lo stesso punto del timer.
+- Il timer calcola prima parte, pausa, seconda parte e apertura automatica della conversazione. Le stanze e i messaggi vengono aggiornati con polling moderato, senza Realtime o push.
+
+**Confine funzionale:** Alfred non trasmette il film e non sincronizza il player esterno. Ogni partecipante deve avviare la propria copia sulla piattaforma che utilizza. La stanza condivide il riferimento temporale, il punto della pausa e il dibattito. Il timer dipende dall'orologio di avvio impostato dall'organizzatore.
+
+### Discussione moderata
+Il confronto si apre al termine della durata del film più la pausa ed è organizzato in cinque passaggi:
+1. Primo impatto e impressioni generali di tutti.
+2. Regia e linguaggio cinematografico.
+3. Personaggi e interpretazioni.
+4. Temi, simboli e ambiguità.
+5. Rilettura e conclusione.
+
+L'organizzatore apre la fase successiva quando il gruppo ha avuto il tempo di discutere. Il suo dispositivo chiede al modello locale Alfred di formulare uno spunto in base al film e agli interventi recenti; il testo viene salvato nella stanza come messaggio di Alfred e diventa visibile a tutti. Se il modello locale non è pronto o non produce una risposta, viene utilizzata la traccia guidata predefinita. Il moderatore non è un servizio AI remoto e non genera costi API.
+
+### Tabelle e accesso
+- `watch_together_sessions`: film, durata, pausa, organizzatore, stato, timestamp di avvio e fase corrente.
+- `watch_together_participants`: partecipanti e parere iniziale.
+- `watch_together_messages`: interventi e spunti di Alfred.
+- RLS attiva su tutte le tabelle; i messaggi sono leggibili solo dai membri della stanza. Un messaggio marcato come Alfred può essere inserito soltanto dall'organizzatore; le transizioni di fase e la chiusura sono riservate all'organizzatore.
+- Le sessioni aperte sono elencate nella Community; non sono richieste notifiche push.
+
+### Correzione del salvataggio profilo
+La sessione cifrata veniva persistita con il campo `user_id`, ma il ripristino cercava esclusivamente `id`. Dopo il riavvio il valore diventava vuoto e PostgREST rifiutava il filtro UUID. Il parser ora accetta entrambi i campi e recupera il `sub` dal token firmato come fallback; l'identificativo viene validato prima di chiamare le API.
+
+### Limiti e verifiche ancora necessari
+- Test end-to-end con almeno due account distinti: creazione stanza, accesso da un secondo account, timer, pausa, messaggi, spunti condivisi e chiusura.
+- Test sul Galaxy A35, compreso il modello locale Gemma già installato e la generazione dei cinque spunti.
+- La durata automatica dipende dalla presenza di una corrispondenza precisa in Wikidata; la modifica manuale resta disponibile.
+- Il piano Free Supabase può sospendere il progetto dopo inattività e le stanze utilizzano polling invece di Realtime.
+- L'advisor Auth segnala che la protezione delle password compromesse è disattivata: va abilitata nella configurazione Auth prima di un'apertura più ampia. Anche SMTP per email esterne e redirect sicuro per il recupero password restano da configurare.
