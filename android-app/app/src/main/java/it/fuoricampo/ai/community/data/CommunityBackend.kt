@@ -601,6 +601,45 @@ object CommunityBackend {
         }
     }
 
+    suspend fun getWatchSession(sessionId: String): WatchTogetherSessionRecord? {
+        val session = requireSession()
+        if (!isUuid(sessionId)) throw IOException("Codice stanza non valido.")
+        val rows = JSONArray(request(
+            "/rest/v1/watch_together_sessions?select=id,host_id,film_title,film_year,film_synopsis,runtime_minutes,break_minutes,status,started_at,discussion_stage,created_at&id=eq.${encode(sessionId)}&limit=1",
+            "GET"
+        ))
+        if (rows.length() == 0) return null
+        val item = rows.getJSONObject(0)
+        val hostId = item.optString("host_id")
+        val profileRows = JSONArray(request(
+            "/rest/v1/profiles?select=id,display_name,username&id=eq.${hostId}&limit=1",
+            "GET"
+        ))
+        val profile = profileRows.optJSONObject(0)
+        val participants = JSONArray(request(
+            "/rest/v1/watch_together_participants?select=user_id&session_id=eq.${encode(sessionId)}&limit=100",
+            "GET"
+        ))
+        val joined = (0 until participants.length()).any { participants.getJSONObject(it).optString("user_id") == session.userId }
+        return WatchTogetherSessionRecord(
+            id = item.optString("id"),
+            hostId = hostId,
+            hostName = profile?.optString("display_name")?.ifBlank { "Cinefilo" } ?: "Cinefilo",
+            hostUsername = profile?.optString("username")?.ifBlank { "utente" } ?: "utente",
+            filmTitle = item.optString("film_title"),
+            filmYear = if (item.isNull("film_year")) null else item.optInt("film_year"),
+            synopsis = item.optString("film_synopsis"),
+            runtimeMinutes = item.optInt("runtime_minutes", 90),
+            breakMinutes = item.optInt("break_minutes", 10),
+            status = item.optString("status"),
+            startedAt = item.optString("started_at").takeUnless { it.isBlank() || it == "null" },
+            discussionStage = item.optInt("discussion_stage", 0).coerceIn(0, 4),
+            createdAt = item.optString("created_at"),
+            participantCount = participants.length(),
+            joinedByMe = joined
+        )
+    }
+
     suspend fun startWatchSession(sessionId: String) {
         val session = requireSession()
         request(
