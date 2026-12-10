@@ -176,7 +176,7 @@ fun HomeScreen(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickAccessCard("Film della settimana", "In sala e promemoria", Icons.Default.Movie, Modifier.weight(1f), onOpenCinema)
+            QuickAccessCard("Film in sala", "Scelta settimanale e promemoria", Icons.Default.Movie, Modifier.weight(1f), onOpenCinema)
             QuickAccessCard("Community", "Condividi il cinema", Icons.Default.ChatBubbleOutline, Modifier.weight(1f), onOpenCommunity)
         }
 
