@@ -430,8 +430,8 @@ class FilmResearch(cacheDirectory: File? = null) {
     }
 
     /**
-     * Finds already-released films from explicit user filters, then ranks candidates
-     * by tone/genre fit and by the taste profile inferred from the personal archive.
+     * Finds already-released films from simple user filters, then ranks candidates
+     * by genre fit and by the taste profile inferred from the personal archive.
      */
     fun recommendFilms(
         filters: FilmSuggestionFilters,
@@ -448,18 +448,13 @@ class FilmResearch(cacheDirectory: File? = null) {
             else -> null
         }
 
-        val requestedGenres = when (filters.tone) {
-            "light" -> listOf("comedy film", "family film", "adventure film")
-            "intense" -> listOf("drama film", "crime film", "thriller film", "historical film")
-            "dark" -> listOf("horror film", "thriller film", "mystery film", "crime film")
-            "contemplative" -> listOf("drama film", "romance film", "documentary film", "historical film")
-            else -> emptyList()
-        }.let { mood ->
-            if (filters.genre != "any") genreTerms[filters.genre].orEmpty()
-            else mood
+        val requestedGenres = if (filters.genre != "any") {
+            genreTerms[filters.genre].orEmpty()
+        } else {
+            emptyList()
         }
 
-        val countryIds = originCountryIds[filters.origin].orEmpty()
+        val continentId = continentIds[filters.continent]
         val runtimeConstraint = when (filters.duration) {
             "short" -> "FILTER(?runtime <= 90)"
             "standard" -> "FILTER(?runtime >= 90 && ?runtime <= 120)"
@@ -487,11 +482,11 @@ class FilmResearch(cacheDirectory: File? = null) {
                 append("  ?wantedGenre rdfs:label ?wantedGenreLabel.\n")
                 append("  ?film wdt:P136 ?wantedGenre.\n")
             }
-            if (countryIds.isNotEmpty()) {
-                append("  VALUES ?wantedCountry { ")
-                append(countryIds.joinToString(" ") { "wd:" + it })
-                append(" }\n")
+            if (continentId != null) {
                 append("  ?film wdt:P495 ?wantedCountry.\n")
+                append("  ?wantedCountry wdt:P30 wd:")
+                append(continentId)
+                append(".\n")
             }
             append("  ?film wdt:P31 wd:Q11424; wdt:P577 ?releaseDate.\n")
             append("  FILTER(?releaseDate >= \"" + startDate + "\"^^xsd:dateTime && ?releaseDate < \"" + endDate + "\"^^xsd:dateTime)\n")
@@ -658,10 +653,12 @@ class FilmResearch(cacheDirectory: File? = null) {
 
             val reason = when {
                 filters.genre != "any" -> "Selezionato per il genere richiesto: " + (genreLabels[filters.genre] ?: filters.genre) + "."
-                filters.tone != "any" -> "Selezionato per l'atmosfera richiesta."
                 archiveMatches > 0.0 -> "In sintonia con i generi che hai apprezzato nella tua cineteca."
                 else -> "Una proposta per ampliare il tuo percorso cinematografico."
             }
+            val continentReason = continentLabels[filters.continent]
+                ?.let { " Provenienza: $it." }
+                .orEmpty()
 
             Triple(
                 FilmSuggestion(
@@ -671,7 +668,7 @@ class FilmResearch(cacheDirectory: File? = null) {
                     genres = genres.joinToString(", "),
                     overview = overview,
                     sourceUrl = "https://www.wikidata.org/wiki/" + id,
-                    matchReason = reason + if (sitelinks > 0) " Scheda documentata su Wikidata." else ""
+                    matchReason = reason + continentReason + if (sitelinks > 0) " Scheda documentata su Wikidata." else ""
                 ),
                 score,
                 sitelinks
@@ -733,17 +730,24 @@ class FilmResearch(cacheDirectory: File? = null) {
             "western" to listOf("western film")
         )
 
-        val originCountryIds = mapOf(
-            "italy" to listOf("Q38"),
-            "europe" to listOf(
-                "Q40", "Q31", "Q219", "Q39", "Q644636", "Q213", "Q183", "Q35", "Q191",
-                "Q29", "Q33", "Q142", "Q145", "Q41", "Q224", "Q28", "Q27", "Q189", "Q37",
-                "Q32", "Q211", "Q233", "Q55", "Q20", "Q36", "Q45", "Q218", "Q34", "Q215", "Q214", "Q38"
-            ),
-            "north_america" to listOf("Q30", "Q16", "Q96"),
-            "asia" to listOf("Q148", "Q8646", "Q668", "Q794", "Q17", "Q884", "Q869", "Q865", "Q902", "Q843", "Q928", "Q252", "Q833", "Q881"),
-            "japan" to listOf("Q17"),
-            "korea" to listOf("Q884")
+        // Wikidata continent entities; film country of origin (P495) is
+        // connected to the country's continent (P30).
+        val continentIds = mapOf(
+            "africa" to "Q15",
+            "north_america" to "Q49",
+            "south_america" to "Q18",
+            "europe" to "Q46",
+            "asia" to "Q48",
+            "oceania" to "Q556"
+        )
+
+        val continentLabels = mapOf(
+            "africa" to "Africa",
+            "north_america" to "Nord America",
+            "south_america" to "Sud America",
+            "europe" to "Europa",
+            "asia" to "Asia",
+            "oceania" to "Oceania"
         )
     }
 
