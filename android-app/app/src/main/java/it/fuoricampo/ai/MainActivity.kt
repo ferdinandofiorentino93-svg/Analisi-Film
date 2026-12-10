@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -69,6 +70,21 @@ private val Ink = AlfredPalette.Charcoal
 class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+
+        // Android 15+ draws edge-to-edge by default. Keep the system bars transparent,
+        // but explicitly reserve their space in Alfred's own top and bottom bars.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
         setContent{AlfredApp()}
     }
 }
@@ -100,8 +116,13 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
         Scaffold(
             containerColor=Night,
             topBar={
-                Surface(color=Night.copy(alpha=.97f),shadowElevation=5.dp){
-                    Column(Modifier.background(Brush.verticalGradient(listOf(Color(0xFF20191D),Night)))){
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Night.copy(alpha=.97f),
+                    shadowElevation = 5.dp
+                ){
+                    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF20191D),Night)))){
+                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),
                             verticalAlignment=Alignment.CenterVertically
@@ -173,6 +194,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     )
                     tab==0->HomeScreen(
                         state,
+                        onLoadDailyPoster={title,year->vm.findDailyFilmPoster(title,year)},
                         onOpenArchive={tab=1},
                         onOpenNotebook={tab=2},
                         onOpenDialogue={prompt->input=prompt;dialogueMode="free";tab=3},
@@ -1486,6 +1508,7 @@ private fun SettingsScreen(
     s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Unit,download:()->Unit,load:()->Unit,
     online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,modifier:Modifier
 ){
+    val uriHandler=LocalUriHandler.current
     Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             NoirPageHeader(
@@ -1539,9 +1562,16 @@ private fun SettingsScreen(
                 Text("Alfred non interroga il web per ogni messaggio: lo fa solo per richieste che richiedono dati aggiornati. Questo evita attese inutili.",style=MaterialTheme.typography.bodySmall)
                 Divider(color=Muted.copy(alpha=.3f))
                 Text("TMDB · Ricerca film e piattaforme streaming",fontWeight=FontWeight.SemiBold)
-                OutlinedTextField(value=token,onValueChange=onToken,modifier=Modifier.fillMaxWidth(),label={Text("TMDB Read Access Token")},singleLine=true)
+                OutlinedTextField(value=token,onValueChange=onToken,modifier=Modifier.fillMaxWidth(),label={Text("TMDB API Read Access Token")},singleLine=true)
                 Button(onClick=saveToken){Text("Salva token sul dispositivo")}
-                Text("Il token è facoltativo. Senza token, l'Archivio cerca tramite Wikidata e Wikipedia; per lo streaming viene aperta la ricerca aggiornata su JustWatch Italia.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick={runCatching{uriHandler.openUri("https://www.themoviedb.org/settings/api")}},
+                    modifier=Modifier.fillMaxWidth()
+                ){Text("Apri le impostazioni API di TMDB ↗")}
+                Text(
+                    "Per ottenerlo: crea un account TMDB, apri Impostazioni account → API e copia il campo «API Read Access Token» (non la vecchia API Key). Il token è facoltativo: senza di esso Alfred usa Wikidata e Wikipedia per le schede e JustWatch per la ricerca streaming.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
             }
         }
         OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth()){
