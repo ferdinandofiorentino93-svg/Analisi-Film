@@ -74,6 +74,7 @@ data class CommunityNotificationPreferenceRecord(
 
 class CommunityApiException(
     val apiCode: String,
+    val httpCode: Int,
     override val message: String
 ) : IOException(message)
 
