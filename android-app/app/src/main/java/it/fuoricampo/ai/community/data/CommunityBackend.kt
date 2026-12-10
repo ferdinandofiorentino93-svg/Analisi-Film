@@ -454,11 +454,34 @@ object CommunityBackend {
         token: String? = null,
         authenticated: Boolean = true,
         prefer: String? = null
-    ): String = withContext(Dispatchers.IO) {
+    ): String {
+        val activeToken = token ?: if (authenticated) requireSession().accessToken else CommunityConfig.PUBLISHABLE_KEY
+        val response = executeRequest(path, method, payload, activeToken, prefer)
+        if (response.first == 401 && authenticated && token == null) {
+            val refreshed = try {
+                refreshSession()
+            } catch (failure: Throwable) {
+                sessionState.value = null
+                storage?.clear()
+                throw failure
+            }
+            return request(path, method, payload, token = refreshed.accessToken, authenticated = true, prefer = prefer)
+        }
+        if (response.first !in 200..299) throw apiException(response.first, response.second)
+        return response.second
+    }
+
+    private suspend fun executeRequest(
+        path: String,
+        method: String,
+        payload: Any?,
+        bearerToken: String,
+        prefer: String?
+    ): Pair<Int, String> = withContext(Dispatchers.IO) {
         val builder = Request.Builder()
             .url(CommunityConfig.SUPABASE_URL.trimEnd('/') + path)
             .header("apikey", CommunityConfig.PUBLISHABLE_KEY)
-            .header("Authorization", "Bearer " + (token ?: if (authenticated) requireSession().accessToken else CommunityConfig.PUBLISHABLE_KEY))
+            .header("Authorization", "Bearer " + bearerToken)
             .header("Accept", "application/json")
         if (payload != null) builder.header("Content-Type", JSON_TYPE)
         if (prefer != null) builder.header("Prefer", prefer)
@@ -477,9 +500,7 @@ object CommunityBackend {
             else -> throw IllegalArgumentException("Metodo HTTP non supportato: $method")
         }
         http.newCall(builder.build()).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw apiException(response.code, text)
-            text
+            response.code to response.body?.string().orEmpty()
         }
     }
 
@@ -496,7 +517,7 @@ object CommunityBackend {
             }
         }
         val friendly = when {
-            code == "email_address_not_authorized" -> "Il servizio email gratuito di Supabase invia conferme solo agli indirizzi del team del progetto. Per aprire le registrazioni a tutti serve configurare un mittente SMTP gratuito con dominio verificato."
+            (code == "email_address_not_authorized" || message.contains("email address not authorized", ignoreCase = true)) -> "Il servizio email gratuito di Supabase invia conferme solo agli indirizzi del team del progetto. Per aprire le registrazioni a tutti serve configurare un mittente SMTP gratuito con dominio verificato."
             code == "email_not_confirmed" -> "Devi prima verificare il tuo indirizzo email. Apri il messaggio di conferma e poi torna qui."
             code == "invalid_credentials" -> "Email o password non corrette."
             code == "user_already_exists" -> "Esiste già un account con questa email. Prova ad accedere."
@@ -505,7 +526,7 @@ object CommunityBackend {
             code == "23514" -> "Uno dei valori inseriti non rispetta i requisiti richiesti."
             else -> message
         }
-        return CommunityApiException(code, friendly)
+        return CommunityApiException(code, httpCode, friendly)
     }
 
     private fun encode(value: String): String =
