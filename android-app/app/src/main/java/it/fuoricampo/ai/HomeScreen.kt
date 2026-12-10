@@ -106,8 +106,9 @@ fun HomeScreen(
     onOpenDialogue: (String) -> Unit,
     onOpenCourse: () -> Unit,
     onOpenStreaming: (String) -> Unit,
-    onOpenUpcoming: () -> Unit,
     onOpenFilmSuggestions: () -> Unit,
+    onOpenCinema: () -> Unit,
+    onOpenCommunity: () -> Unit,
     onResumeFilm: (String) -> Unit,
     onResumeDialogue: () -> Unit,
     modifier: Modifier = Modifier
@@ -137,9 +138,18 @@ fun HomeScreen(
             Text("Una selezione da guardare, studiare e discutere.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodyMedium)
         }
 
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickAccessCard("Film in sala", "Programmazione e promemoria", Icons.Default.Movie, Modifier.weight(1f), onOpenCinema)
+            QuickAccessCard("Community", "Profilo e interessi", Icons.Default.ChatBubbleOutline, Modifier.weight(1f), onOpenCommunity)
+        }
+
         DailyFilmHero(
             film = dailyFilm,
             posterUrl = state.dailyPosterUrl.takeIf { state.dailyPosterTitle == dailyFilm.title }.orEmpty(),
+            posterAttribution = state.dailyPosterAttribution,
+            posterLicense = state.dailyPosterLicense,
+            posterLicenseUrl = state.dailyPosterLicenseUrl,
+            posterSourceUrl = state.dailyPosterSourceUrl,
             onDiscuss = {
                 onOpenDialogue(
                     "Vorrei approfondire " + dailyFilm.title + " (" + dailyFilm.year + ") di " + dailyFilm.director +
@@ -148,27 +158,6 @@ fun HomeScreen(
             },
             onStreaming = { onOpenStreaming(dailyFilm.title) }
         )
-
-        Surface(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenUpcoming),
-            color = AlfredPalette.Surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, AlfredPalette.AntiqueGold.copy(alpha = 0.42f))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(Icons.Default.Movie, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(25.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("PROSSIMAMENTE", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp))
-                    Text("Film in arrivo, scelti per te", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
-                    Text("Le prossime uscite nelle sale italiane in base alla tua cineteca.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
-                }
-                Icon(Icons.Default.ArrowForward, contentDescription = "Apri le prossime uscite", tint = AlfredPalette.AntiqueGold)
-            }
-        }
 
         Surface(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenFilmSuggestions),
@@ -283,9 +272,14 @@ fun HomeScreen(
 private fun DailyFilmHero(
     film: DailyFilm,
     posterUrl: String,
+    posterAttribution: String,
+    posterLicense: String,
+    posterLicenseUrl: String,
+    posterSourceUrl: String,
     onDiscuss: () -> Unit,
     onStreaming: () -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -316,6 +310,25 @@ private fun DailyFilmHero(
                     Text(film.director + " · " + film.year, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.bodySmall)
                     Text(film.introduction, color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall, maxLines = 5, overflow = TextOverflow.Ellipsis)
                     Text(film.angle, color = AlfredPalette.Ivory.copy(alpha = 0.88f), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (posterAttribution.isNotBlank()) {
+                Text(
+                    posterAttribution.replace(Regex("<[^>]*>"), "").take(220),
+                    color = AlfredPalette.MutedText,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { runCatching { uriHandler.openUri(posterSourceUrl) } },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) { Text("Fonte dell'immagine", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall) }
+                    TextButton(
+                        onClick = { runCatching { uriHandler.openUri(posterLicenseUrl) } },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) { Text("Licenza ${posterLicense.uppercase()}", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -461,105 +474,17 @@ private fun QuickAccessCard(title: String, subtitle: String, icon: ImageVector, 
 
 
 @Composable
-fun UpcomingRecommendationsScreen(
-    state: AiUiState,
-    onRefresh: () -> Unit,
-    onBack: () -> Unit,
-    onOpenSettings: () -> Unit,
+private fun FilmPoster(
+    url: String,
+    title: String,
+    year: String,
+    attribution: String,
+    license: String,
+    sourceUrl: String,
+    licenseUrl: String,
     modifier: Modifier = Modifier
 ) {
     val uriHandler = LocalUriHandler.current
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 15.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("ALFRED / CONSIGLI PERSONALIZZATI", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp))
-                Text("Prossimamente", color = AlfredPalette.Ivory, style = MaterialTheme.typography.headlineMedium)
-                Text("Uscite cinematografiche italiane dei prossimi quattro mesi.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = onBack) { Text("Indietro", color = AlfredPalette.AntiqueGold) }
-        }
-        Surface(color = AlfredPalette.Surface, shape = RoundedCornerShape(11.dp), border = BorderStroke(1.dp, AlfredPalette.Divider)) {
-            Text(
-                "Alfred confronta i generi delle prossime uscite con i film che hai inserito nell'Archivio. Le valutazioni più alte pesano di più. I suggerimenti non vengono aggiunti automaticamente alla cineteca.",
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                color = AlfredPalette.MutedText,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("SELEZIONE PER I TUOI GUSTI", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = onRefresh, enabled = !state.upcomingLoading) {
-                Text(if (state.upcomingLoading) "Aggiorno…" else "Aggiorna")
-            }
-        }
-        if (state.upcomingLoading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AlfredPalette.AntiqueGold)
-        }
-        state.upcomingError?.let { message ->
-            Surface(color = AlfredPalette.Surface, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, AlfredPalette.Divider)) {
-                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(message, color = AlfredPalette.Ivory, style = MaterialTheme.typography.bodyMedium)
-                    if (message.contains("TMDB", ignoreCase = true) || message.contains("token", ignoreCase = true)) {
-                        OutlinedButton(onClick = onOpenSettings) { Text("Apri Impostazioni") }
-                    }
-                }
-            }
-        }
-        if (state.upcomingMovies.isEmpty() && !state.upcomingLoading) {
-            if (state.upcomingError == null) {
-                Text("Non ci sono ancora titoli da mostrare. Prova ad aggiornare tra poco.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
-            ) {
-                items(state.upcomingMovies, key = { it.tmdbId }) { movie ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AlfredPalette.Divider)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(11.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            UpcomingPoster(movie.posterUrl, movie.title, Modifier.width(88.dp).height(132.dp))
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(movie.title, color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text("AL CINEMA DAL " + movie.releaseDate.split("-").reversed().joinToString("/"), color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall)
-                                if (movie.genres.isNotBlank()) Text(movie.genres, color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall)
-                                Text(movie.matchReason, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.bodySmall)
-                                if (movie.overview.isNotBlank()) Text(movie.overview, color = AlfredPalette.Ivory.copy(alpha = 0.86f), style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                                TextButton(onClick = { runCatching { uriHandler.openUri(movie.sourceUrl) } }) {
-                                    Text("Scheda TMDB ↗", color = AlfredPalette.AntiqueGold)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Text(
-            "Date italiane e dati dei film: TMDB. Le date possono variare; verifica la programmazione con il cinema.",
-            color = AlfredPalette.MutedText,
-            style = MaterialTheme.typography.labelSmall
-        )
-        Text(
-            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
-            color = AlfredPalette.MutedText.copy(alpha = 0.72f),
-            style = MaterialTheme.typography.labelSmall
-        )
-    }
-}
-
-@Composable
-private fun UpcomingPoster(url: String, title: String, modifier: Modifier = Modifier) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
         value = if (url.isBlank()) {
             null
@@ -576,19 +501,49 @@ private fun UpcomingPoster(url: String, title: String, modifier: Modifier = Modi
             }
         }
     }
-    Box(
-        modifier = modifier.clip(RoundedCornerShape(8.dp)).background(
-            Brush.linearGradient(listOf(Color(0xFF3B171D), Color(0xFF17171C), Color(0xFF08090C)))
-        ),
-        contentAlignment = Alignment.Center
-    ) {
-        if (bitmap != null) {
-            Image(bitmap = bitmap!!, contentDescription = "Locandina di $title", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Text("ALFRED", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp))
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(132.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF3B171D), Color(0xFF17171C), Color(0xFF08090C))))
+                .clickable(enabled = sourceUrl.isNotBlank()) {
+                    runCatching { uriHandler.openUri(sourceUrl) }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (bitmap != null) {
+                Image(bitmap = bitmap!!, contentDescription = "Immagine di $title", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha=.78f)).padding(horizontal=4.dp, vertical=2.dp)) {
+                    Text(license.uppercase(), color=AlfredPalette.Ivory, style=MaterialTheme.typography.labelSmall)
+                }
+            } else {
+                Column(Modifier.fillMaxSize().padding(7.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ALFRED", color=AlfredPalette.AntiqueGold, style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.1.sp))
+                    Text(title.uppercase(), color=AlfredPalette.Ivory, style=MaterialTheme.typography.titleSmall, maxLines=5, overflow=TextOverflow.Ellipsis, textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(year, color=AlfredPalette.AntiqueGold, style=MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        if (attribution.isNotBlank()) {
+            Text(
+                attribution.replace(Regex("<[^>]*>"), ""),
+                modifier = Modifier.fillMaxWidth().clickable { runCatching { uriHandler.openUri(sourceUrl) } },
+                color = AlfredPalette.MutedText,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize=8.sp, lineHeight=10.sp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "Licenza ${license.uppercase()} · dettagli",
+                modifier = Modifier.clickable { runCatching { uriHandler.openUri(licenseUrl) } },
+                color = AlfredPalette.AntiqueGold,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize=8.sp)
+            )
         }
     }
 }
+
 
 
 @Composable
@@ -596,14 +551,13 @@ fun FilmRecommendationsScreen(
     state:AiUiState,
     onSearch:(FilmSuggestionFilters)->Unit,
     onBack:()->Unit,
-    onOpenSettings:()->Unit,
     modifier:Modifier=Modifier
 ){
     val genres=listOf(
-        0 to "Tutti i generi",18 to "Dramma",35 to "Commedia",53 to "Thriller",
-        80 to "Crime",878 to "Fantascienza",27 to "Horror",10749 to "Romantico",
-        12 to "Avventura",28 to "Azione",16 to "Animazione",99 to "Documentario",
-        9648 to "Mistero",36 to "Storico",14 to "Fantasy",37 to "Western"
+        "any" to "Tutti i generi","drama" to "Dramma","comedy" to "Commedia","thriller" to "Thriller",
+        "crime" to "Crime","science_fiction" to "Fantascienza","horror" to "Horror","romance" to "Romantico",
+        "adventure" to "Avventura","action" to "Azione","animation" to "Animazione","documentary" to "Documentario",
+        "mystery" to "Mistero","historical" to "Storico","fantasy" to "Fantasy","western" to "Western"
     )
     val periods=listOf(
         "any" to "Qualsiasi periodo","pre_1970" to "Prima del 1970",
@@ -614,25 +568,23 @@ fun FilmRecommendationsScreen(
         "any" to "Qualsiasi durata","short" to "Breve · fino a 90 min",
         "standard" to "90–120 min","long" to "Oltre 120 min"
     )
-    val origins=listOf(
-        "any" to "Ovunque","italy" to "Italia","europe" to "Europa",
-        "north_america" to "Nord America","asia" to "Asia",
-        "japan" to "Giappone","korea" to "Corea del Sud"
-    )
-    val tones=listOf(
-        "any" to "Qualsiasi atmosfera","light" to "Leggera e brillante",
-        "intense" to "Intensa e drammatica","dark" to "Cupa e misteriosa",
-        "contemplative" to "Contemplativa"
+    val continents=listOf(
+        "any" to "Tutti i continenti",
+        "africa" to "Africa",
+        "north_america" to "Nord America",
+        "south_america" to "Sud America",
+        "europe" to "Europa",
+        "asia" to "Asia",
+        "oceania" to "Oceania"
     )
     val styles=listOf(
-        "balanced" to "Equilibrata","critics" to "Più apprezzati dalla critica",
+        "balanced" to "Equilibrata","critics" to "Più documentati su Wikidata",
         "discovery" to "Scoperte meno mainstream"
     )
-    var genreId by remember{mutableStateOf(0)}
+    var genre by remember{mutableStateOf("any")}
     var period by remember{mutableStateOf("any")}
     var duration by remember{mutableStateOf("any")}
-    var origin by remember{mutableStateOf("any")}
-    var tone by remember{mutableStateOf("any")}
+    var continent by remember{mutableStateOf("any")}
     var style by remember{mutableStateOf("balanced")}
     val uriHandler=LocalUriHandler.current
 
@@ -658,23 +610,20 @@ fun FilmRecommendationsScreen(
             Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                 Text("I TUOI PARAMETRI",color=AlfredPalette.AntiqueGold,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    SuggestionFilterDropdown("Genere",genres.first{it.first==genreId}.second,genres,{genreId=it},Modifier.weight(1f))
+                    SuggestionFilterDropdown("Genere",genres.first{it.first==genre}.second,genres,{genre=it},Modifier.weight(1f))
                     SuggestionFilterDropdown("Periodo",periods.first{it.first==period}.second,periods,{period=it},Modifier.weight(1f))
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     SuggestionFilterDropdown("Durata",durations.first{it.first==duration}.second,durations,{duration=it},Modifier.weight(1f))
-                    SuggestionFilterDropdown("Provenienza",origins.first{it.first==origin}.second,origins,{origin=it},Modifier.weight(1f))
+                    SuggestionFilterDropdown("Continente",continents.first{it.first==continent}.second,continents,{continent=it},Modifier.weight(1f))
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    SuggestionFilterDropdown("Atmosfera",tones.first{it.first==tone}.second,tones,{tone=it},Modifier.weight(1f))
-                    SuggestionFilterDropdown("Selezione",styles.first{it.first==style}.second,styles,{style=it},Modifier.weight(1f))
-                }
+                SuggestionFilterDropdown("Selezione",styles.first{it.first==style}.second,styles,{style=it},Modifier.fillMaxWidth())
                 Text(
-                    "L'atmosfera è una preferenza orientativa ricavata dai generi associati ai film, non un'etichetta ufficiale di TMDB.",
+                    "Le proposte usano i dati aperti di Wikidata; alcuni film possono avere informazioni incomplete.",
                     color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall
                 )
                 Button(
-                    onClick={onSearch(FilmSuggestionFilters(genreId,period,duration,origin,tone,style))},
+                    onClick={onSearch(FilmSuggestionFilters(genre,period,duration,continent,style))},
                     enabled=!state.filmSuggestionsLoading,
                     modifier=Modifier.fillMaxWidth()
                 ){
@@ -694,9 +643,6 @@ fun FilmRecommendationsScreen(
             ){
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(message,color=AlfredPalette.Ivory,style=MaterialTheme.typography.bodySmall)
-                    if(message.contains("TMDB",ignoreCase=true)||message.contains("token",ignoreCase=true)){
-                        OutlinedButton(onClick=onOpenSettings,modifier=Modifier.fillMaxWidth()){Text("Apri Impostazioni")}
-                    }
                 }
             }
         }
@@ -718,15 +664,18 @@ fun FilmRecommendationsScreen(
                         horizontalArrangement=Arrangement.spacedBy(11.dp),
                         verticalAlignment=Alignment.Top
                     ){
-                        UpcomingPoster(movie.posterUrl,movie.title,Modifier.width(88.dp).height(132.dp))
+                        FilmPoster(
+                            movie.posterUrl,movie.title,movie.year,
+                            movie.posterAttribution,movie.posterLicense,movie.posterSourceUrl,movie.posterLicenseUrl,
+                            Modifier.width(88.dp)
+                        )
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             Text(movie.title,color=AlfredPalette.Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
                             Text(listOf(movie.year,movie.genres).filter{it.isNotBlank()}.joinToString(" · "),color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall)
-                            if(movie.voteAverage>0.0)Text("TMDB ${String.format(java.util.Locale.ITALY,"%.1f",movie.voteAverage)}/10",color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.labelSmall)
                             Text(movie.matchReason,color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.bodySmall)
                             if(movie.overview.isNotBlank())Text(movie.overview,color=AlfredPalette.Ivory.copy(alpha=.88f),style=MaterialTheme.typography.bodySmall,maxLines=5,overflow=TextOverflow.Ellipsis)
                             TextButton(onClick={runCatching{uriHandler.openUri(movie.sourceUrl)}},contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)){
-                                Text("Scheda TMDB ↗",color=AlfredPalette.AntiqueGold)
+                                Text("Scheda Wikidata ↗",color=AlfredPalette.AntiqueGold)
                             }
                         }
                     }
@@ -736,12 +685,8 @@ fun FilmRecommendationsScreen(
             Text("I risultati compariranno qui. Puoi provare prima con criteri ampi e poi restringere la ricerca.",color=AlfredPalette.MutedText,style=MaterialTheme.typography.bodySmall)
         }
         Text(
-            "I film già presenti nel tuo Archivio vengono esclusi. Le proposte usano dati e generi TMDB; la spiegazione di affinità è una stima di Alfred.",
+            "I film già presenti nel tuo Archivio vengono esclusi. Il criterio di selezione si basa su genere, anno, durata, provenienza e sui tuoi gusti già annotati. Le immagini utilizzate riportano fonte e licenza quando disponibili; in assenza di un'immagine riutilizzabile Alfred mostra una copertina grafica originale.",
             color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall
-        )
-        Text(
-            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
-            color=AlfredPalette.MutedText.copy(alpha=.72f),style=MaterialTheme.typography.labelSmall
         )
         Spacer(Modifier.height(12.dp))
     }

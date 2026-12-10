@@ -8,6 +8,14 @@ data class FilmNote(
     val createdAt: String
 )
 
+data class PosterAsset(
+    val imageUrl: String,
+    val attribution: String,
+    val license: String,
+    val licenseUrl: String,
+    val sourceUrl: String
+)
+
 data class FilmSearchResult(
     val id: String,
     val title: String,
@@ -18,7 +26,11 @@ data class FilmSearchResult(
     val country: String = "",
     val overview: String = "",
     val posterUrl: String = "",
-    val sourceUrl: String = ""
+    val sourceUrl: String = "",
+    val posterAttribution: String = "",
+    val posterLicense: String = "",
+    val posterLicenseUrl: String = "",
+    val posterSourceUrl: String = ""
 )
 
 data class FilmEntry(
@@ -35,44 +47,35 @@ data class FilmEntry(
     val synopsis: String = "",
     val posterUrl: String = "",
     val sourceUrl: String = "",
-    val timeline: List<FilmNote> = emptyList()
+    val timeline: List<FilmNote> = emptyList(),
+    val posterAttribution: String = "",
+    val posterLicense: String = "",
+    val posterLicenseUrl: String = "",
+    val posterSourceUrl: String = ""
 )
 
-data class UpcomingFilmRecommendation(
-    val tmdbId: Int,
+data class FilmSuggestionFilters(
+    val genre: String = "any",
+    val period: String = "any",
+    val duration: String = "any",
+    val continent: String = "any",
+    val style: String = "balanced"
+)
+
+data class FilmSuggestion(
+    val id: String,
     val title: String,
     val originalTitle: String = "",
-    val releaseDate: String,
+    val year: String = "",
     val genres: String = "",
     val overview: String = "",
     val posterUrl: String = "",
     val sourceUrl: String,
-    val voteAverage: Double = 0.0,
-    val popularity: Double = 0.0,
-    val matchScore: Double = 0.0,
+    val posterAttribution: String = "",
+    val posterLicense: String = "",
+    val posterLicenseUrl: String = "",
+    val posterSourceUrl: String = "",
     val matchReason: String = ""
-)
-
-data class FilmSuggestionFilters(
-    val genreId:Int = 0,
-    val period:String = "any",
-    val duration:String = "any",
-    val origin:String = "any",
-    val tone:String = "any",
-    val style:String = "balanced"
-)
-
-data class FilmSuggestion(
-    val tmdbId:Int,
-    val title:String,
-    val originalTitle:String = "",
-    val year:String = "",
-    val genres:String = "",
-    val overview:String = "",
-    val posterUrl:String = "",
-    val sourceUrl:String,
-    val voteAverage:Double = 0.0,
-    val matchReason:String = ""
 )
 
 data class LessonSection(

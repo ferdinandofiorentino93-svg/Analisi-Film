@@ -41,11 +41,14 @@ data class AiUiState(
     val filmSuggestionsError:String?=null,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
     val streamingError:String?=null,
-    val upcomingMovies:List<UpcomingFilmRecommendation> = emptyList(),
-    val upcomingLoading:Boolean=false,
-    val upcomingError:String?=null,
     val dailyPosterTitle:String="",
-    val dailyPosterUrl:String=""
+    val dailyPosterUrl:String="",
+    val dailyPosterAttribution:String="",
+    val dailyPosterLicense:String="",
+    val dailyPosterLicenseUrl:String="",
+    val dailyPosterSourceUrl:String="",
+    val cinemaCity:String="",
+    val cinemaReminders:List<CinemaReminder> = emptyList()
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
@@ -58,7 +61,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private var conversation:Conversation?=null
     private var filmConversation:Conversation?=null
     private var filmConversationFilmId:String?=null
-    private val research=FilmResearch()
+    private val research=FilmResearch(app.cacheDir)
+    private val cinemaReminderScheduler=CinemaReminderScheduler(app)
 
     private val modelDirectory:File
         get()=getApplication<Application>().getExternalFilesDir(null)
@@ -313,6 +317,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             filmDiscussionFilmId=prefs.getString("film_discussion_id","") ?: "",
             filmDiscussionMessages=restoreFilmDiscussionMessages(),
             online=prefs.getBoolean("online",true),
+            cinemaCity=prefs.getString("cinema_city","") ?: "",
+            cinemaReminders=restoreCinemaReminders(),
             modelName=preferredModel()?.second ?: "Nessun modello",
             canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
             hasModelFile=preferredModel()!=null,
@@ -322,46 +328,84 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     )
     val ui:StateFlow<AiUiState> = _ui.asStateFlow()
 
-    init { if(preferredModel()!=null) loadModel() }
+    init {
+        // Remove the retired catalogue credential from existing installations.
+        prefs.edit().remove("tmdb_token").apply()
+        CinemaReminderScheduler.createNotificationChannel(app)
+        _ui.value.cinemaReminders.forEach { cinemaReminderScheduler.schedule(it) }
+        if(preferredModel()!=null) loadModel()
+    }
+    fun setCinemaCity(value:String){
+        val clean=value.trim().take(80)
+        prefs.edit().putString("cinema_city",clean).apply()
+        _ui.update{it.copy(cinemaCity=clean)}
+    }
+
+    fun saveCinemaReminder(reminder:CinemaReminder){
+        val current=_ui.value.cinemaReminders.filterNot{it.id==reminder.id}
+        val updated=(current+reminder).sortedBy{it.startsAtMillis}
+        prefs.edit().putString(
+            CinemaReminderScheduler.PREFS_KEY,
+            CinemaReminderScheduler.encode(updated)
+        ).apply()
+        _ui.update{it.copy(cinemaReminders=updated)}
+        cinemaReminderScheduler.schedule(reminder)
+    }
+
+    fun deleteCinemaReminder(reminder:CinemaReminder){
+        cinemaReminderScheduler.cancel(reminder)
+        val updated=_ui.value.cinemaReminders.filterNot{it.id==reminder.id}
+        prefs.edit().putString(
+            CinemaReminderScheduler.PREFS_KEY,
+            CinemaReminderScheduler.encode(updated)
+        ).apply()
+        _ui.update{it.copy(cinemaReminders=updated)}
+    }
+
+    private fun restoreCinemaReminders():List<CinemaReminder> =
+        CinemaReminderScheduler.decode(prefs.getString(CinemaReminderScheduler.PREFS_KEY,"[]"))
+
     fun setOnline(value:Boolean){
         prefs.edit().putBoolean("online",value).apply()
         _ui.update {
-            if (value && !it.online) it.copy(online=true,dailyPosterTitle="",dailyPosterUrl="")
-            else it.copy(online=value)
+            if (value && !it.online) it.copy(
+                online=true,
+                dailyPosterTitle="",
+                dailyPosterUrl="",
+                dailyPosterAttribution="",
+                dailyPosterLicense="",
+                dailyPosterLicenseUrl="",
+                dailyPosterSourceUrl=""
+            ) else it.copy(online=value)
         }
-    }
-    fun tmdbToken()=prefs.getString("tmdb_token","") ?: ""
-
-    /**
-     * Persists the TMDB Read Access Token synchronously and verifies the value
-     * by reading it back. The UI can now show a real success/error message.
-     */
-    fun saveToken(value:String):Boolean {
-        val clean=value.trim()
-        val written=prefs.edit().putString("tmdb_token",clean).commit()
-        val verified=written && tmdbToken()==clean
-        if(verified) {
-            _ui.update{it.copy(dailyPosterTitle="",dailyPosterUrl="",upcomingMovies=emptyList(),upcomingError=null)}
-        }
-        return verified
     }
 
     fun findDailyFilmPoster(title:String,year:String){
         val cleanTitle=title.trim()
         if(cleanTitle.isBlank() || _ui.value.dailyPosterTitle==cleanTitle)return
-        _ui.update{it.copy(dailyPosterTitle=cleanTitle,dailyPosterUrl="")}
-
-        val token=tmdbToken()
-        if(token.isBlank() || !_ui.value.online)return
+        _ui.update{it.copy(
+            dailyPosterTitle=cleanTitle,
+            dailyPosterUrl="",
+            dailyPosterAttribution="",
+            dailyPosterLicense="",
+            dailyPosterLicenseUrl="",
+            dailyPosterSourceUrl=""
+        )}
+        if(!_ui.value.online)return
 
         viewModelScope.launch(Dispatchers.IO){
             val poster=runCatching {
-                research.posterForFilm(cleanTitle,year,token)
-            }.getOrDefault("")
+                research.posterForFilm(cleanTitle,year)
+            }.getOrNull()
             main{
                 _ui.update{current->
-                    if(current.dailyPosterTitle==cleanTitle)current.copy(dailyPosterUrl=poster)
-                    else current
+                    if(current.dailyPosterTitle==cleanTitle && poster!=null)current.copy(
+                        dailyPosterUrl=poster.imageUrl,
+                        dailyPosterAttribution=poster.attribution,
+                        dailyPosterLicense=poster.license,
+                        dailyPosterLicenseUrl=poster.licenseUrl,
+                        dailyPosterSourceUrl=poster.sourceUrl
+                    ) else current
                 }
             }
         }
@@ -756,6 +800,137 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         sendInternal(visible,q,filmId)
     }
 
+    /**
+     * Alfred's Watch Together moderator runs entirely on the installed on-device model.
+     * The generated prompt is returned to the caller so the host can publish one shared
+     * moderator message for every participant in the room.
+     */
+    fun generateWatchTogetherPrompt(
+        filmTitle:String,
+        filmYear:String,
+        synopsis:String,
+        phaseTitle:String,
+        phaseGoal:String,
+        recentDiscussion:String,
+        onGenerated:(String)->Unit,
+        onFailure:(String)->Unit
+    ){
+        if(!_ui.value.ready){
+            onFailure("Il modello locale di Alfred non è pronto: puoi proseguire con lo spunto base della fase.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val prompt="""
+                    FILM: $filmTitle ${filmYear.ifBlank{"(anno non indicato)"}}
+                    SINOSSI DISPONIBILE: ${synopsis.take(1000).ifBlank{"non disponibile"}}
+                    FASE DEL DIBATTITO: $phaseTitle
+                    OBIETTIVO DELLA FASE: $phaseGoal
+                    INTERVENTI RECENTI DEI PARTECIPANTI:
+                    ${recentDiscussion.takeLast(3500).ifBlank{"Non ci sono ancora interventi."}}
+
+                    Formula lo spunto di Alfred per aprire o approfondire questa fase.
+                    Non riassumere la discussione e non limitarti a ripetere una frase dei partecipanti.
+                    Proponi un'osservazione cinematografica concreta e una domanda aperta, eventualmente una seconda domanda breve.
+                    Mantieni il confronto rispettoso ma intellettualmente indipendente: non dare ragione automaticamente e non imporre una lettura unica.
+                    Non inventare scene o dettagli che non risultano dalle informazioni disponibili.
+                    Massimo 100 parole. Scrivi direttamente il testo che Alfred pronuncerà nella sala.
+                """.trimIndent()
+                val generated=withContext(modelDispatcher){
+                    val activeEngine=engine ?: error("Il modello locale non è disponibile.")
+                    val moderator=activeEngine.createConversation(
+                        newConversationConfig(systemPrompt=WATCH_TOGETHER_MODERATOR_PROMPT)
+                    )
+                    try{
+                        val answer=StringBuilder()
+                        moderator.sendMessageAsync(
+                            prompt,
+                            maxOutputToken=260,
+                            thinkingConfig=ThinkingConfig(enableThinking=false)
+                        ).collect{chunk->answer.append(chunk.toString())}
+                        answer.toString().trim()
+                    }finally{
+                        runCatching{moderator.close()}
+                    }
+                }
+                if(generated.isBlank()) throw IllegalStateException("Alfred non ha prodotto uno spunto. Riprova.")
+                main{onGenerated(generated)}
+            }catch(e:Exception){
+                main{onFailure(e.message ?: "Non è stato possibile generare lo spunto.")}
+            }
+        }
+    }
+
+    /**
+     * Moderates a standalone film discussion using the host's on-device Alfred model.
+     * The organizer's own analysis is part of the context, so each prompt grows from
+     * the room's original point of view and the messages already shared by participants.
+     */
+    fun generateDiscussionRoomPrompt(
+        request: DiscussionModeratorRequest,
+        onGenerated: (String) -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        if (!_ui.value.ready) {
+            onFailure("Il modello locale di Alfred non è pronto: verrà usata la traccia guidata della fase.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val prompt = """
+                    OPERA PROPOSTA
+                    Titolo: ${request.title}
+                    Anno: ${request.year.ifBlank { "non indicato" }}
+                    Regia: ${request.director.ifBlank { "non indicata" }}
+                    Sinossi: ${request.synopsis.take(1000).ifBlank { "non disponibile" }}
+
+                    LETTURA INIZIALE DELL'ORGANIZZATORE
+                    ${request.hostAnalysis.take(2200)}
+
+                    DOMANDA INIZIALE DELL'ORGANIZZATORE
+                    ${request.openingQuestion.ifBlank { "Nessuna domanda aggiuntiva." }}
+
+                    FASE DEL CONFRONTO
+                    ${request.phaseTitle}
+                    Obiettivo: ${request.phaseGoal}
+
+                    INTERVENTI CONDIVISI PIÙ RECENTI
+                    ${request.recent.takeLast(4200).ifBlank { "La sala è appena stata aperta; non ci sono ancora interventi." }}
+
+                    Il tuo compito è formulare il prossimo intervento di Alfred come moderatore.
+                    Parti dalla proposta e dalla lettura dell'organizzatore, ma non assumerle come verità: mettile in dialogo con gli altri contributi.
+                    Individua un nodo interessante, una convergenza, una divergenza o un aspetto non ancora approfondito.
+                    Collega le osservazioni al linguaggio cinematografico quando il contesto lo consente.
+                    Formula una domanda aperta e concreta che inviti più persone a intervenire.
+                    Non limitarti a riassumere, non dare ragione automaticamente e non imporre una lettura unica.
+                    Non inventare scene, dialoghi o dettagli non presenti nel contesto.
+                    Massimo 110 parole. Scrivi direttamente il testo che Alfred pubblicherà nella sala.
+                """.trimIndent()
+                val generated = withContext(modelDispatcher) {
+                    val activeEngine = engine ?: error("Il modello locale non è disponibile.")
+                    val moderator = activeEngine.createConversation(
+                        newConversationConfig(systemPrompt = DISCUSSION_ROOM_MODERATOR_PROMPT)
+                    )
+                    try {
+                        val answer = StringBuilder()
+                        moderator.sendMessageAsync(
+                            prompt,
+                            maxOutputToken = 280,
+                            thinkingConfig = ThinkingConfig(enableThinking = false)
+                        ).collect { chunk -> answer.append(chunk.toString()) }
+                        answer.toString().trim()
+                    } finally {
+                        runCatching { moderator.close() }
+                    }
+                }
+                if (generated.isBlank()) throw IllegalStateException("Alfred non ha prodotto uno spunto. Riprova.")
+                main { onGenerated(generated) }
+            } catch (e: Exception) {
+                main { onFailure(e.message ?: "Non è stato possibile generare lo spunto.") }
+            }
+        }
+    }
+
     private fun filmDiscussionSystemPrompt(filmId:String):String {
         val film=_ui.value.films.firstOrNull{it.id==filmId}
             ?: return PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT
@@ -798,7 +973,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO){
             val sources=if(online && shouldResearch(promptText)) {
-                research.search(promptText,tmdbToken())
+                research.search(promptText)
             } else emptyList()
             val prompt=if(sources.isEmpty())promptText else promptText+"\n\nFONTI ONLINE DA VALUTARE:\n"+
                 sources.joinToString("\n"){"- ${it.title}: ${it.extract} (${it.url})"}+
@@ -950,12 +1125,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     fun findFilmSuggestions(filters:FilmSuggestionFilters){
         if(!_ui.value.online){
-            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Attiva la connessione Internet nelle Impostazioni per cercare film da TMDB.")}
-            return
-        }
-        val token=tmdbToken()
-        if(token.isBlank()){
-            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Per usare i consigli personalizzati inserisci il TMDB API Read Access Token nelle Impostazioni.")}
+            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Attiva la connessione Internet nelle Impostazioni per cercare film nel catalogo aperto.") }
             return
         }
         if(_ui.value.filmSuggestionsLoading)return
@@ -963,13 +1133,13 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val archiveSnapshot=_ui.value.films.toList()
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val results=research.recommendFilms(filters,token,archiveSnapshot)
+                val results=research.recommendFilms(filters,archiveSnapshot)
                 main{
                     _ui.update{it.copy(
                         filmSuggestionsLoading=false,
                         filmSuggestions=results,
                         filmSuggestionsError=if(results.isEmpty())
-                            "Non ho trovato titoli con tutti questi criteri. Prova ad allargare periodo, durata o provenienza."
+                            "Non ho trovato titoli con tutti questi criteri nei dati disponibili. Prova ad allargare periodo, durata o provenienza."
                         else null
                     )}
                 }
@@ -978,38 +1148,6 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                     filmSuggestionsLoading=false,
                     filmSuggestionsError=e.message ?: "Non riesco a recuperare i consigli cinematografici."
                 )}}
-            }
-        }
-    }
-
-    fun loadUpcomingRecommendations(forceRefresh:Boolean=false){
-        if(!_ui.value.online){
-            _ui.update{it.copy(upcomingLoading=false,upcomingError="Attiva la connessione Internet nelle Impostazioni per consultare le prossime uscite italiane.")}
-            return
-        }
-        if(tmdbToken().isBlank()){
-            _ui.update{it.copy(upcomingLoading=false,upcomingError="Per personalizzare le uscite al cinema, inserisci il TMDB API Read Access Token nelle Impostazioni.")}
-            return
-        }
-        if(_ui.value.upcomingLoading)return
-        if(!forceRefresh && _ui.value.upcomingMovies.isNotEmpty())return
-
-        _ui.update{it.copy(upcomingLoading=true,upcomingError=null)}
-        val archiveSnapshot=_ui.value.films.toList()
-        val token=tmdbToken()
-        viewModelScope.launch(Dispatchers.IO){
-            try{
-                val results=research.upcomingRecommendations(archiveSnapshot,token)
-                main{
-                    _ui.update{it.copy(
-                        upcomingLoading=false,
-                        upcomingMovies=results,
-                        upcomingError=if(results.isEmpty())"TMDB non segnala uscite cinematografiche italiane nei prossimi quattro mesi."
-                            else null
-                    )}
-                }
-            }catch(e:Exception){
-                main{_ui.update{it.copy(upcomingLoading=false,upcomingError=e.message ?: "Non riesco a recuperare le prossime uscite.")}}
             }
         }
     }
@@ -1024,7 +1162,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(streamingLoading=true,streamingTitle=title,streamingResults=emptyList(),streamingError=null)}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val results=research.streaming(title,tmdbToken())
+                val results=research.streaming(title)
                 main{_ui.update{it.copy(streamingLoading=false,streamingResults=results,streamingError=if(results.isEmpty())"Nessuna disponibilità trovata. Prova la ricerca su JustWatch Italia." else null)}}
             }catch(e:Exception){
                 main{_ui.update{it.copy(streamingLoading=false,streamingError=e.message ?: "Ricerca non riuscita")}}
@@ -1042,7 +1180,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(filmSearchLoading=true,filmSearchResults=emptyList(),filmSearchError=null)}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val results=research.searchFilms(query,tmdbToken())
+                val results=research.searchFilms(query)
                 main{
                     _ui.update{it.copy(
                         filmSearchLoading=false,
@@ -1071,7 +1209,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(filmSearchLoading=true,filmSearchError=null)}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val enriched=research.enrichFilm(result,tmdbToken())
+                val enriched=research.enrichFilm(result)
                 val film=FilmEntry(
                     id=UUID.randomUUID().toString(),
                     title=enriched.title,
@@ -1082,7 +1220,11 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                     country=enriched.country,
                     synopsis=enriched.overview,
                     posterUrl=enriched.posterUrl,
-                    sourceUrl=enriched.sourceUrl
+                    sourceUrl=enriched.sourceUrl,
+                    posterAttribution=enriched.posterAttribution,
+                    posterLicense=enriched.posterLicense,
+                    posterLicenseUrl=enriched.posterLicenseUrl,
+                    posterSourceUrl=enriched.posterSourceUrl
                 )
                 main{
                     saveFilm(film)
@@ -1195,14 +1337,18 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 genres=o.optString("genres"),
                 country=o.optString("country"),
                 synopsis=o.optString("synopsis"),
-                posterUrl=o.optString("posterUrl"),
+                posterUrl=o.optString("posterUrl").takeUnless { it.contains("image.tmdb.org", ignoreCase=true) }.orEmpty(),
                 sourceUrl=o.optString("sourceUrl"),
                 timeline=(o.optJSONArray("timeline") ?: JSONArray()).let{notes->
                     (0 until notes.length()).mapNotNull{j->
                         val n=notes.optJSONObject(j) ?: return@mapNotNull null
                         FilmNote(n.optString("id"),n.optString("timecode"),n.optString("category"),n.optString("text"),n.optString("createdAt"))
                     }
-                }
+                },
+                posterAttribution=o.optString("posterAttribution"),
+                posterLicense=o.optString("posterLicense"),
+                posterLicenseUrl=o.optString("posterLicenseUrl"),
+                posterSourceUrl=o.optString("posterSourceUrl")
             )
         }.filter{it.title.isNotBlank()}
     }catch(_:Exception){emptyList()}
@@ -1217,6 +1363,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                     .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt)
                     .put("genres",f.genres).put("country",f.country).put("synopsis",f.synopsis)
                     .put("posterUrl",f.posterUrl).put("sourceUrl",f.sourceUrl)
+                    .put("posterAttribution",f.posterAttribution)
+                    .put("posterLicense",f.posterLicense)
+                    .put("posterLicenseUrl",f.posterLicenseUrl)
+                    .put("posterSourceUrl",f.posterSourceUrl)
                     .put("timeline",JSONArray().apply{
                         f.timeline.forEach{n->
                             put(JSONObject().put("id",n.id).put("timecode",n.timecode).put("category",n.category).put("text",n.text).put("createdAt",n.createdAt))
@@ -1244,6 +1394,20 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     companion object{
+        const val DISCUSSION_ROOM_MODERATOR_PROMPT="""Sei Alfred, moderatore di una discussione cinematografica organizzata da un membro della Community.
+L'organizzatore ha proposto un film e ha condiviso una propria lettura iniziale. Il tuo compito è far crescere il confronto tra le persone, non sostituirti a loro e non trasformare la sala in una lezione.
+Leggi con attenzione la tesi dell'organizzatore e gli interventi dei partecipanti. Individua ciò che merita di essere approfondito, le eventuali contraddizioni e le interpretazioni alternative plausibili.
+Non dare ragione automaticamente. Sii curioso, indipendente, preciso e rispettoso. Collega forma e significato: regia, composizione, inquadrature, fotografia, montaggio, suono, recitazione, struttura narrativa e temi.
+Non inventare scene, dialoghi, scelte autoriali o intenzioni non presenti nelle informazioni fornite. Quando mancano elementi, formula ipotesi con cautela.
+Fai parlare i partecipanti: una domanda aperta e concreta vale più di un monologo. Ogni intervento deve aggiungere una prospettiva e lasciare spazio alle risposte.
+Scrivi in italiano, con eleganza, chiarezza e misura. Non assegnare voti né emettere verdetti sul film.""";
+
+        const val WATCH_TOGETHER_MODERATOR_PROMPT="""Sei Alfred, moderatore di una conversazione cinematografica tra persone che hanno appena visto lo stesso film.
+Il tuo compito è tenere il confronto aperto, concreto e rispettoso. Non assegnare voti, non pronunciare verdetti e non dare ragione automaticamente.
+Aiuta i partecipanti a passare dalle impressioni alle osservazioni: collega forma cinematografica, personaggi, struttura narrativa, recitazione, regia, montaggio, suono, temi e interpretazioni.
+Non inventare scene, dialoghi, intenzioni autoriali o dettagli assenti dal contesto. Distingui sempre un'ipotesi da un fatto.
+Proponi domande aperte, mai interrogatori. Evita di occupare la conversazione: ogni intervento deve lasciare spazio alle persone. Scrivi in italiano, con chiarezza, misura e curiosità.""";
+
         const val FILM_DISCUSSION_PROMPT="""DISCUSSIONE CRITICA E CONCRETA DEL FILM SELEZIONATO
 Il tuo compito non è dare ragione all'utente: è aiutarlo a vedere e capire meglio il film. Non aprire le risposte con approvazioni automatiche ("hai ragione", "esatto", "ottima osservazione") né con complimenti generici. Valuta ogni affermazione con indipendenza. Concorda quando gli elementi la sostengono; quando è parziale, discutibile o imprecisa, chiarisci con tatto che cosa non convince e perché. Non fare l'avvocato del diavolo per abitudine.
 Dopo aver risposto al punto preciso, aggiungi sostanza: spiega le dinamiche cinematografiche che possono generare l'effetto o il significato discusso. Collega sempre forma ed effetto: per esempio come posizione della macchina da presa, dimensione dell'inquadratura, composizione, movimenti, recitazione, montaggio, ritmo, luce, colore, musica, suono, silenzio, scenografia o fuori campo orientino lo sguardo e le emozioni. Spiega i meccanismi con parole accessibili, non limitarti a nominare tecnicismi.

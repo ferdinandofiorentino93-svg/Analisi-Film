@@ -1,0 +1,24 @@
+name: Open catalogue smoke test
+
+on:
+  pull_request:
+    paths:
+      - "android-app/app/src/main/java/it/fuoricampo/ai/FilmResearch.kt"
+      - "android-app/scripts/smoke-test-wikidata.sh"
+      - ".github/workflows/open-catalog-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wikidata-v2:
+    name: Verify Wikidata v2 recommendations query
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send a representative recommendation query
+        working-directory: android-app
+        shell: bash
+        run: bash scripts/smoke-test-wikidata.sh

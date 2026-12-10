@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -99,10 +100,11 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     val context=LocalContext.current
     var input by remember{mutableStateOf("")}
     var tab by remember{mutableIntStateOf(0)}
-    var token by remember{mutableStateOf(vm.tmdbToken())}
     var showSettings by remember{mutableStateOf(false)}
-    var showUpcoming by remember{mutableStateOf(false)}
     var showFilmSuggestions by remember{mutableStateOf(false)}
+    var showCinemaScreen by remember{mutableStateOf(false)}
+    var showCommunityScreen by remember{mutableStateOf(false)}
+    var pendingCinemaReminder by remember{mutableStateOf<CinemaReminder?>(null)}
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
     var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
@@ -116,6 +118,32 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
         context.getSharedPreferences("fuori_campo_ai",android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("onboarding_completed",true).apply()
         showOnboarding=false
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val reminder = pendingCinemaReminder
+        pendingCinemaReminder = null
+        if (granted && reminder != null) {
+            vm.saveCinemaReminder(reminder)
+        } else if (!granted) {
+            Toast.makeText(
+                context,
+                "Notifiche disattivate: la proiezione non è stata salvata come promemoria.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    val requestCinemaReminder: (CinemaReminder) -> Unit = { reminder ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingCinemaReminder = reminder
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            vm.saveCinemaReminder(reminder)
+        }
     }
 
     AlfredTheme {
@@ -185,8 +213,9 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 AlfredBottomNavigation(
                     selectedIndex = tab,
                     onSelect = { selectedTab ->
-                    showUpcoming=false
                     showFilmSuggestions=false
+                    showCinemaScreen=false
+                    showCommunityScreen=false
                     if(selectedTab==3)dialogueMode="free"
                     tab = selectedTab
                 }
@@ -197,25 +226,41 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 CinemaBackdrop(Modifier.matchParentSize())
                 when{
                     showSettings->SettingsScreen(
-                        state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},
+                        state,{vm.downloadModel()},{vm.loadModel()},
                         downloadExperimental={vm.downloadExperimentalModel()},
                         downloadGemma={vm.downloadGemmaModel()},
                         useStandardModel={vm.useStandardModel()},
                         online={vm.setOnline(it)},
                         onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
                     )
-                    showUpcoming->UpcomingRecommendationsScreen(
-                        state,
-                        onRefresh={vm.loadUpcomingRecommendations(forceRefresh=true)},
-                        onBack={showUpcoming=false},
-                        onOpenSettings={showUpcoming=false;showSettings=true},
+                    showCinemaScreen->FilmInSalaScreen(
+                        city=state.cinemaCity,
+                        reminders=state.cinemaReminders,
+                        onSaveCity={vm.setCinemaCity(it)},
+                        onSaveReminder=requestCinemaReminder,
+                        onDeleteReminder={vm.deleteCinemaReminder(it)},
+                        onBack={showCinemaScreen=false},
+                        modifier=Modifier.fillMaxSize()
+                    )
+                    showCommunityScreen->CommunityScreen(
+                        onBack={showCommunityScreen=false},
+                        films=state.films,
+                        modelReady=state.ready,
+                        onGenerateAlfredPrompt={title,year,synopsis,phaseTitle,phaseGoal,recent,onGenerated,onFailure->
+                            vm.generateWatchTogetherPrompt(
+                                title,year,synopsis,phaseTitle,phaseGoal,recent,
+                                onGenerated,onFailure
+                            )
+                        },
+                        onGenerateDiscussionPrompt={request,onGenerated,onFailure->
+                            vm.generateDiscussionRoomPrompt(request,onGenerated,onFailure)
+                        },
                         modifier=Modifier.fillMaxSize()
                     )
                     showFilmSuggestions->FilmRecommendationsScreen(
                         state,
                         onSearch={filters->vm.findFilmSuggestions(filters)},
                         onBack={showFilmSuggestions=false},
-                        onOpenSettings={showFilmSuggestions=false;showSettings=true},
                         modifier=Modifier.fillMaxSize()
                     )
                     tab==0->HomeScreen(
@@ -226,8 +271,9 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onOpenDialogue={prompt->input=prompt;dialogueMode="free";tab=3},
                         onOpenCourse={tab=4},
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
-                        onOpenUpcoming={showUpcoming=true;vm.loadUpcomingRecommendations(forceRefresh=true)},
                         onOpenFilmSuggestions={showFilmSuggestions=true},
+                        onOpenCinema={showCinemaScreen=true},
+                        onOpenCommunity={showCommunityScreen=true},
                         onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";tab=3},
                         onResumeDialogue={dialogueMode="free";tab=3},
                         modifier=Modifier.fillMaxSize()
@@ -1803,7 +1849,7 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
             }
         }
         Text(
-            "Nota: la disponibilità dei cataloghi cambia nel tempo. Con un token TMDB salvato nelle Impostazioni Alfred mostra i provider rilevati per l'Italia; senza token apre la ricerca aggiornata su JustWatch.",
+            "La disponibilità dei cataloghi cambia nel tempo. Alfred apre la ricerca aggiornata su JustWatch Italia per verificare le piattaforme.",
             color=Muted,style=MaterialTheme.typography.bodySmall
         )
     }
@@ -1811,15 +1857,10 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
 
 @Composable
 private fun SettingsScreen(
-    s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Boolean,download:()->Unit,load:()->Unit,
+    s:AiUiState,download:()->Unit,load:()->Unit,
     downloadExperimental:()->Unit,downloadGemma:()->Unit,useStandardModel:()->Unit,
     online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,modifier:Modifier
 ){
-    val uriHandler=LocalUriHandler.current
-    var savedToken by remember{mutableStateOf(token.trim())}
-    var tokenSaveMessage by remember{mutableStateOf<String?>(null)}
-    var tokenSaveSucceeded by remember{mutableStateOf(false)}
-
     Column(
         modifier
             .fillMaxSize()
@@ -1950,65 +1991,12 @@ private fun SettingsScreen(
                     Text("Usa fonti Internet quando servono",modifier=Modifier.weight(1f))
                     Switch(checked=s.online,onCheckedChange=online)
                 }
-                Text("Alfred non interroga il web per ogni messaggio: lo fa solo per richieste che richiedono dati aggiornati. Questo evita attese inutili.",style=MaterialTheme.typography.bodySmall)
-                Divider(color=Muted.copy(alpha=.3f))
-                Text("TMDB · Ricerca film e piattaforme streaming",fontWeight=FontWeight.SemiBold)
-                OutlinedTextField(
-                    value=token,
-                    onValueChange={
-                        onToken(it)
-                        tokenSaveMessage=null
-                        tokenSaveSucceeded=false
-                    },
-                    modifier=Modifier.fillMaxWidth(),
-                    label={Text("TMDB API Read Access Token")},
-                    singleLine=true
+                Text(
+                    "Alfred usa Wikipedia e Wikidata per le informazioni sui film e Openverse per cercare immagini con licenze compatibili con il riutilizzo commerciale. Quando non trova un'immagine adatta, mostra una copertina grafica originale di Alfred.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    when {
-                        token.isBlank() -> "Nessun token inserito."
-                        token.trim()==savedToken && savedToken.isNotBlank() -> "Token già salvato su questo dispositivo."
-                        else -> "Token inserito ma non ancora salvato."
-                    },
-                    color=when {
-                        token.isBlank() -> Muted
-                        token.trim()==savedToken && savedToken.isNotBlank() -> Color(0xFF9FB79C)
-                        else -> Copper
-                    },
-                    style=MaterialTheme.typography.bodySmall
-                )
-                Button(
-                    onClick={
-                        if(token.isBlank()) {
-                            tokenSaveSucceeded=false
-                            tokenSaveMessage="Incolla prima il tuo API Read Access Token."
-                        } else {
-                            tokenSaveSucceeded=saveToken()
-                            if(tokenSaveSucceeded) {
-                                savedToken=token.trim()
-                                tokenSaveMessage="Token salvato e verificato sul dispositivo."
-                            } else {
-                                tokenSaveMessage="Salvataggio non riuscito. Riprova."
-                            }
-                        }
-                    },
-                    modifier=Modifier.fillMaxWidth()
-                ){
-                    Text("Salva e verifica token")
-                }
-                tokenSaveMessage?.let{
-                    Text(
-                        it,
-                        color=if(tokenSaveSucceeded)Color(0xFF9FB79C)else Color(0xFFFFB38A),
-                        style=MaterialTheme.typography.bodySmall
-                    )
-                }
-                OutlinedButton(
-                    onClick={runCatching{uriHandler.openUri("https://www.themoviedb.org/settings/api")}},
-                    modifier=Modifier.fillMaxWidth()
-                ){Text("Apri le impostazioni API di TMDB ↗")}
-                Text(
-                    "Per ottenerlo: crea un account TMDB, apri Impostazioni account → API e copia il campo «API Read Access Token» (non la vecchia API Key). Il token è facoltativo: senza di esso Alfred usa Wikidata e Wikipedia per le schede e JustWatch per la ricerca streaming.",
+                    "Per la disponibilità streaming, Alfred apre la ricerca aggiornata su JustWatch Italia. Le immagini aperte mostrano la fonte e la licenza quando disponibili.",
                     color=Muted,style=MaterialTheme.typography.bodySmall
                 )
             }
