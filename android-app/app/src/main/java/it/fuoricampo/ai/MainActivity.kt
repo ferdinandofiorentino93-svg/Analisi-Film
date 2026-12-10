@@ -1505,10 +1505,14 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
 
 @Composable
 private fun SettingsScreen(
-    s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Unit,download:()->Unit,load:()->Unit,
+    s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Boolean,download:()->Unit,load:()->Unit,
     online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,modifier:Modifier
 ){
     val uriHandler=LocalUriHandler.current
+    var savedToken by remember{mutableStateOf(token.trim())}
+    var tokenSaveMessage by remember{mutableStateOf<String?>(null)}
+    var tokenSaveSucceeded by remember{mutableStateOf(false)}
+
     Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             NoirPageHeader(
@@ -1562,8 +1566,56 @@ private fun SettingsScreen(
                 Text("Alfred non interroga il web per ogni messaggio: lo fa solo per richieste che richiedono dati aggiornati. Questo evita attese inutili.",style=MaterialTheme.typography.bodySmall)
                 Divider(color=Muted.copy(alpha=.3f))
                 Text("TMDB · Ricerca film e piattaforme streaming",fontWeight=FontWeight.SemiBold)
-                OutlinedTextField(value=token,onValueChange=onToken,modifier=Modifier.fillMaxWidth(),label={Text("TMDB API Read Access Token")},singleLine=true)
-                Button(onClick=saveToken){Text("Salva token sul dispositivo")}
+                OutlinedTextField(
+                    value=token,
+                    onValueChange={
+                        onToken(it)
+                        tokenSaveMessage=null
+                        tokenSaveSucceeded=false
+                    },
+                    modifier=Modifier.fillMaxWidth(),
+                    label={Text("TMDB API Read Access Token")},
+                    singleLine=true
+                )
+                Text(
+                    when {
+                        token.isBlank() -> "Nessun token inserito."
+                        token.trim()==savedToken && savedToken.isNotBlank() -> "Token già salvato su questo dispositivo."
+                        else -> "Token inserito ma non ancora salvato."
+                    },
+                    color=when {
+                        token.isBlank() -> Muted
+                        token.trim()==savedToken && savedToken.isNotBlank() -> Color(0xFF9FB79C)
+                        else -> Copper
+                    },
+                    style=MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    onClick={
+                        if(token.isBlank()) {
+                            tokenSaveSucceeded=false
+                            tokenSaveMessage="Incolla prima il tuo API Read Access Token."
+                        } else {
+                            tokenSaveSucceeded=saveToken()
+                            if(tokenSaveSucceeded) {
+                                savedToken=token.trim()
+                                tokenSaveMessage="Token salvato e verificato sul dispositivo."
+                            } else {
+                                tokenSaveMessage="Salvataggio non riuscito. Riprova."
+                            }
+                        }
+                    },
+                    modifier=Modifier.fillMaxWidth()
+                ){
+                    Text("Salva e verifica token")
+                }
+                tokenSaveMessage?.let{
+                    Text(
+                        it,
+                        color=if(tokenSaveSucceeded)Color(0xFF9FB79C)else Color(0xFFFFB38A),
+                        style=MaterialTheme.typography.bodySmall
+                    )
+                }
                 OutlinedButton(
                     onClick={runCatching{uriHandler.openUri("https://www.themoviedb.org/settings/api")}},
                     modifier=Modifier.fillMaxWidth()

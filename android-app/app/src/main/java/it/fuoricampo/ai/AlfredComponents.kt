@@ -123,7 +123,6 @@ fun AlfredBottomNavigation(
                     )
                 }
             }
-            }
             // Keep the six app tabs above the Android gesture/button navigation area.
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }

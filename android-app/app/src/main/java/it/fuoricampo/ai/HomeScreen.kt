@@ -312,14 +312,15 @@ private fun DailyFilmPoster(
         }
     }
 
+    val resolvedPoster = posterImage
     Box(
         modifier = modifier.clip(RoundedCornerShape(10.dp)).background(
             Brush.linearGradient(listOf(Color(0xFF3B171D), Color(0xFF17171C), Color(0xFF08090C)))
         )
     ) {
-        if (posterImage != null) {
+        if (resolvedPoster != null) {
             Image(
-                bitmap = posterImage,
+                bitmap = resolvedPoster,
                 contentDescription = "Locandina di ${film.title}",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop

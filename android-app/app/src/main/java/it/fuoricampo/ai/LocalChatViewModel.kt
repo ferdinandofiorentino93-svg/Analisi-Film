@@ -178,9 +178,19 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
     fun tmdbToken()=prefs.getString("tmdb_token","") ?: ""
-    fun saveToken(value:String){
-        prefs.edit().putString("tmdb_token",value.trim()).apply()
-        _ui.update{it.copy(dailyPosterTitle="",dailyPosterUrl="")}
+
+    /**
+     * Persists the TMDB Read Access Token synchronously and verifies the value
+     * by reading it back. The UI can now show a real success/error message.
+     */
+    fun saveToken(value:String):Boolean {
+        val clean=value.trim()
+        val written=prefs.edit().putString("tmdb_token",clean).commit()
+        val verified=written && tmdbToken()==clean
+        if(verified) {
+            _ui.update{it.copy(dailyPosterTitle="",dailyPosterUrl="")}
+        }
+        return verified
     }
 
     fun findDailyFilmPoster(title:String,year:String){
