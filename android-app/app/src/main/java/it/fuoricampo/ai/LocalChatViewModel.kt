@@ -263,6 +263,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                         activateModelFile(advancedModelFile,"Qwen3 1.7B INT4")
                     }
                     main {
+                        prefs.edit().putString("preferred_model","qwen3_1.7b").apply()
                         _ui.update{it.copy(
                             ready=true,downloading=false,progress=100,
                             status=if(result.warning==null)
@@ -270,7 +271,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             else result.warning,
                             error=null,modelName=result.label,
                             canUpgradeModel=result.label!="Qwen3 1.7B INT4",
-                            hasModelFile=true
+                            hasModelFile=true,
+                            hasExperimentalModel=hasExperimentalModel()
                         )}
                     }
                 } catch(e:Exception) {
@@ -318,6 +320,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 val result=withContext(modelDispatcher) {
                     activateModelFile(advancedModelFile,"Qwen3 1.7B INT4")
                 }
+                prefs.edit().putString("preferred_model","qwen3_1.7b").apply()
                 main{
                     _ui.update{it.copy(
                         ready=true,downloading=false,progress=100,
@@ -326,7 +329,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                         else result.warning,
                         error=null,modelName=result.label,
                         canUpgradeModel=result.label!="Qwen3 1.7B INT4",
-                        hasModelFile=true
+                        hasModelFile=true,
+                        hasExperimentalModel=hasExperimentalModel()
                     )}
                 }
             }catch(e:Exception){
@@ -338,6 +342,156 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                         hasModelFile=preferredModel()!=null
                     )}
                 }
+            }
+        }
+    }
+
+    fun downloadExperimentalModel(){
+        if(_ui.value.downloading || _ui.value.busy)return
+
+        if(hasExperimentalModel()){
+            _ui.update{it.copy(downloading=true,progress=100,error=null,status="Provo ad avviare Qwen3 4B INT4 sulla GPU…")}
+            viewModelScope.launch(Dispatchers.IO){
+                try{
+                    val result=withContext(modelDispatcher){
+                        activateModelFile(experimentalModelFile,"Qwen3 4B INT4 · sperimentale")
+                    }
+                    val activated=result.label.startsWith("Qwen3 4B")
+                    prefs.edit().putString("preferred_model",if(activated)"qwen3_4b" else "qwen3_1.7b").apply()
+                    main{
+                        _ui.update{it.copy(
+                            ready=true,downloading=false,progress=100,
+                            status=if(result.warning==null)
+                                "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
+                            else result.warning,
+                            error=null,modelName=result.label,
+                            canUpgradeModel=!activated,
+                            hasModelFile=hasAdvancedModel()||hasLegacyModel(),
+                            hasExperimentalModel=hasExperimentalModel()
+                        )}
+                    }
+                }catch(e:Exception){
+                    prefs.edit().putString("preferred_model","qwen3_1.7b").apply()
+                    main{_ui.update{it.copy(
+                        downloading=false,
+                        error=e.message ?: "Qwen3 4B non è riuscito ad avviarsi.",
+                        status="Ripristino del modello precedente",
+                        hasModelFile=hasAdvancedModel()||hasLegacyModel(),
+                        hasExperimentalModel=hasExperimentalModel()
+                    )}}
+                }
+            }
+            return
+        }
+
+        // The 4B file is approximately 2.17 GiB; reserve extra space for the
+        // download cache and GPU compilation cache before starting.
+        val requiredFreeSpace=3_200_000_000L
+        if(modelDirectory.usableSpace<requiredFreeSpace){
+            _ui.update{it.copy(
+                error="Spazio insufficiente: per provare Qwen3 4B servono almeno 3,2 GB liberi. Il modello 1.7B resta installato.",
+                status="Download del modello sperimentale non avviato"
+            )}
+            return
+        }
+
+        val app=getApplication<Application>()
+        _ui.update{it.copy(downloading=true,progress=0,error=null,status="Download Qwen3 4B INT4 · circa 2,17 GB…")}
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                if(experimentalModelFile.exists())experimentalModelFile.delete()
+                val request=DownloadManager.Request(Uri.parse(experimentalModelUrl))
+                    .setTitle("Alfred · Qwen3 4B INT4")
+                    .setDescription("Modello sperimentale locale · circa 2,17 GB")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalFilesDir(app,null,experimentalModelFile.name)
+                val dm=app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val id=dm.enqueue(request)
+                var complete=false
+                while(!complete){
+                    dm.query(DownloadManager.Query().setFilterById(id)).use{cursor->
+                        if(!cursor.moveToFirst())error("Download Qwen3 4B non trovato")
+                        val status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        val total=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val done=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        _ui.update{it.copy(
+                            progress=if(total>0)(done*100/total).toInt() else 0,
+                            status="Download Qwen3 4B INT4 · ${if(total>0)String.format(java.util.Locale.ITALY,"%.2f",done/1_000_000_000.0)+" / "+String.format(java.util.Locale.ITALY,"%.2f",total/1_000_000_000.0)+" GB" else "in corso"}"
+                        )}
+                        if(status==DownloadManager.STATUS_SUCCESSFUL)complete=true
+                        if(status==DownloadManager.STATUS_FAILED)error(
+                            "Download Qwen3 4B fallito: codice "+
+                                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        )
+                    }
+                    if(!complete)delay(1100)
+                }
+                check(hasExperimentalModel()){
+                    "Il file Qwen3 4B scaricato è incompleto o ha una dimensione inattesa. Il modello 1.7B è rimasto intatto."
+                }
+                _ui.update{it.copy(progress=100,status="Qwen3 4B scaricato · provo l'avvio GPU sul telefono…",hasExperimentalModel=true)}
+                val result=withContext(modelDispatcher){
+                    activateModelFile(experimentalModelFile,"Qwen3 4B INT4 · sperimentale")
+                }
+                val activated=result.label.startsWith("Qwen3 4B")
+                prefs.edit().putString("preferred_model",if(activated)"qwen3_4b" else "qwen3_1.7b").apply()
+                main{
+                    _ui.update{it.copy(
+                        ready=true,downloading=false,progress=100,
+                        status=if(result.warning==null)
+                            "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
+                        else result.warning,
+                        error=null,modelName=result.label,
+                        canUpgradeModel=!activated,
+                        hasModelFile=hasAdvancedModel()||hasLegacyModel(),
+                        hasExperimentalModel=hasExperimentalModel()
+                    )}
+                }
+            }catch(e:Exception){
+                prefs.edit().putString("preferred_model","qwen3_1.7b").apply()
+                main{
+                    _ui.update{it.copy(
+                        downloading=false,
+                        error=e.message ?: "Download o avvio di Qwen3 4B non riuscito.",
+                        status="Il modello precedente resta disponibile",
+                        hasModelFile=hasAdvancedModel()||hasLegacyModel(),
+                        hasExperimentalModel=hasExperimentalModel()
+                    )}
+                }
+            }
+        }
+    }
+
+    fun useStandardModel(){
+        if(_ui.value.downloading || _ui.value.busy)return
+        val selected=when{
+            hasAdvancedModel()->advancedModelFile to "Qwen3 1.7B INT4"
+            hasLegacyModel()->legacyModelFile to "Qwen3 0.6B"
+            else->null
+        }
+        if(selected==null){
+            _ui.update{it.copy(error="Non trovo il modello di ripristino sul telefono.")}
+            return
+        }
+        _ui.update{it.copy(downloading=true,error=null,status="Ripristino di ${selected.second}…")}
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val result=withContext(modelDispatcher){activateModelFile(selected.first,selected.second)}
+                prefs.edit().putString("preferred_model","qwen3_1.7b").apply()
+                main{
+                    _ui.update{it.copy(
+                        ready=true,downloading=false,progress=100,
+                        status=if(result.warning==null)
+                            "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
+                        else result.warning,
+                        error=null,modelName=result.label,
+                        canUpgradeModel=result.label!="Qwen3 1.7B INT4",
+                        hasModelFile=true,
+                        hasExperimentalModel=hasExperimentalModel()
+                    )}
+                }
+            }catch(e:Exception){
+                main{_ui.update{it.copy(downloading=false,error=e.message,status="Ripristino non riuscito")}}
             }
         }
     }
