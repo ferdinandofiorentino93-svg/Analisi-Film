@@ -229,7 +229,20 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
                     tab==3->if(dialogueMode=="free"){
                         ChatScreen(
-                            state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},
+                            state,input,{input=it},{
+                                val question=input.trim()
+                                val matchingFilm=state.films.firstOrNull{
+                                    it.title.length>=4 && question.contains(it.title,ignoreCase=true)
+                                }
+                                if(matchingFilm!=null){
+                                    discussionFilmId=matchingFilm.id
+                                    dialogueMode="film"
+                                    vm.discussFilm(matchingFilm.id,question)
+                                }else{
+                                    vm.send(question)
+                                }
+                                input=""
+                            },{vm.clearChat()},
                             films=state.films,
                             onStartFilmDiscussion={filmId->discussionFilmId=filmId;dialogueMode="film"},
                             modifier=Modifier.fillMaxSize()
