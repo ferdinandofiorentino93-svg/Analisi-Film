@@ -114,3 +114,9 @@ Il token TMDB è facoltativo e va inserito nelle Impostazioni. Con il token Alfr
 ## Limiti noti
 
 La ricerca del catalogo dipende dalla connessione e dai servizi esterni. Il modello 1.7B offre più capacità rispetto al 0.6B, ma resta un modello locale compatto: non raggiunge la qualità di un grande modello cloud. Sul Galaxy A35 non sono ancora disponibili benchmark fisici della velocità; la scelta GPU/CPU è verificata al caricamento ma la velocità va provata sul dispositivo reale.
+
+## Roadmap Community
+
+La progettazione della prima fase Community è documentata in [Community Foundation 1.0](../docs/roadmap/01-community-foundations.md).
+
+Questa è una specifica di progettazione: autenticazione, profili, preferenze, feed personalizzato e notifiche sono pianificati, ma non ancora implementati nell'APK.
