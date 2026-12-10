@@ -50,12 +50,13 @@ jobs:
             while IFS= read -r -d '' candidate; do
               if keytool -list -keystore "$candidate" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
                 candidate_fingerprint="$(fingerprint "$candidate" || true)"
+                echo "Found candidate keystore: $candidate ($candidate_fingerprint)"
                 if [ "$candidate_fingerprint" = "$expected" ]; then
                   found="$candidate"
                   break
                 fi
               fi
-            done < <(find "$GITHUB_WORKSPACE" "$HOME/.android" -type f -name "debug.keystore" -print0 2>/dev/null)
+            done < <(find /home/runner -type f \( -name "*.keystore" -o -name "*.jks" \) -print0 2>/dev/null)
 
             if [ -z "$found" ]; then
               echo "::error::The original Alfred signing key (SHA-256 $expected) was not found. Refusing to create an APK with a different signature."
