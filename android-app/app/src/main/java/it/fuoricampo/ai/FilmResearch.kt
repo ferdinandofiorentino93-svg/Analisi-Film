@@ -481,18 +481,20 @@ class FilmResearch(cacheDirectory: File? = null) {
             append("PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n")
             append("PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n")
             append("SELECT ?film (MIN(?releaseDate) AS ?firstReleaseDate) WHERE {\n")
-            append("  ?film wdt:P31 wd:Q11424; wdt:P577 ?releaseDate.\n")
-            append("  FILTER(?releaseDate >= \"" + startDate + "\"^^xsd:dateTime && ?releaseDate < \"" + endDate + "\"^^xsd:dateTime)\n")
             if (requestedGenres.isNotEmpty()) {
-                val labels = requestedGenres.joinToString(" ") { "\"" + it + "\"" }
-                append("  FILTER EXISTS { ?film wdt:P136 ?wantedGenre. ?wantedGenre rdfs:label ?wantedGenreLabel. ")
-                append("FILTER(LANG(?wantedGenreLabel) = \"en\" && LCASE(STR(?wantedGenreLabel)) IN (" + labels + ")) }\n")
+                val labels = requestedGenres.joinToString(" ") { "\""+it+"\"@en" }
+                append("  VALUES ?wantedGenreLabel { " + labels + " }\n")
+                append("  ?wantedGenre rdfs:label ?wantedGenreLabel.\n")
+                append("  ?film wdt:P136 ?wantedGenre.\n")
             }
             if (countryIds.isNotEmpty()) {
-                append("  FILTER EXISTS { ?film wdt:P495 ?wantedCountry. VALUES ?wantedCountry { ")
+                append("  VALUES ?wantedCountry { ")
                 append(countryIds.joinToString(" ") { "wd:" + it })
-                append(" } }\n")
+                append(" }\n")
+                append("  ?film wdt:P495 ?wantedCountry.\n")
             }
+            append("  ?film wdt:P31 wd:Q11424; wdt:P577 ?releaseDate.\n")
+            append("  FILTER(?releaseDate >= \"" + startDate + "\"^^xsd:dateTime && ?releaseDate < \"" + endDate + "\"^^xsd:dateTime)\n")
             if (runtimeConstraint.isNotBlank()) {
                 append("  ?film wdt:P2047 ?runtime.\n")
                 append("  " + runtimeConstraint + "\n")
