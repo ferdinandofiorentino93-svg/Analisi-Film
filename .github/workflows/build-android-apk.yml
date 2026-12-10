@@ -27,28 +27,59 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: alfred-android-debug-keystore-v2
-      - name: Ensure stable Android debug signing key exists
+      - name: Cache Alfred signing key at a stable workspace path
+        uses: actions/cache@v4
+        with:
+          path: .ci/alfred-debug.keystore
+          key: alfred-android-debug-keystore-v3
+      - name: Restore and verify the original Alfred signing key
+        shell: bash
         run: |
-          mkdir -p "$HOME/.android"
-          if [ ! -s "$HOME/.android/debug.keystore" ] || ! keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
-            rm -f "$HOME/.android/debug.keystore"
-            keytool -genkeypair -noprompt -v \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storetype JKS \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          set -euo pipefail
+          expected="60620ed3a123694e4df7cd676a4afa2625f292d8859dad08c8a54b75096ace26"
+          key_path="$GITHUB_WORKSPACE/.ci/alfred-debug.keystore"
+          mkdir -p "$(dirname "$key_path")" "$HOME/.android"
+
+          fingerprint() {
+            keytool -exportcert -keystore "$1" -storepass android -alias androiddebugkey 2>/dev/null | sha256sum | awk '{print tolower($1)}'
+          }
+
+          if [ ! -s "$key_path" ] || [ "$(fingerprint "$key_path" || true)" != "$expected" ]; then
+            rm -f "$key_path"
+            found=""
+            while IFS= read -r -d '' candidate; do
+              if keytool -list -keystore "$candidate" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+                candidate_fingerprint="$(fingerprint "$candidate" || true)"
+                if [ "$candidate_fingerprint" = "$expected" ]; then
+                  found="$candidate"
+                  break
+                fi
+              fi
+            done < <(find "$GITHUB_WORKSPACE" "$HOME/.android" -type f -name "debug.keystore" -print0 2>/dev/null)
+
+            if [ -z "$found" ]; then
+              echo "::error::The original Alfred signing key (SHA-256 $expected) was not found. Refusing to create an APK with a different signature."
+              exit 1
+            fi
+            cp "$found" "$key_path"
           fi
-          test -s "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+
+          cp "$key_path" "$HOME/.android/debug.keystore"
+          actual="$(fingerprint "$HOME/.android/debug.keystore")"
+          echo "Alfred signing certificate SHA-256: $actual"
+          test "$actual" = "$expected"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
       - name: Build debug APK
         working-directory: android-app
-        run: gradle assembleDebug
+        run: |
+          gradle assembleDebug
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          expected="60620ed3a123694e4df7cd676a4afa2625f292d8859dad08c8a54b75096ace26"
+          actual="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {gsub(":", "", $2); print tolower($2); exit}')"
+          echo "APK signing certificate SHA-256: $actual"
+          test "$actual" = "$expected"
       - uses: actions/upload-artifact@v4
         with:
           name: Alfred-debug-apk
