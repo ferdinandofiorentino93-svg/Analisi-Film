@@ -736,6 +736,40 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         return triggers.any{q.contains(it)}
     }
 
+    fun findFilmSuggestions(filters:FilmSuggestionFilters){
+        if(!_ui.value.online){
+            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Attiva la connessione Internet nelle Impostazioni per cercare film da TMDB.")}
+            return
+        }
+        val token=tmdbToken()
+        if(token.isBlank()){
+            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Per usare i consigli personalizzati inserisci il TMDB API Read Access Token nelle Impostazioni.")}
+            return
+        }
+        if(_ui.value.filmSuggestionsLoading)return
+        _ui.update{it.copy(filmSuggestionsLoading=true,filmSuggestionsError=null,filmSuggestions=emptyList())}
+        val archiveSnapshot=_ui.value.films.toList()
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val results=research.recommendFilms(filters,token,archiveSnapshot)
+                main{
+                    _ui.update{it.copy(
+                        filmSuggestionsLoading=false,
+                        filmSuggestions=results,
+                        filmSuggestionsError=if(results.isEmpty())
+                            "Non ho trovato titoli con tutti questi criteri. Prova ad allargare periodo, durata o provenienza."
+                        else null
+                    )}
+                }
+            }catch(e:Exception){
+                main{_ui.update{it.copy(
+                    filmSuggestionsLoading=false,
+                    filmSuggestionsError=e.message ?: "Non riesco a recuperare i consigli cinematografici."
+                )}}
+            }
+        }
+    }
+
     fun loadUpcomingRecommendations(forceRefresh:Boolean=false){
         if(!_ui.value.online){
             _ui.update{it.copy(upcomingLoading=false,upcomingError="Attiva la connessione Internet nelle Impostazioni per consultare le prossime uscite italiane.")}
