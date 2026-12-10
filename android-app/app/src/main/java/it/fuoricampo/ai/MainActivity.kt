@@ -1218,17 +1218,41 @@ private fun DiscussionScreen(
 ){
     var menuOpen by remember{mutableStateOf(false)}
     var question by remember{mutableStateOf("")}
+    var composerExpanded by remember{mutableStateOf(s.filmDiscussionMessages.none{it.role=="assistant"})}
     val selected=s.films.firstOrNull{it.id==selectedFilmId} ?: s.films.firstOrNull()
     val uriHandler=LocalUriHandler.current
-    Column(modifier.fillMaxSize().padding(horizontal=14.dp,vertical=9.dp)){
-        NoirPageHeader(
-            "SALA DI ANALISI / 04",
-            "Un confronto, non una recensione",
-            "Un'analisi che resta legata al film, ai tuoi appunti e alle tue domande.",
-            Modifier.fillMaxWidth(),
-            "04"
-        )
-        Spacer(Modifier.height(9.dp))
+    val discussionMessages=if(s.filmDiscussionFilmId==selected?.id)s.filmDiscussionMessages else emptyList()
+    val hasDiscussion=discussionMessages.isNotEmpty()
+
+    Column(modifier.fillMaxSize().padding(horizontal=13.dp,vertical=5.dp)){
+        if(!hasDiscussion){
+            NoirPageHeader(
+                "SALA DI ANALISI / 04",
+                "Un confronto, non una recensione",
+                "Un'analisi legata al film, ai tuoi appunti e alle tue domande.",
+                Modifier.fillMaxWidth(),
+                "04"
+            )
+        }else{
+            Row(
+                Modifier.fillMaxWidth().padding(start=2.dp,bottom=3.dp),
+                horizontalArrangement=Arrangement.SpaceBetween,
+                verticalAlignment=Alignment.CenterVertically
+            ){
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                    Text("SALA DI ANALISI / 04",color=Copper,style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp))
+                    Text(
+                        selected?.title?.let{"La conversazione · $it"} ?: "La conversazione",
+                        color=Ivory,
+                        style=MaterialTheme.typography.titleLarge,
+                        maxLines=1,
+                        overflow=TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(5.dp))
         if(s.films.isEmpty()){
             Card(colors=CardDefaults.cardColors(containerColor=CardBg),border=BorderStroke(1.dp,FineLine)){
                 Text(
@@ -1238,49 +1262,68 @@ private fun DiscussionScreen(
             }
         }else{
             Box{
-                OutlinedButton(onClick={menuOpen=true},modifier=Modifier.fillMaxWidth()){
+                OutlinedButton(
+                    onClick={menuOpen=true},
+                    modifier=Modifier.fillMaxWidth().height(47.dp),
+                    contentPadding=PaddingValues(horizontal=12.dp,vertical=4.dp)
+                ){
+                    Icon(Icons.Default.Movie,contentDescription=null,tint=Copper)
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         selected?.let{if(it.year.isBlank())it.title else "${it.title} (${it.year})"} ?: "Scegli un film",
-                        modifier=Modifier.weight(1f)
+                        modifier=Modifier.weight(1f),
+                        maxLines=1,
+                        overflow=TextOverflow.Ellipsis
                     )
-                    Text("⌄")
+                    Text("⌄",color=Copper)
                 }
                 DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
                     s.films.forEach{film->
                         DropdownMenuItem(
                             text={Text(if(film.year.isBlank())film.title else "${film.title} (${film.year})")},
-                            onClick={onFilmSelected(film.id);menuOpen=false}
+                            onClick={
+                                onFilmSelected(film.id)
+                                question=""
+                                composerExpanded=true
+                                menuOpen=false
+                            }
                         )
                     }
                 }
             }
-            selected?.let{film->
+
+            // The archive opinion is useful as a starting point, then yields the space to the analysis.
+            if(selected!=null && !hasDiscussion){
                 Card(
                     colors=CardDefaults.cardColors(containerColor=CardBg),
                     shape=RoundedCornerShape(10.dp),
                     border=BorderStroke(1.dp,FineLine),
-                    modifier=Modifier.padding(top=8.dp)
+                    modifier=Modifier.padding(top=7.dp)
                 ){
-                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text(
                             "IL TUO PUNTO DI PARTENZA",
                             color=Copper,
-                            style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.3.sp),
+                            style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp),
                             fontWeight=FontWeight.Bold
                         )
                         Text(
-                            film.opinion.ifBlank{"Non hai ancora scritto un parere: puoi cominciare raccontando la tua impressione."},
-                            color=Ivory
+                            selected.opinion.ifBlank{"Non hai ancora scritto un parere: puoi cominciare raccontando la tua impressione."},
+                            color=Ivory,
+                            style=MaterialTheme.typography.bodySmall,
+                            maxLines=3,
+                            overflow=TextOverflow.Ellipsis
                         )
-                        if(film.notes.isNotBlank())Text("Appunti: ${film.notes}",color=Muted,style=MaterialTheme.typography.bodySmall)
+                        if(selected.notes.isNotBlank())Text("Appunti: ${selected.notes}",color=Muted,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     }
                 }
             }
-            Text("La conversazione",color=Copper,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=10.dp))
-            val discussionMessages=if(s.filmDiscussionFilmId==selected?.id)s.filmDiscussionMessages else emptyList()
+
+            if(!hasDiscussion)Text("La conversazione",color=Copper,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=7.dp))
+
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                contentPadding=PaddingValues(vertical=8.dp),
+                contentPadding=PaddingValues(top=7.dp,bottom=9.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp)
             ){
                 itemsIndexed(discussionMessages.takeLast(18),key={index,line->"$index:${line.role}"}){_,line->
@@ -1289,7 +1332,7 @@ private fun DiscussionScreen(
                         shape=RoundedCornerShape(10.dp),
                         border=BorderStroke(1.dp,if(line.role=="user")Copper.copy(alpha=.2f)else FineLine)
                     ){
-                        Column(Modifier.fillMaxWidth().padding(11.dp)){
+                        Column(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=13.dp)){
                             Text(
                                 if(line.role=="user")"TU" else "ALFRED",
                                 color=if(line.role=="user")Muted else Copper,
@@ -1306,15 +1349,58 @@ private fun DiscussionScreen(
                         }
                     }
                 }
-                if(s.busy)item{Text("Alfred sta riflettendo…",color=Copper)}
+                if(s.busy)item{
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                        CircularProgressIndicator(modifier=Modifier.size(15.dp),strokeWidth=2.dp,color=Copper)
+                        Text("Alfred sta completando l'analisi…",color=Copper,style=MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
-            AlfredMessageComposer(
-                value=question,
-                onValueChange={question=it},
-                onSend={selected?.let{onSend(it.id,question);question=""}},
-                enabled=selected!=null&&s.ready&&!s.busy,
-                placeholder="Quale aspetto vuoi discutere? Racconta la scena o detta la tua domanda."
-            )
+
+            if(!composerExpanded){
+                Surface(
+                    modifier=Modifier.fillMaxWidth().padding(bottom=3.dp)
+                        .clickable(enabled=s.ready&&!s.busy){composerExpanded=true},
+                    color=CardBg,
+                    shape=RoundedCornerShape(12.dp),
+                    border=BorderStroke(1.dp,FineLine)
+                ){
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=14.dp,vertical=10.dp),
+                        verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(10.dp)
+                    ){
+                        Icon(Icons.Default.Chat,contentDescription=null,tint=Copper)
+                        Text(
+                            if(s.busy)"Alfred sta scrivendo…" else "Continua la discussione su ${selected?.title.orEmpty()}",
+                            modifier=Modifier.weight(1f),
+                            color=Muted,
+                            style=MaterialTheme.typography.bodyMedium,
+                            maxLines=1,
+                            overflow=TextOverflow.Ellipsis
+                        )
+                        if(!s.busy)Text("＋",color=Copper,style=MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }else{
+                if(hasDiscussion){
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                        TextButton(onClick={composerExpanded=false},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){
+                            Text("Riduci il campo di scrittura",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                AlfredMessageComposer(
+                    value=question,
+                    onValueChange={question=it},
+                    onSend={
+                        selected?.let{onSend(it.id,question);question="";composerExpanded=false}
+                    },
+                    enabled=selected!=null&&s.ready&&!s.busy,
+                    placeholder="Quale aspetto vuoi discutere? Racconta la scena o detta la tua domanda.",
+                    modifier=Modifier.padding(bottom=3.dp)
+                )
+            }
         }
         s.error?.let{Text(it,color=Color(0xFFE59B89),style=MaterialTheme.typography.bodySmall)}
     }
