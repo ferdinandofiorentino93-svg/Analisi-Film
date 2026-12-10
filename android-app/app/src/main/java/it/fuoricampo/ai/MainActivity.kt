@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.School
@@ -200,6 +201,9 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                                     overflow=TextOverflow.Ellipsis
                                 )
                             }
+                            IconButton(onClick={showCommunityScreen=true}){
+                                Icon(Icons.Default.Groups,contentDescription="Community",tint=Copper)
+                            }
                             IconButton(onClick={showSettings=true}){
                                 Icon(Icons.Default.Settings,contentDescription="Impostazioni",tint=Copper)
                             }
@@ -236,7 +240,12 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     showCinemaScreen->FilmInSalaScreen(
                         city=state.cinemaCity,
                         reminders=state.cinemaReminders,
+                        films=state.cinemaFilms,
+                        loading=state.cinemaLoading,
+                        sources=state.cinemaSources,
+                        warnings=state.cinemaWarnings,
                         onSaveCity={vm.setCinemaCity(it)},
+                        onSearch={vm.findCinemaWeek(it)},
                         onSaveReminder=requestCinemaReminder,
                         onDeleteReminder={vm.deleteCinemaReminder(it)},
                         onBack={showCinemaScreen=false},
