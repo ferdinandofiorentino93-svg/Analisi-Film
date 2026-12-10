@@ -59,7 +59,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private var conversation:Conversation?=null
     private var filmConversation:Conversation?=null
     private var filmConversationFilmId:String?=null
-    private val research=FilmResearch()
+    private val research=FilmResearch(app.cacheDir)
 
     private val modelDirectory:File
         get()=getApplication<Application>().getExternalFilesDir(null)
