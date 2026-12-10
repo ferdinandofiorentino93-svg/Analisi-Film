@@ -121,9 +121,17 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {
+    ) { granted ->
         pendingCinemaReminder?.let { reminder ->
-            vm.saveCinemaReminder(reminder)
+            if (granted) {
+                vm.saveCinemaReminder(reminder)
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    "Per ricevere il promemoria, consenti le notifiche ad Alfred.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
             pendingCinemaReminder = null
         }
     }
