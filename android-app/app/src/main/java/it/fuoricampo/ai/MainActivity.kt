@@ -203,6 +203,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                             }
                         },
                         onSettings={showSettings=true},
+                        tmdbToken=token,
                         modifier=Modifier.fillMaxSize()
                     )
                     tab==1->ArchiveScreen(
