@@ -7,17 +7,19 @@ import org.json.JSONArray
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.time.LocalDate
+import kotlin.math.ceil
 
 data class WebSource(val title: String, val url: String, val extract: String)
 
 class FilmResearch {
+    private val posterCache = java.util.concurrent.ConcurrentHashMap<String, PosterAsset>()
     private val client = OkHttpClient.Builder()
         .callTimeout(30, TimeUnit.SECONDS)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    fun search(query: String, tmdbToken: String = ""): List<WebSource> {
+    fun search(query: String): List<WebSource> {
         val sources = mutableListOf<WebSource>()
         val shortQuery = query.lineSequence().firstOrNull().orEmpty().take(180)
         val encoded = URLEncoder.encode(shortQuery, "UTF-8")
@@ -35,33 +37,15 @@ class FilmResearch {
                 }
             }
         } catch (_: Exception) {}
-        if (tmdbToken.isNotBlank()) try {
-            val url = "https://api.themoviedb.org/3/search/movie?query=$encoded&language=it-IT"
-            val request = Request.Builder().url(url).header("Authorization", "Bearer $tmdbToken").build()
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                    if (rows != null) for (i in 0 until minOf(rows.length(), 2)) {
-                        val row = rows.getJSONObject(i)
-                        sources += WebSource(row.optString("title"), "https://www.themoviedb.org/movie/" + row.optInt("id"), row.optString("overview"))
-                    }
-                }
-            }
-        } catch (_: Exception) {}
         return sources.distinctBy { it.url }.take(5)
     }
 
-    fun searchFilms(query: String, tmdbToken: String = ""): List<FilmSearchResult> {
+    fun searchFilms(query: String): List<FilmSearchResult> {
         val clean = query.trim()
         if (clean.isBlank()) return emptyList()
 
         val collected = mutableListOf<FilmSearchResult>()
         var workingSources = 0
-
-        if (tmdbToken.isNotBlank()) {
-            runCatching { searchTmdbFilms(clean, tmdbToken) }
-                .onSuccess { collected.addAll(it); workingSources++ }
-        }
 
         // Wikidata provides a no-key catalogue fallback with release year, director,
         // genres and production country when those fields are present.
@@ -89,54 +73,6 @@ class FilmResearch {
 
     private fun normalizeTitle(value: String): String =
         value.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
-
-    private fun searchTmdbFilms(query: String, token: String): List<FilmSearchResult> {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "https://api.themoviedb.org/3/search/movie?query=$encoded&language=it-IT&include_adult=false"
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $token")
-            .header("Accept", "application/json")
-            .build()
-
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("TMDB ha risposto con codice ${response.code}")
-            val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                ?: return@use emptyList()
-            (0 until minOf(rows.length(), 12)).mapNotNull { i ->
-                val row = rows.optJSONObject(i) ?: return@mapNotNull null
-                val id = row.optInt("id")
-                val title = row.optString("title").trim()
-                if (id <= 0 || title.isBlank()) return@mapNotNull null
-                val release = row.optString("release_date")
-                FilmSearchResult(
-                    id = "tmdb:$id",
-                    title = title,
-                    originalTitle = row.optString("original_title"),
-                    year = release.take(4),
-                    overview = row.optString("overview"),
-                    posterUrl = row.optString("poster_path")
-                        .takeIf { it.isNotBlank() && it != "null" }
-                        ?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
-                    sourceUrl = "https://www.themoviedb.org/movie/$id"
-                )
-            }
-        }
-    }
-
-    fun posterForFilm(title: String, year: String, token: String): String {
-        if (title.isBlank() || token.isBlank()) return ""
-        val results = searchTmdbFilms(title, token).filter { it.posterUrl.isNotBlank() }
-        val wanted = normalizeTitle(title)
-        val exactMatches = results.filter {
-            normalizeTitle(it.title) == wanted || normalizeTitle(it.originalTitle) == wanted
-        }
-        val selected = exactMatches.firstOrNull { it.year == year }
-            ?: exactMatches.firstOrNull()
-            ?: results.firstOrNull { it.year == year }
-            ?: results.firstOrNull()
-        return selected?.posterUrl.orEmpty()
-    }
 
     private fun searchWikipediaFilms(query: String, language: String): List<FilmSearchResult> {
         val term = if (query.contains(Regex("\\bfilm\\b", RegexOption.IGNORE_CASE))) query else "$query film"
@@ -323,198 +259,90 @@ class FilmResearch {
         }
     }
 
-    fun enrichFilm(result: FilmSearchResult, tmdbToken: String = ""): FilmSearchResult {
-        if (!result.id.startsWith("tmdb:") || tmdbToken.isBlank()) return result
-        val id = result.id.removePrefix("tmdb:")
-        return try {
-            val url = "https://api.themoviedb.org/3/movie/$id?language=it-IT&append_to_response=credits"
-            val request = Request.Builder().url(url).header("Authorization", "Bearer $tmdbToken").build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use result
-                val movie = JSONObject(response.body?.string().orEmpty())
-                val crew = movie.optJSONObject("credits")?.optJSONArray("crew")
-                var director = ""
-                if (crew != null) {
-                    for (i in 0 until crew.length()) {
-                        val person = crew.optJSONObject(i) ?: continue
-                        if (person.optString("job") == "Director") {
-                            director = person.optString("name")
-                            break
-                        }
-                    }
-                }
-                val genresArray = movie.optJSONArray("genres")
-                val genres = if (genresArray == null) "" else
-                    (0 until genresArray.length()).mapNotNull { genresArray.optJSONObject(it)?.optString("name") }
-                        .filter { it.isNotBlank() }.joinToString(", ")
-                val countriesArray = movie.optJSONArray("production_countries")
-                val countries = if (countriesArray == null) "" else
-                    (0 until countriesArray.length()).mapNotNull { countriesArray.optJSONObject(it)?.optString("name") }
-                        .filter { it.isNotBlank() }.joinToString(", ")
-                result.copy(
-                    director = director,
-                    genres = genres,
-                    country = countries,
-                    overview = movie.optString("overview").ifBlank { result.overview },
-                    posterUrl = movie.optString("poster_path").takeIf { it.isNotBlank() && it != "null" }
-                        ?.let { "https://image.tmdb.org/t/p/w500$it" } ?: result.posterUrl
-                )
-            }
-        } catch (_: Exception) { result }
+    fun posterForFilm(title: String, year: String = ""): PosterAsset? {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) return null
+        val cacheKey = normalizeTitle(cleanTitle) + "|" + year.take(4)
+        val cached = posterCache[cacheKey]
+        if (cached != null) return cached.takeIf { it.imageUrl.isNotBlank() }
+
+        val found = searchOpenversePoster(cleanTitle, year) ?: EMPTY_POSTER
+        posterCache[cacheKey] = found
+        return found.takeIf { it.imageUrl.isNotBlank() }
     }
 
-    /**
-     * Returns upcoming theatrical releases for Italy and ranks them against the user's
-     * archive. A stronger personal rating gives that film's genres more influence.
-     */
-    fun upcomingRecommendations(
-        archive: List<FilmEntry>,
-        tmdbToken: String,
-        today: LocalDate = LocalDate.now(),
-        daysAhead: Long = 120
-    ): List<UpcomingFilmRecommendation> {
-        if (tmdbToken.isBlank()) {
-            throw IllegalStateException("Per consultare le uscite italiane inserisci il TMDB API Read Access Token nelle Impostazioni.")
-        }
-
-        val endDate = today.plusDays(daysAhead)
-        val genreUrl = "https://api.themoviedb.org/3/genre/movie/list?language=it-IT"
-        val genreRequest = Request.Builder()
-            .url(genreUrl)
-            .header("Authorization", "Bearer $tmdbToken")
+    private fun searchOpenversePoster(title: String, year: String): PosterAsset? {
+        val query = URLEncoder.encode(
+            listOf(title, year.takeIf { it.isNotBlank() }, "film").filterNotNull().joinToString(" "),
+            "UTF-8"
+        )
+        val url = "https://api.openverse.org/v1/images/?q=$query&license_type=commercial&filter_dead=true&mature=false&page_size=8"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Alfred-Android/0.14 (openly licensed film artwork)")
             .header("Accept", "application/json")
             .build()
-        val genreNamesById = client.newCall(genreRequest).execute().use { response ->
+
+        return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw java.io.IOException("TMDB non ha restituito l'elenco dei generi (codice ${response.code}).")
+                if (response.code == 429) return@use null
+                throw java.io.IOException("Ricerca immagini con licenza aperta non riuscita (codice ${response.code}).")
             }
-            val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("genres")
-                ?: return@use emptyMap<Int, String>()
-            buildMap {
-                for (i in 0 until rows.length()) {
-                    val row = rows.optJSONObject(i) ?: continue
-                    val id = row.optInt("id")
-                    val name = row.optString("name").trim()
-                    if (id > 0 && name.isNotBlank()) put(id, name)
+
+            val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
+                ?: return@use null
+            val wantedTokens = normalizeTitle(title).split(Regex("(?=.)")).filter { it.length >= 3 }
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val license = row.optString("license").lowercase()
+                // Explicit allow-list: exclude non-commercial and no-derivatives works.
+                if (license !in setOf("cc0", "pdm", "by", "by-sa")) continue
+
+                val tags = row.optJSONArray("tags")
+                val searchable = buildString {
+                    append(row.optString("title")).append(' ')
+                    if (tags != null) for (tagIndex in 0 until tags.length()) {
+                        append(tags.optJSONObject(tagIndex)?.optString("name").orEmpty()).append(' ')
+                    }
+                }.let(::normalizeTitle)
+                val matchedTokens = wantedTokens.count { searchable.contains(it) }
+                val minimumMatches = when {
+                    wantedTokens.isEmpty() -> 1
+                    wantedTokens.size == 1 -> 1
+                    else -> maxOf(2, kotlin.math.ceil(wantedTokens.size * 0.6).toInt())
                 }
+                if (matchedTokens < minimumMatches) continue
+
+                val imageUrl = row.optString("thumbnail").ifBlank { row.optString("url") }
+                val sourceUrl = row.optString("foreign_landing_url")
+                val licenseUrl = row.optString("license_url")
+                if (imageUrl.isBlank() || sourceUrl.isBlank() || licenseUrl.isBlank()) continue
+
+                val creator = row.optString("creator").ifBlank { "Autore non indicato" }
+                val attribution = row.optString("attribution").ifBlank {
+                    "${row.optString("title").ifBlank { title }} · ${creator} · ${license.uppercase()}"
+                }
+                return@use PosterAsset(
+                    imageUrl = imageUrl,
+                    attribution = attribution,
+                    license = license,
+                    licenseUrl = licenseUrl,
+                    sourceUrl = sourceUrl
+                )
             }
+            null
         }
+    }
 
-        val genreWeights = linkedMapOf<String, Double>()
-        archive.forEach { film ->
-            val weight = when (film.rating) {
-                5 -> 2.5
-                4 -> 2.0
-                3 -> 1.0
-                2 -> 0.55
-                1 -> 0.25
-                else -> 0.8
-            }
-            film.genres.split(Regex("[,;/·]"))
-                .map { it.trim().lowercase() }
-                .filter { it.isNotBlank() }
-                .forEach { genre ->
-                    genreWeights[genre] = (genreWeights[genre] ?: 0.0) + weight
-                }
-        }
-
-        val archivedTitles = archive.map { normalizeTitle(it.title) to it.year.take(4) }.toSet()
-        val candidates = linkedMapOf<Int, JSONObject>()
-        for (page in 1..4) {
-            val url = "https://api.themoviedb.org/3/discover/movie" +
-                "?include_adult=false" +
-                "&language=it-IT" +
-                "&page=$page" +
-                "&region=IT" +
-                "&release_date.gte=$today" +
-                "&release_date.lte=$endDate" +
-                "&sort_by=popularity.desc" +
-                "&with_release_type=2%7C3"
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer $tmdbToken")
-                .header("Accept", "application/json")
-                .build()
-            val pageRows: List<JSONObject> = client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw java.io.IOException("TMDB non ha restituito le prossime uscite italiane (codice ${response.code}).")
-                }
-                val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                if (rows == null) {
-                    emptyList()
-                } else {
-                    (0 until rows.length()).mapNotNull { index -> rows.optJSONObject(index) }
-                }
-            }
-            if (pageRows.isEmpty()) break
-            pageRows.forEach { row ->
-                val id = row.optInt("id")
-                val releaseDate = row.optString("release_date")
-                if (id > 0 && releaseDate >= today.toString() && releaseDate <= endDate.toString()) {
-                    candidates[id] = row
-                }
-            }
-        }
-
-        val recommendations = candidates.values.mapNotNull { row ->
-            val id = row.optInt("id")
-            val title = row.optString("title").trim().ifBlank { row.optString("original_title").trim() }
-            val releaseDate = row.optString("release_date").trim()
-            if (id <= 0 || title.isBlank() || releaseDate.isBlank()) return@mapNotNull null
-
-            val originalTitle = row.optString("original_title").trim()
-            val year = releaseDate.take(4)
-            val titleMatchesArchive = archivedTitles.any { (archivedTitle, archivedYear) ->
-                (archivedTitle == normalizeTitle(title) ||
-                    (originalTitle.isNotBlank() && archivedTitle == normalizeTitle(originalTitle))) &&
-                    (archivedYear.isBlank() || archivedYear == year)
-            }
-            if (titleMatchesArchive) return@mapNotNull null
-
-            val genreIds = row.optJSONArray("genre_ids")
-            val movieGenres = if (genreIds == null) emptyList() else {
-                (0 until genreIds.length()).mapNotNull { index ->
-                    genreNamesById[genreIds.optInt(index)]
-                }.distinct()
-            }
-            val matchedGenres = movieGenres
-                .filter { genreWeights.containsKey(it.lowercase()) }
-                .distinct()
-            val score = matchedGenres.sumOf { genreWeights[it.lowercase()] ?: 0.0 }
-            val reason = when {
-                matchedGenres.isNotEmpty() ->
-                    "In linea con i tuoi gusti: ${matchedGenres.take(3).joinToString(", ")}."
-                genreWeights.isEmpty() ->
-                    "Alfred sta imparando i tuoi gusti: valuta i film nel tuo Archivio per affinare i consigli."
-                else ->
-                    "Una possibile scoperta fuori dai tuoi generi più frequenti."
-            }
-            val posterPath = row.optString("poster_path")
-                .takeIf { it.isNotBlank() && it != "null" }
-            UpcomingFilmRecommendation(
-                tmdbId = id,
-                title = title,
-                originalTitle = originalTitle,
-                releaseDate = releaseDate,
-                genres = movieGenres.joinToString(", "),
-                overview = row.optString("overview").trim(),
-                posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
-                sourceUrl = "https://www.themoviedb.org/movie/$id",
-                voteAverage = row.optDouble("vote_average", 0.0),
-                popularity = row.optDouble("popularity", 0.0),
-                matchScore = score,
-                matchReason = reason
-            )
-        }
-
-        return recommendations
-            .sortedWith(
-                compareByDescending<UpcomingFilmRecommendation> { it.matchScore }
-                    .thenByDescending { it.voteAverage }
-                    .thenByDescending { it.popularity }
-                    .thenBy { it.releaseDate }
-            )
-            .take(24)
+    fun enrichFilm(result: FilmSearchResult): FilmSearchResult {
+        val poster = posterForFilm(result.title, result.year) ?: return result
+        return result.copy(
+            posterUrl = poster.imageUrl,
+            posterAttribution = poster.attribution,
+            posterLicense = poster.license,
+            posterLicenseUrl = poster.licenseUrl,
+            posterSourceUrl = poster.sourceUrl
+        )
     }
 
     /**
@@ -522,236 +350,233 @@ class FilmResearch {
      * by tone/genre fit and by the taste profile inferred from the personal archive.
      */
     fun recommendFilms(
-        filters:FilmSuggestionFilters,
-        tmdbToken:String,
-        archive:List<FilmEntry>,
-        today:LocalDate = LocalDate.now()
-    ):List<FilmSuggestion>{
-        if(tmdbToken.isBlank())throw IllegalStateException("Inserisci il TMDB API Read Access Token nelle Impostazioni per usare i consigli personalizzati.")
+        filters: FilmSuggestionFilters,
+        archive: List<FilmEntry>,
+        today: LocalDate = LocalDate.now()
+    ): List<FilmSuggestion> {
+        val periodRange = when (filters.period) {
+            "pre_1970" -> 1800 to 1969
+            "1970s_80s" -> 1970 to 1989
+            "1990s" -> 1990 to 1999
+            "2000s" -> 2000 to 2009
+            "2010s" -> 2010 to 2019
+            "2020s" -> 2020 to today.year
+            else -> null
+        }
 
-        val genreUrl="https://api.themoviedb.org/3/genre/movie/list?language=it-IT"
-        val genreRequest=Request.Builder().url(genreUrl)
-            .header("Authorization","Bearer $tmdbToken")
-            .header("Accept","application/json").build()
-        val genreNames=client.newCall(genreRequest).execute().use{response->
-            if(!response.isSuccessful)throw java.io.IOException("TMDB non ha restituito i generi (codice ${response.code}).")
-            val rows=JSONObject(response.body?.string().orEmpty()).optJSONArray("genres") ?: JSONArray()
-            buildMap<Int,String>{
-                for(i in 0 until rows.length()){
-                    val row=rows.optJSONObject(i) ?: continue
-                    val id=row.optInt("id")
-                    val name=row.optString("name").trim()
-                    if(id>0&&name.isNotBlank())put(id,name)
-                }
+        val requestedGenres = when (filters.tone) {
+            "light" -> listOf("comedy film", "family film", "adventure film")
+            "intense" -> listOf("drama film", "crime film", "thriller film", "historical film")
+            "dark" -> listOf("horror film", "thriller film", "mystery film", "crime film")
+            "contemplative" -> listOf("drama film", "romance film", "documentary film", "historical film")
+            else -> emptyList()
+        }.let { mood ->
+            if (filters.genre != "any") genreTerms[filters.genre].orEmpty()
+            else mood
+        }
+
+        val countryIds = originCountryIds[filters.origin].orEmpty()
+        val runtimeConstraint = when (filters.duration) {
+            "short" -> "FILTER(?runtime <= 90)"
+            "standard" -> "FILTER(?runtime >= 90 && ?runtime <= 120)"
+            "long" -> "FILTER(?runtime >= 120)"
+            else -> ""
+        }
+
+        val archivedTitles = archive.map { normalizeTitle(it.title) }.toSet()
+        val query = buildString {
+            append("PREFIX wd: <http://www.wikidata.org/entity/>\n")
+            append("PREFIX wdt: <http://www.wikidata.org/prop/direct/>\n")
+            append("PREFIX bd: <http://www.bigdata.com/rdf#>\n")
+            append("PREFIX wikibase: <http://wikiba.se/ontology#>\n")
+            append("PREFIX schema: <http://schema.org/>\n")
+            append("SELECT ?film ?filmLabel (MIN(?releaseDate) AS ?releaseDate) ")
+            append("(SAMPLE(?runtime) AS ?runtime) ")
+            append("(GROUP_CONCAT(DISTINCT ?genreLabel; SEPARATOR=\"; \" ) AS ?genres) ")
+            append("(SAMPLE(?countryLabel) AS ?country) ")
+            append("(SAMPLE(?directorLabel) AS ?director) ")
+            append("(SAMPLE(?description) AS ?description) ")
+            append("(SAMPLE(?sitelinks) AS ?sitelinks) WHERE {\n")
+            append("  ?film wdt:P31 wd:Q11424; wdt:P577 ?releaseDate.\n")
+            append("  OPTIONAL { ?film wdt:P2047 ?runtime. }\n")
+            append("  OPTIONAL { ?film wdt:P136 ?genre. }\n")
+            append("  OPTIONAL { ?film wdt:P495 ?country. }\n")
+            append("  OPTIONAL { ?film wdt:P57 ?director. }\n")
+            append("  OPTIONAL { ?film schema:description ?description. FILTER(LANG(?description) = \"it\" || LANG(?description) = \"en\") }\n")
+            append("  ?film wikibase:sitelinks ?sitelinks.\n")
+            append("  SERVICE wikibase:label { bd:serviceParam wikibase:language \"it,en\". }\n")
+            periodRange?.let { (from, to) ->
+                append("  FILTER(YEAR(?releaseDate) >= $from && YEAR(?releaseDate) <= $to)\n")
+            } ?: append("  FILTER(YEAR(?releaseDate) <= ${today.year})\n")
+            if (requestedGenres.isNotEmpty()) {
+                val labels = requestedGenres.joinToString(" ") { "\"$it\"" }
+                append("  FILTER EXISTS { ?film wdt:P136 ?wantedGenre. ?wantedGenre rdfs:label ?wantedGenreLabel. ")
+                append("FILTER(LANG(?wantedGenreLabel) = \"en\" && LCASE(STR(?wantedGenreLabel)) IN ($labels)) }\n")
             }
+            if (countryIds.isNotEmpty()) {
+                append("  FILTER EXISTS { ?film wdt:P495 ?wantedCountry. VALUES ?wantedCountry { ")
+                append(countryIds.joinToString(" ") { "wd:$it" })
+                append(" } }\n")
+            }
+            if (runtimeConstraint.isNotBlank()) {
+                append("  ?film wdt:P2047 ?runtime.\n")
+                append("  $runtimeConstraint\n")
+            }
+            append("}\nGROUP BY ?film ?filmLabel\n")
+            when (filters.style) {
+                "critics" -> append("ORDER BY DESC(?sitelinks)\n")
+                "discovery" -> append("ORDER BY ASC(?sitelinks)\n")
+                else -> append("ORDER BY DESC(?releaseDate) DESC(?sitelinks)\n")
+            }
+            append("LIMIT 100")
         }
 
-        val moodGenres=when(filters.tone){
-            "light"->setOf(35,10751,12)             // comedy, family, adventure
-            "intense"->setOf(18,80,36,53)           // drama, crime, history, thriller
-            "dark"->setOf(27,53,9648,80)            // horror, thriller, mystery, crime
-            "contemplative"->setOf(18,10749,99,36)  // drama, romance, documentary, history
-            else->emptySet()
-        }
-        val queriedGenres=when{
-            filters.genreId>0->listOf(filters.genreId)
-            moodGenres.isNotEmpty()->moodGenres.toList()
-            else->emptyList()
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val request = Request.Builder()
+            .url("https://query.wikidata.org/sparql?query=$encoded&format=json")
+            .header("User-Agent", "Alfred-Android/0.14 (cinema discovery)")
+            .header("Accept", "application/sparql-results+json")
+            .build()
+
+        val rows = client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val message = when (response.code) {
+                    400 -> "La ricerca del catalogo cinematografico non ha accettato i filtri. Ho aggiornato il motore: riprova con criteri più ampi."
+                    429 -> "Il catalogo è momentaneamente occupato. Riprova tra poco."
+                    502, 503, 504 -> "Il catalogo cinematografico non risponde in questo momento. Riprova tra poco."
+                    else -> "Ricerca cinematografica non riuscita (codice ${response.code})."
+                }
+                throw java.io.IOException(message)
+            }
+            JSONObject(response.body?.string().orEmpty())
+                .optJSONObject("results")?.optJSONArray("bindings") ?: JSONArray()
         }
 
-        val period=when(filters.period){
-            "pre_1970"->"&primary_release_date.lte=1969-12-31"
-            "1970s_80s"->"&primary_release_date.gte=1970-01-01&primary_release_date.lte=1989-12-31"
-            "1990s"->"&primary_release_date.gte=1990-01-01&primary_release_date.lte=1999-12-31"
-            "2000s"->"&primary_release_date.gte=2000-01-01&primary_release_date.lte=2009-12-31"
-            "2010s"->"&primary_release_date.gte=2010-01-01&primary_release_date.lte=2019-12-31"
-            "2020s"->"&primary_release_date.gte=2020-01-01&primary_release_date.lte=$today"
-            else->""
-        }
-        val runtime=when(filters.duration){
-            "short"->"&with_runtime.lte=90"
-            "standard"->"&with_runtime.gte=90&with_runtime.lte=120"
-            "long"->"&with_runtime.gte=120"
-            else->""
-        }
-        val origins=when(filters.origin){
-            "italy"->"IT"
-            "europe"->"AT|BE|BG|CH|CY|CZ|DE|DK|EE|ES|FI|FR|GB|GR|HR|HU|IE|IS|IT|LT|LU|LV|MT|NL|NO|PL|PT|RO|SE|SI|SK"
-            "north_america"->"US|CA|MX"
-            "asia"->"CN|HK|IN|IR|JP|KR|TH|TW"
-            "japan"->"JP"
-            "korea"->"KR"
-            else->""
-        }
-        val sort=when(filters.style){
-            "critics"->"vote_average.desc"
-            "discovery"->"popularity.asc"
-            else->"popularity.desc"
-        }
-
-        val archiveGenreWeights=linkedMapOf<String,Double>()
-        archive.forEach{film->
-            val weight=when(film.rating){
-                5->2.5
-                4->2.0
-                3->1.0
-                2->0.5
-                1->0.25
-                else->0.8
+        val archiveGenreWeights = linkedMapOf<String, Double>()
+        archive.forEach { film ->
+            val weight = when (film.rating) {
+                5 -> 2.5
+                4 -> 2.0
+                3 -> 1.0
+                2 -> 0.5
+                1 -> 0.25
+                else -> 0.8
             }
             film.genres.split(Regex("[,;/·]"))
-                .map{it.trim().lowercase()}
-                .filter{it.isNotBlank()}
-                .forEach{genre->archiveGenreWeights[genre]=(archiveGenreWeights[genre]?:0.0)+weight}
-        }
-        val watchedTitles=archive.map{normalizeTitle(it.title)}.toSet()
-        val candidates=linkedMapOf<Int,JSONObject>()
-
-        for(page in 1..4){
-            val url=buildString{
-                append("https://api.themoviedb.org/3/discover/movie")
-                append("?include_adult=false&language=it-IT&region=IT")
-                append("&page=$page")
-                append("&sort_by=$sort&vote_count.gte=35")
-                append("&primary_release_date.lte=$today")
-                if(queriedGenres.isNotEmpty())append("&with_genres=${queriedGenres.joinToString("%7C")}")
-                append(period)
-                append(runtime)
-                if(origins.isNotBlank())append("&with_origin_country=${origins.replace("|","%7C")}")
-            }
-            val request=Request.Builder().url(url)
-                .header("Authorization","Bearer $tmdbToken")
-                .header("Accept","application/json").build()
-            val rows=client.newCall(request).execute().use{response->
-                if(!response.isSuccessful)throw java.io.IOException("Ricerca dei consigli non riuscita (codice ${response.code}).")
-                JSONObject(response.body?.string().orEmpty()).optJSONArray("results") ?: JSONArray()
-            }
-            if(rows.length()==0)break
-            for(i in 0 until rows.length()){
-                val row=rows.optJSONObject(i) ?: continue
-                val id=row.optInt("id")
-                if(id>0)candidates[id]=row
-            }
+                .map { it.trim().lowercase() }
+                .filter { it.isNotBlank() }
+                .forEach { genre -> archiveGenreWeights[genre] = (archiveGenreWeights[genre] ?: 0.0) + weight }
         }
 
-        val suggestions=candidates.values.mapNotNull{row->
-            val id=row.optInt("id")
-            val title=row.optString("title").trim()
-            val original=row.optString("original_title").trim()
-            val release=row.optString("release_date").trim()
-            if(id<=0||title.isBlank()||release.length<4)return@mapNotNull null
-            if(normalizeTitle(title) in watchedTitles || (original.isNotBlank()&&normalizeTitle(original) in watchedTitles))return@mapNotNull null
+        val suggestions = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val uri = row.optJSONObject("film")?.optString("value").orEmpty()
+            val id = uri.substringAfterLast('/').takeIf { it.startsWith("Q") } ?: return@mapNotNull null
+            val title = row.optJSONObject("filmLabel")?.optString("value").orEmpty().trim()
+            if (title.isBlank() || normalizeTitle(title) in archivedTitles) return@mapNotNull null
 
-            val ids=row.optJSONArray("genre_ids")
-            val movieGenreIds=if(ids==null)emptyList()else(0 until ids.length()).map{ids.optInt(it)}
-            val movieGenres=movieGenreIds.mapNotNull{genreNames[it]}.distinct()
-            val moodScore=movieGenreIds.count{it in moodGenres}.toDouble()
-            val explicitGenreScore=if(filters.genreId>0&&filters.genreId in movieGenreIds)12.0 else 0.0
-            val archiveMatches=movieGenres.sumOf{archiveGenreWeights[it.lowercase()]?:0.0}
-            val score=explicitGenreScore+(moodScore*3.0)+archiveMatches
-            val matching=buildList{
-                if(filters.genreId>0)genreNames[filters.genreId]?.let{add(it)}
-                if(filters.tone!="any")add(
-                    when(filters.tone){
-                        "light"->"tono leggero"
-                        "intense"->"tono intenso"
-                        "dark"->"atmosfera cupa"
-                        "contemplative"->"tono contemplativo"
-                        else->""
-                    }
-                )
-                if(filters.period!="any")add("periodo scelto")
-                if(filters.duration!="any")add("durata scelta")
-                if(filters.origin!="any")add("provenienza scelta")
-            }.filter{it.isNotBlank()}
-            val reason=when{
-                matching.isNotEmpty()->"Selezionato per: ${matching.joinToString(", ")}."
-                archiveMatches>0->"In sintonia con i generi che hai apprezzato nella tua cineteca."
-                else->"Una proposta per ampliare il tuo percorso cinematografico."
+            val date = row.optJSONObject("releaseDate")?.optString("value").orEmpty()
+            val year = Regex("(?:18|19|20)\\d{2}").find(date)?.value.orEmpty()
+            if (year.isBlank()) return@mapNotNull null
+
+            val genres = row.optJSONObject("genres")?.optString("value").orEmpty()
+                .split(";").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            val country = row.optJSONObject("country")?.optString("value").orEmpty()
+            val director = row.optJSONObject("director")?.optString("value").orEmpty()
+            val overview = row.optJSONObject("description")?.optString("value").orEmpty()
+            val sitelinks = row.optJSONObject("sitelinks")?.optString("value")?.toDoubleOrNull() ?: 0.0
+
+            val archiveMatches = genres.sumOf { archiveGenreWeights[it.lowercase()] ?: 0.0 }
+            val explicitGenre = filters.genre != "any" && genres.any { genre ->
+                genre.contains(filters.genre.replace('_', ' '), ignoreCase = true) ||
+                    genreTerms[filters.genre].orEmpty().any { term -> genre.contains(term, ignoreCase = true) }
             }
-            val poster=row.optString("poster_path").takeIf{it.isNotBlank()&&it!="null"}
+            val score = (if (explicitGenre) 12.0 else 0.0) + archiveMatches +
+                (if (requestedGenres.isNotEmpty()) requestedGenres.count { term -> genres.any { it.contains(term, true) } } * 3.0 else 0.0)
+
+            val reason = when {
+                filters.genre != "any" -> "Selezionato per il genere richiesto: ${genreLabels[filters.genre] ?: filters.genre}."
+                filters.tone != "any" -> "Selezionato per l'atmosfera richiesta."
+                archiveMatches > 0.0 -> "In sintonia con i generi che hai apprezzato nella tua cineteca."
+                else -> "Una proposta per ampliare il tuo percorso cinematografico."
+            }
+
             FilmSuggestion(
-                tmdbId=id,
-                title=title,
-                originalTitle=original,
-                year=release.take(4),
-                genres=movieGenres.joinToString(", "),
-                overview=row.optString("overview").trim(),
-                posterUrl=poster?.let{"https://image.tmdb.org/t/p/w500$it"}.orEmpty(),
-                sourceUrl="https://www.themoviedb.org/movie/$id",
-                voteAverage=row.optDouble("vote_average",0.0),
-                matchReason=reason
-            ) to score
+                id = id,
+                title = title,
+                year = year,
+                genres = genres.joinToString(", "),
+                overview = overview,
+                sourceUrl = "https://www.wikidata.org/wiki/$id",
+                matchReason = reason + if (sitelinks > 0) " Scheda documentata su Wikidata." else ""
+            ) to score to sitelinks
         }
 
         return suggestions
             .sortedWith(
-                compareByDescending<Pair<FilmSuggestion,Double>>{it.second}
-                    .thenByDescending{if(filters.style=="critics")it.first.voteAverage else 0.0}
-                    .thenByDescending{it.first.voteAverage}
+                compareByDescending<Triple<FilmSuggestion, Double, Double>> { it.second }
+                    .thenByDescending { if (filters.style == "critics") it.third else 0.0 }
+                    .thenBy { if (filters.style == "discovery") it.third else 0.0 }
+                    .thenByDescending { it.first.year }
             )
             .take(18)
-            .map{it.first}
+            .map { it.first }
     }
 
+    private companion object {
+        val posterCache = java.util.concurrent.ConcurrentHashMap<String, PosterAsset>()
+        val EMPTY_POSTER = PosterAsset("", "", "", "", "")
 
-    fun streaming(title: String, tmdbToken: String = ""): List<WebSource> {
-        val encoded = URLEncoder.encode(title.trim(), "UTF-8")
+        val genreLabels = mapOf(
+            "drama" to "dramma", "comedy" to "commedia", "thriller" to "thriller",
+            "crime" to "crime", "science_fiction" to "fantascienza", "horror" to "horror",
+            "romance" to "romantico", "adventure" to "avventura", "action" to "azione",
+            "animation" to "animazione", "documentary" to "documentario", "mystery" to "mistero",
+            "historical" to "storico", "fantasy" to "fantasy", "western" to "western"
+        )
+
+        val genreTerms = mapOf(
+            "drama" to listOf("drama film"),
+            "comedy" to listOf("comedy film"),
+            "thriller" to listOf("thriller film"),
+            "crime" to listOf("crime film"),
+            "science_fiction" to listOf("science fiction film", "science fiction"),
+            "horror" to listOf("horror film"),
+            "romance" to listOf("romance film"),
+            "adventure" to listOf("adventure film"),
+            "action" to listOf("action film"),
+            "animation" to listOf("animated film", "animation film"),
+            "documentary" to listOf("documentary film"),
+            "mystery" to listOf("mystery film"),
+            "historical" to listOf("historical film"),
+            "fantasy" to listOf("fantasy film"),
+            "western" to listOf("western film")
+        )
+
+        val originCountryIds = mapOf(
+            "italy" to listOf("Q38"),
+            "europe" to listOf(
+                "Q40", "Q31", "Q219", "Q39", "Q644636", "Q213", "Q183", "Q35", "Q191",
+                "Q29", "Q33", "Q142", "Q145", "Q41", "Q224", "Q28", "Q27", "Q189", "Q37",
+                "Q32", "Q211", "Q233", "Q55", "Q20", "Q36", "Q45", "Q218", "Q34", "Q215", "Q214"
+            ),
+            "north_america" to listOf("Q30", "Q16", "Q96"),
+            "asia" to listOf("Q148", "Q8646", "Q668", "Q794", "Q17", "Q884", "Q869", "Q865", "Q902", "Q843", "Q928", "Q252", "Q833", "Q881"),
+            "japan" to listOf("Q17"),
+            "korea" to listOf("Q884")
+        )
+    }
+
+    fun streaming(title: String): List<WebSource> {
+        val cleanTitle = title.trim()
+        val encoded = URLEncoder.encode(cleanTitle, "UTF-8")
         val justWatchUrl = "https://www.justwatch.com/it/cerca?q=$encoded"
-        if (tmdbToken.isBlank()) {
-            return listOf(
-                WebSource(
-                    "Cerca «$title» su JustWatch Italia",
-                    justWatchUrl,
-                    "Apri JustWatch per verificare le piattaforme che hanno attualmente il film in catalogo in Italia. Senza un token TMDB Alfred non può leggere direttamente l'elenco dei provider."
-                )
+        return listOf(
+            WebSource(
+                "Cerca «$cleanTitle» su JustWatch Italia",
+                justWatchUrl,
+                "Apri JustWatch Italia per verificare le piattaforme, le modalità di visione e la disponibilità aggiornata del film."
             )
-        }
-
-        return try {
-            val searchUrl = "https://api.themoviedb.org/3/search/movie?query=$encoded&language=it-IT"
-            val searchRequest = Request.Builder().url(searchUrl).header("Authorization", "Bearer $tmdbToken").build()
-            val movieId = client.newCall(searchRequest).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                if (rows == null || rows.length() == 0) null else rows.getJSONObject(0).optInt("id").takeIf { it > 0 }
-            }
-            if (movieId == null) {
-                listOf(WebSource("Cerca «$title» su JustWatch Italia", justWatchUrl, "Non ho trovato una scheda TMDB corrispondente. Controlla la disponibilità aggiornata su JustWatch."))
-            } else {
-                val providersUrl = "https://api.themoviedb.org/3/movie/$movieId/watch/providers"
-                val request = Request.Builder().url(providersUrl).header("Authorization", "Bearer $tmdbToken").build()
-                val providers = client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use emptyList<WebSource>()
-                    val italia = JSONObject(response.body?.string().orEmpty())
-                        .optJSONObject("results")?.optJSONObject("IT")
-                    if (italia == null) return@use emptyList<WebSource>()
-                    val watchLink = italia.optString("link").ifBlank { justWatchUrl }
-                    val result = mutableListOf<WebSource>()
-                    val categories = listOf(
-                        "flatrate" to "Incluso in abbonamento",
-                        "rent" to "Noleggio",
-                        "buy" to "Acquisto digitale"
-                    )
-                    for ((key, label) in categories) {
-                        val rows = italia.optJSONArray(key) ?: continue
-                        for (i in 0 until rows.length()) {
-                            val provider = rows.getJSONObject(i).optString("provider_name")
-                            if (provider.isNotBlank()) {
-                                result += WebSource(provider, watchLink, label)
-                            }
-                        }
-                    }
-                    result.distinctBy { it.title to it.extract }.take(10)
-                }
-                if (providers.isEmpty()) {
-                    listOf(WebSource("Verifica su JustWatch Italia", justWatchUrl, "TMDB non segnala provider italiani per questa scheda. Il catalogo può cambiare: controlla la ricerca su JustWatch."))
-                } else {
-                    providers + WebSource("Apri la scheda streaming completa", justWatchUrl, "Verifica eventuali variazioni di catalogo, prezzi e disponibilità.")
-                }
-            }
-        } catch (_: Exception) {
-            listOf(WebSource("Verifica su JustWatch Italia", justWatchUrl, "La ricerca diretta dei provider non è riuscita. Apri JustWatch per controllare la disponibilità corrente."))
-        }
+        )
     }
 }
