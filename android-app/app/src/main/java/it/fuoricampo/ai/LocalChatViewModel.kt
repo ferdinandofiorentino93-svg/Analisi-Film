@@ -41,11 +41,12 @@ data class AiUiState(
     val filmSuggestionsError:String?=null,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
     val streamingError:String?=null,
-    val upcomingMovies:List<UpcomingFilmRecommendation> = emptyList(),
-    val upcomingLoading:Boolean=false,
-    val upcomingError:String?=null,
     val dailyPosterTitle:String="",
-    val dailyPosterUrl:String=""
+    val dailyPosterUrl:String="",
+    val dailyPosterAttribution:String="",
+    val dailyPosterLicense:String="",
+    val dailyPosterLicenseUrl:String="",
+    val dailyPosterSourceUrl:String=""
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
@@ -322,46 +323,52 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     )
     val ui:StateFlow<AiUiState> = _ui.asStateFlow()
 
-    init { if(preferredModel()!=null) loadModel() }
+    init {
+        // Remove the retired catalogue credential from existing installations.
+        prefs.edit().remove("tmdb_token").apply()
+        if(preferredModel()!=null) loadModel()
+    }
     fun setOnline(value:Boolean){
         prefs.edit().putBoolean("online",value).apply()
         _ui.update {
-            if (value && !it.online) it.copy(online=true,dailyPosterTitle="",dailyPosterUrl="")
-            else it.copy(online=value)
+            if (value && !it.online) it.copy(
+                online=true,
+                dailyPosterTitle="",
+                dailyPosterUrl="",
+                dailyPosterAttribution="",
+                dailyPosterLicense="",
+                dailyPosterLicenseUrl="",
+                dailyPosterSourceUrl=""
+            ) else it.copy(online=value)
         }
-    }
-    fun tmdbToken()=prefs.getString("tmdb_token","") ?: ""
-
-    /**
-     * Persists the TMDB Read Access Token synchronously and verifies the value
-     * by reading it back. The UI can now show a real success/error message.
-     */
-    fun saveToken(value:String):Boolean {
-        val clean=value.trim()
-        val written=prefs.edit().putString("tmdb_token",clean).commit()
-        val verified=written && tmdbToken()==clean
-        if(verified) {
-            _ui.update{it.copy(dailyPosterTitle="",dailyPosterUrl="",upcomingMovies=emptyList(),upcomingError=null)}
-        }
-        return verified
     }
 
     fun findDailyFilmPoster(title:String,year:String){
         val cleanTitle=title.trim()
         if(cleanTitle.isBlank() || _ui.value.dailyPosterTitle==cleanTitle)return
-        _ui.update{it.copy(dailyPosterTitle=cleanTitle,dailyPosterUrl="")}
-
-        val token=tmdbToken()
-        if(token.isBlank() || !_ui.value.online)return
+        _ui.update{it.copy(
+            dailyPosterTitle=cleanTitle,
+            dailyPosterUrl="",
+            dailyPosterAttribution="",
+            dailyPosterLicense="",
+            dailyPosterLicenseUrl="",
+            dailyPosterSourceUrl=""
+        )}
+        if(!_ui.value.online)return
 
         viewModelScope.launch(Dispatchers.IO){
             val poster=runCatching {
-                research.posterForFilm(cleanTitle,year,token)
-            }.getOrDefault("")
+                research.posterForFilm(cleanTitle,year)
+            }.getOrNull()
             main{
                 _ui.update{current->
-                    if(current.dailyPosterTitle==cleanTitle)current.copy(dailyPosterUrl=poster)
-                    else current
+                    if(current.dailyPosterTitle==cleanTitle && poster!=null)current.copy(
+                        dailyPosterUrl=poster.imageUrl,
+                        dailyPosterAttribution=poster.attribution,
+                        dailyPosterLicense=poster.license,
+                        dailyPosterLicenseUrl=poster.licenseUrl,
+                        dailyPosterSourceUrl=poster.sourceUrl
+                    ) else current
                 }
             }
         }
@@ -798,7 +805,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO){
             val sources=if(online && shouldResearch(promptText)) {
-                research.search(promptText,tmdbToken())
+                research.search(promptText)
             } else emptyList()
             val prompt=if(sources.isEmpty())promptText else promptText+"\n\nFONTI ONLINE DA VALUTARE:\n"+
                 sources.joinToString("\n"){"- ${it.title}: ${it.extract} (${it.url})"}+
@@ -950,12 +957,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     fun findFilmSuggestions(filters:FilmSuggestionFilters){
         if(!_ui.value.online){
-            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Attiva la connessione Internet nelle Impostazioni per cercare film da TMDB.")}
-            return
-        }
-        val token=tmdbToken()
-        if(token.isBlank()){
-            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Per usare i consigli personalizzati inserisci il TMDB API Read Access Token nelle Impostazioni.")}
+            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Attiva la connessione Internet nelle Impostazioni per cercare film nel catalogo aperto.") }
             return
         }
         if(_ui.value.filmSuggestionsLoading)return
@@ -963,13 +965,13 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val archiveSnapshot=_ui.value.films.toList()
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val results=research.recommendFilms(filters,token,archiveSnapshot)
+                val results=research.recommendFilms(filters,archiveSnapshot)
                 main{
                     _ui.update{it.copy(
                         filmSuggestionsLoading=false,
                         filmSuggestions=results,
                         filmSuggestionsError=if(results.isEmpty())
-                            "Non ho trovato titoli con tutti questi criteri. Prova ad allargare periodo, durata o provenienza."
+                            "Non ho trovato titoli con tutti questi criteri nei dati disponibili. Prova ad allargare periodo, durata o provenienza."
                         else null
                     )}
                 }
@@ -978,38 +980,6 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                     filmSuggestionsLoading=false,
                     filmSuggestionsError=e.message ?: "Non riesco a recuperare i consigli cinematografici."
                 )}}
-            }
-        }
-    }
-
-    fun loadUpcomingRecommendations(forceRefresh:Boolean=false){
-        if(!_ui.value.online){
-            _ui.update{it.copy(upcomingLoading=false,upcomingError="Attiva la connessione Internet nelle Impostazioni per consultare le prossime uscite italiane.")}
-            return
-        }
-        if(tmdbToken().isBlank()){
-            _ui.update{it.copy(upcomingLoading=false,upcomingError="Per personalizzare le uscite al cinema, inserisci il TMDB API Read Access Token nelle Impostazioni.")}
-            return
-        }
-        if(_ui.value.upcomingLoading)return
-        if(!forceRefresh && _ui.value.upcomingMovies.isNotEmpty())return
-
-        _ui.update{it.copy(upcomingLoading=true,upcomingError=null)}
-        val archiveSnapshot=_ui.value.films.toList()
-        val token=tmdbToken()
-        viewModelScope.launch(Dispatchers.IO){
-            try{
-                val results=research.upcomingRecommendations(archiveSnapshot,token)
-                main{
-                    _ui.update{it.copy(
-                        upcomingLoading=false,
-                        upcomingMovies=results,
-                        upcomingError=if(results.isEmpty())"TMDB non segnala uscite cinematografiche italiane nei prossimi quattro mesi."
-                            else null
-                    )}
-                }
-            }catch(e:Exception){
-                main{_ui.update{it.copy(upcomingLoading=false,upcomingError=e.message ?: "Non riesco a recuperare le prossime uscite.")}}
             }
         }
     }
@@ -1024,7 +994,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(streamingLoading=true,streamingTitle=title,streamingResults=emptyList(),streamingError=null)}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val results=research.streaming(title,tmdbToken())
+                val results=research.streaming(title)
                 main{_ui.update{it.copy(streamingLoading=false,streamingResults=results,streamingError=if(results.isEmpty())"Nessuna disponibilità trovata. Prova la ricerca su JustWatch Italia." else null)}}
             }catch(e:Exception){
                 main{_ui.update{it.copy(streamingLoading=false,streamingError=e.message ?: "Ricerca non riuscita")}}
@@ -1042,7 +1012,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(filmSearchLoading=true,filmSearchResults=emptyList(),filmSearchError=null)}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val results=research.searchFilms(query,tmdbToken())
+                val results=research.searchFilms(query)
                 main{
                     _ui.update{it.copy(
                         filmSearchLoading=false,
@@ -1071,7 +1041,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(filmSearchLoading=true,filmSearchError=null)}
         viewModelScope.launch(Dispatchers.IO){
             try{
-                val enriched=research.enrichFilm(result,tmdbToken())
+                val enriched=research.enrichFilm(result)
                 val film=FilmEntry(
                     id=UUID.randomUUID().toString(),
                     title=enriched.title,
@@ -1082,7 +1052,11 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                     country=enriched.country,
                     synopsis=enriched.overview,
                     posterUrl=enriched.posterUrl,
-                    sourceUrl=enriched.sourceUrl
+                    sourceUrl=enriched.sourceUrl,
+                    posterAttribution=enriched.posterAttribution,
+                    posterLicense=enriched.posterLicense,
+                    posterLicenseUrl=enriched.posterLicenseUrl,
+                    posterSourceUrl=enriched.posterSourceUrl
                 )
                 main{
                     saveFilm(film)
@@ -1195,14 +1169,18 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 genres=o.optString("genres"),
                 country=o.optString("country"),
                 synopsis=o.optString("synopsis"),
-                posterUrl=o.optString("posterUrl"),
+                posterUrl=o.optString("posterUrl").takeUnless { it.contains("image.tmdb.org", ignoreCase=true) }.orEmpty(),
                 sourceUrl=o.optString("sourceUrl"),
                 timeline=(o.optJSONArray("timeline") ?: JSONArray()).let{notes->
                     (0 until notes.length()).mapNotNull{j->
                         val n=notes.optJSONObject(j) ?: return@mapNotNull null
                         FilmNote(n.optString("id"),n.optString("timecode"),n.optString("category"),n.optString("text"),n.optString("createdAt"))
                     }
-                }
+                },
+                posterAttribution=o.optString("posterAttribution"),
+                posterLicense=o.optString("posterLicense"),
+                posterLicenseUrl=o.optString("posterLicenseUrl"),
+                posterSourceUrl=o.optString("posterSourceUrl")
             )
         }.filter{it.title.isNotBlank()}
     }catch(_:Exception){emptyList()}
@@ -1217,6 +1195,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                     .put("opinion",f.opinion).put("notes",f.notes).put("rating",f.rating).put("watchedAt",f.watchedAt)
                     .put("genres",f.genres).put("country",f.country).put("synopsis",f.synopsis)
                     .put("posterUrl",f.posterUrl).put("sourceUrl",f.sourceUrl)
+                    .put("posterAttribution",f.posterAttribution)
+                    .put("posterLicense",f.posterLicense)
+                    .put("posterLicenseUrl",f.posterLicenseUrl)
+                    .put("posterSourceUrl",f.posterSourceUrl)
                     .put("timeline",JSONArray().apply{
                         f.timeline.forEach{n->
                             put(JSONObject().put("id",n.id).put("timecode",n.timecode).put("category",n.category).put("text",n.text).put("createdAt",n.createdAt))
