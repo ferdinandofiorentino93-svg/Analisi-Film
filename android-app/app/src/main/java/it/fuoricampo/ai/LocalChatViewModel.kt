@@ -346,10 +346,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     fun discussFilm(filmId:String,question:String){
         val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
-        val q=question.trim().ifBlank{"Aiutami a mettere a fuoco la mia interpretazione."}
+        val q=question.trim().take(3500).ifBlank{"Aiutami a mettere a fuoco la mia interpretazione."}
         val visible="Parliamo di ${film.title}: $q"
-        val viewingNotes=film.timeline.sortedBy{it.createdAt}.joinToString("\n"){note->
-            "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text}"
+        val viewingNotes=film.timeline.sortedBy{it.createdAt}.takeLast(8).joinToString("\n"){note->
+            "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text.take(350)}"
         }
         val prompt="""
             SCHEDA DEL FILM AL CENTRO DELLA DISCUSSIONE
@@ -383,8 +383,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private fun filmDiscussionSystemPrompt(filmId:String):String {
         val film=_ui.value.films.firstOrNull{it.id==filmId}
             ?: return PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT
-        val viewingNotes=film.timeline.sortedBy{it.createdAt}.joinToString("\n"){note->
-            "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text}"
+        val viewingNotes=film.timeline.sortedBy{it.createdAt}.takeLast(8).joinToString("\n"){note->
+            "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text.take(350)}"
         }
         val context="""
             FILM UNICO AL CENTRO DELLA CONVERSAZIONE
@@ -393,10 +393,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             Regia: ${film.director.ifBlank{"non indicata"}}
             Genere: ${film.genres.ifBlank{"non indicato"}}
             Paese: ${film.country.ifBlank{"non indicato"}}
-            Sinossi: ${film.synopsis.ifBlank{"non disponibile"}}
+            Sinossi: ${film.synopsis.take(1200).ifBlank{"non disponibile"}}
             Fonte: ${film.sourceUrl.ifBlank{"non indicata"}}
-            Parere utente: ${film.opinion.ifBlank{"non ancora scritto"}}
-            Appunti utente: ${film.notes.ifBlank{"nessuno"}}
+            Parere utente: ${film.opinion.take(1200).ifBlank{"non ancora scritto"}}
+            Appunti utente: ${film.notes.take(1200).ifBlank{"nessuno"}}
             Taccuino:
             ${viewingNotes.ifBlank{"nessuna annotazione"}}
         """.trimIndent()
