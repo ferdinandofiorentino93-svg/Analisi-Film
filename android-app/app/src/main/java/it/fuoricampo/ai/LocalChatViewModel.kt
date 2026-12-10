@@ -1,5 +1,6 @@
 package it.fuoricampo.ai
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
@@ -34,6 +35,7 @@ data class AiUiState(
     val canUpgradeModel:Boolean=true,
     val hasModelFile:Boolean=false,
     val hasExperimentalModel:Boolean=false,
+    val hasGemmaModel:Boolean=false,
     val filmSuggestions:List<FilmSuggestion> = emptyList(),
     val filmSuggestionsLoading:Boolean=false,
     val filmSuggestionsError:String?=null,
@@ -71,6 +73,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         get()=File(modelDirectory,"Qwen3-4B-mixed-int4.litertlm")
     private val experimentalModelUrl=
         "https://huggingface.co/litert-community/Qwen3-4B/resolve/main/qwen3_4b_mixed_int4.litertlm"
+    private val gemmaModelFile:File
+        get()=File(modelDirectory,"gemma-4-E2B-it.litertlm")
+    private val gemmaModelUrl=
+        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
 
     private fun hasLegacyModel():Boolean =
         legacyModelFile.isFile && legacyModelFile.length() in 550_000_000L..700_000_000L
@@ -81,7 +87,12 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private fun hasExperimentalModel():Boolean =
         experimentalModelFile.isFile && experimentalModelFile.length() in 2_000_000_000L..2_450_000_000L
 
+    private fun hasGemmaModel():Boolean =
+        gemmaModelFile.isFile && gemmaModelFile.length() in 2_450_000_000L..2_800_000_000L
+
     private fun preferredModel():Pair<File,String>? = when {
+        prefs.getString("preferred_model","")=="gemma4_e2b" && hasGemmaModel()->
+            gemmaModelFile to "Gemma 4 E2B IT"
         prefs.getString("preferred_model","")=="qwen3_4b" && hasExperimentalModel()->
             experimentalModelFile to "Qwen3 4B INT4 · sperimentale"
         hasAdvancedModel()->advancedModelFile to "Qwen3 1.7B INT4"
@@ -160,6 +171,102 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Gemma 4 E2B uses the standard CPU LiteRT-LM artifact on this device.
+     * The A35's Mali GPU is deliberately not selected for this first trial.
+     */
+    private fun openGemmaCpuModel():ActiveModel {
+        val app=getApplication<Application>()
+        val activityManager=app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo=ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        val minimumAvailableRam=2_000_000_000L
+        if(memoryInfo.lowMemory || memoryInfo.availMem<minimumAvailableRam){
+            val available=String.format(java.util.Locale.ITALY,"%.2f",memoryInfo.availMem/1_000_000_000.0)
+            throw IllegalStateException(
+                "Memoria RAM disponibile insufficiente per provare Gemma 4 E2B (disponibili " + available + " GB). Chiudi le app in background e riprova. Qwen3 1.7B resta disponibile."
+            )
+        }
+
+        val created=Engine(EngineConfig(
+            modelPath=gemmaModelFile.absolutePath,
+            backend=Backend.CPU(),
+            cacheDir=app.cacheDir.path
+        ))
+        try{
+            created.initialize()
+            return ActiveModel(
+                created,
+                created.createConversation(newConversationConfig()),
+                "CPU · XNNPACK"
+            )
+        }catch(e:OutOfMemoryError){
+            runCatching{created.close()}
+            throw e
+        }catch(e:Exception){
+            runCatching{created.close()}
+            throw e
+        }
+    }
+
+    private fun restoreQwenAfterGemmaFailure(reason:String):ActivationResult{
+        closeCurrentModel()
+        System.gc()
+        try{Thread.sleep(450)}catch(_:InterruptedException){Thread.currentThread().interrupt()}
+        val fallbackFile=when{
+            hasAdvancedModel()->advancedModelFile
+            hasLegacyModel()->legacyModelFile
+            else->throw IllegalStateException("Gemma non si è avviato e non trovo un modello Qwen di ripristino. " + reason)
+        }
+        val fallback=openModel(fallbackFile)
+        engine=fallback.engine
+        conversation=fallback.conversation
+        val label=if(fallbackFile==advancedModelFile)"Qwen3 1.7B INT4 · ripristino" else "Qwen3 0.6B · ripristino"
+        return ActivationResult(
+            label,
+            fallback.backend,
+            "Gemma 4 E2B non è riuscito ad avviarsi su questo telefono: " + reason + ". Ho ripristinato " + label + "."
+        )
+    }
+
+    private fun activateGemmaModel():ActivationResult{
+        closeCurrentModel()
+        System.gc()
+        return try{
+            val active=openGemmaCpuModel()
+            engine=active.engine
+            conversation=active.conversation
+            ActivationResult("Gemma 4 E2B IT",active.backend)
+        }catch(e:OutOfMemoryError){
+            runCatching{closeCurrentModel()}
+            restoreQwenAfterGemmaFailure("memoria insufficiente durante il caricamento CPU")
+        }catch(e:Exception){
+            runCatching{closeCurrentModel()}
+            restoreQwenAfterGemmaFailure(e.message ?: "errore di inizializzazione")
+        }
+    }
+
+    private fun publishGemmaActivation(result:ActivationResult){
+        val isGemma=result.label.startsWith("Gemma 4")
+        prefs.edit().putString("preferred_model",if(isGemma)"gemma4_e2b" else "qwen3_1.7b").apply()
+        main{
+            _ui.update{it.copy(
+                ready=true,
+                downloading=false,
+                progress=100,
+                status=if(result.warning==null)
+                    "Alfred è al vostro servizio · " + result.label + " · " + result.backend
+                else result.warning,
+                error=null,
+                modelName=result.label,
+                canUpgradeModel=!isGemma,
+                hasModelFile=hasAdvancedModel()||hasLegacyModel(),
+                hasExperimentalModel=hasExperimentalModel(),
+                hasGemmaModel=hasGemmaModel()
+            )}
+        }
+    }
+
     private fun closeCurrentModel() {
         try{conversation?.close()}catch(_:Exception){}
         try{filmConversation?.close()}catch(_:Exception){}
@@ -209,7 +316,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             modelName=preferredModel()?.second ?: "Nessun modello",
             canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
             hasModelFile=preferredModel()!=null,
-            hasExperimentalModel=hasExperimentalModel()
+            hasExperimentalModel=hasExperimentalModel(),
+            hasGemmaModel=hasGemmaModel()
         )
     )
     val ui:StateFlow<AiUiState> = _ui.asStateFlow()
@@ -469,6 +577,91 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
 
+    fun downloadGemmaModel(){
+        if(_ui.value.downloading || _ui.value.busy)return
+
+        if(hasGemmaModel()){
+            _ui.update{it.copy(downloading=true,progress=100,error=null,status="Provo ad avviare Gemma 4 E2B sulla CPU…")}
+            viewModelScope.launch(Dispatchers.IO){
+                try{
+                    val result=withContext(modelDispatcher){activateGemmaModel()}
+                    publishGemmaActivation(result)
+                }catch(e:Exception){
+                    main{_ui.update{it.copy(
+                        ready=engine!=null,
+                        downloading=false,
+                        error=e.message ?: "Gemma 4 E2B non è riuscito ad avviarsi.",
+                        status="Attivazione di Gemma non riuscita",
+                        hasGemmaModel=hasGemmaModel()
+                    )}}
+                }
+            }
+            return
+        }
+
+        // The standard CPU artifact is approximately 2.59 GB. Reserve space
+        // for the download and LiteRT cache without touching the Qwen files.
+        val requiredFreeSpace=3_500_000_000L
+        if(modelDirectory.usableSpace<requiredFreeSpace){
+            _ui.update{it.copy(
+                error="Spazio insufficiente: per scaricare Gemma 4 E2B servono almeno 3,5 GB liberi. Qwen3 1.7B non verrà modificato.",
+                status="Download Gemma non avviato"
+            )}
+            return
+        }
+
+        val app=getApplication<Application>()
+        _ui.update{it.copy(downloading=true,progress=0,error=null,status="Download Gemma 4 E2B IT · circa 2,59 GB…")}
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                if(gemmaModelFile.exists())gemmaModelFile.delete()
+                val request=DownloadManager.Request(Uri.parse(gemmaModelUrl))
+                    .setTitle("Alfred · Gemma 4 E2B IT")
+                    .setDescription("Modello locale CPU · circa 2,59 GB")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalFilesDir(app,null,gemmaModelFile.name)
+                val dm=app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val id=dm.enqueue(request)
+                var complete=false
+                while(!complete){
+                    dm.query(DownloadManager.Query().setFilterById(id)).use{cursor->
+                        if(!cursor.moveToFirst())error("Download Gemma 4 E2B non trovato")
+                        val status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        val total=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val done=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val progressText=if(total>0)
+                            String.format(java.util.Locale.ITALY,"%.2f",done/1_000_000_000.0) + " / " +
+                                String.format(java.util.Locale.ITALY,"%.2f",total/1_000_000_000.0) + " GB"
+                        else "in corso"
+                        _ui.update{it.copy(
+                            progress=if(total>0)(done*100/total).toInt() else 0,
+                            status="Download Gemma 4 E2B · " + progressText
+                        )}
+                        if(status==DownloadManager.STATUS_SUCCESSFUL)complete=true
+                        if(status==DownloadManager.STATUS_FAILED)error(
+                            "Download Gemma 4 E2B fallito: codice " +
+                                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        )
+                    }
+                    if(!complete)delay(1100)
+                }
+                check(hasGemmaModel()){
+                    "Il file Gemma scaricato è incompleto o ha una dimensione inattesa. Qwen3 1.7B è rimasto intatto."
+                }
+                _ui.update{it.copy(progress=100,status="Gemma scaricato · controllo RAM e avvio CPU…",hasGemmaModel=true)}
+                val result=withContext(modelDispatcher){activateGemmaModel()}
+                publishGemmaActivation(result)
+            }catch(e:Exception){
+                main{_ui.update{it.copy(
+                    downloading=false,
+                    error=e.message ?: "Download o avvio di Gemma 4 E2B non riuscito.",
+                    status="Il modello precedente resta disponibile",
+                    hasGemmaModel=hasGemmaModel()
+                )}}
+            }
+        }
+    }
+
     fun useStandardModel(){
         if(_ui.value.downloading || _ui.value.busy)return
         val selected=when{
@@ -513,9 +706,15 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         _ui.update{it.copy(downloading=true,status="Caricamento ${selected.second} sul telefono…",error=null)}
         executor.execute{
             try{
-                val result=activateModelFile(selected.first,selected.second)
+                val result=if(selected.first==gemmaModelFile)activateGemmaModel()
+                    else activateModelFile(selected.first,selected.second)
+                val activatedGemma=result.label.startsWith("Gemma 4")
                 val activated4b=result.label.startsWith("Qwen3 4B")
-                prefs.edit().putString("preferred_model",if(activated4b)"qwen3_4b" else "qwen3_1.7b").apply()
+                prefs.edit().putString("preferred_model",when{
+                    activatedGemma->"gemma4_e2b"
+                    activated4b->"qwen3_4b"
+                    else->"qwen3_1.7b"
+                }).apply()
                 main{
                     _ui.update{it.copy(
                         ready=true,downloading=false,progress=100,
@@ -523,16 +722,18 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
                         else result.warning,
                         error=null,modelName=result.label,
-                        canUpgradeModel=!activated4b,
+                        canUpgradeModel=!(activated4b||activatedGemma),
                         hasModelFile=hasAdvancedModel()||hasLegacyModel(),
-                        hasExperimentalModel=hasExperimentalModel()
+                        hasExperimentalModel=hasExperimentalModel(),
+                        hasGemmaModel=hasGemmaModel()
                     )}
                 }
             }catch(e:Exception){
                 main{_ui.update{it.copy(
                     downloading=false,error=e.message,status="Errore caricamento modello",
                     hasModelFile=hasAdvancedModel()||hasLegacyModel(),
-                    hasExperimentalModel=hasExperimentalModel()
+                    hasExperimentalModel=hasExperimentalModel(),
+                    hasGemmaModel=hasGemmaModel()
                 )}}
             }
         }
