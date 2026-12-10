@@ -501,7 +501,9 @@ object CommunityBackend {
             unit.endsWith("Q11574") -> amount / 60.0
             else -> return@withContext null
         }
-        val rounded = minutes.toInt().coerceIn(20, 360)
+        // Do not clamp an implausible catalog value: ask the organizer for a manual duration instead.
+        val rounded = minutes.toInt()
+        if (rounded !in 20..360) return@withContext null
         rounded to resultLabel.ifBlank { safeTitle }
     }
 
