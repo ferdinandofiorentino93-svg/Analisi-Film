@@ -167,12 +167,8 @@ class CinemaReminderReceiver : BroadcastReceiver() {
         val timeText = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY)
             .format(java.util.Date(startAt))
         val lead = if (minutesBefore > 0) "Tra $minutesBefore minuti" else "È il momento"
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, CinemaReminderScheduler.CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }.setSmallIcon(android.R.drawable.ic_dialog_info)
+        val notification = Notification.Builder(context, CinemaReminderScheduler.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("$lead: $filmTitle")
             .setContentText("$cinemaName · inizio alle $timeText")
             .setStyle(
