@@ -1,6 +1,6 @@
 # Alfred Community Foundation 1.0
 
-**Stato:** specifica architetturale; vincoli economici aggiornati dal documento `02-free-first-development-policy.md`  
+**Stato:** specifica architetturale + primo strato di dominio Android implementato; backend e schermate Community non ancora attivati  
 **Repository:** `ferdinandofiorentino93-svg/Analisi-Film`  
 **Target:** applicazione Android nativa in `android-app/`  
 **Baseline verificata:** Alfred 0.13.5, branch `main`, commit `126bba08eeb6977e628c7211d6fd0c16b846b5c7`
@@ -19,6 +19,23 @@ Questa fase comprende:
 6. centro notifiche in-app, senza push nella prima release.
 
 Non comprende ancora le stanze di discussione, Watch Together, Collezioni, Incontri, votazioni o la moderazione AI condivisa. Queste funzioni useranno i servizi e i contratti dati definiti qui.
+
+## Stato di implementazione
+
+**Completato nel branch di lavoro:**
+- modelli di dominio indipendenti dal backend in `community/domain/model/CommunityModels.kt`;
+- contratti repository per autenticazione, profili, interessi, feed e notifiche in-app in `community/domain/repository/CommunityRepositories.kt`;
+- contenitore esplicito delle dipendenze in `community/CommunityDependencies.kt`.
+
+Questi file non aggiungono SDK, chiavi o chiamate di rete e non cambiano il comportamento dell'app personale.
+
+**Da fare dopo la conferma del backend gratuito:**
+- selezione e integrazione della versione stabile del client Supabase Kotlin;
+- configurazione del progetto Alfred separato e delle chiavi pubblicabili;
+- autenticazione, profilo, preferenze, feed e notifiche in-app;
+- RLS, test con due account e verifica sul Galaxy A35.
+
+Nessun progetto Supabase Alfred è stato ancora creato e il progetto NostraTopus non viene utilizzato.
 
 ## 2. Vincoli rilevati nella repository
 
@@ -41,7 +58,7 @@ La progettazione è basata sul codice esistente, non su una nuova applicazione i
 2. Non rendere obbligatorio il login per utilizzare Alfred personale.
 3. Non aggiungere logica Community a `LocalChatViewModel` o ai suoi oggetti di stato.
 4. Non aggiungere una settima destinazione alla barra inferiore in questa fase. L'accesso alla Community sarà disponibile dalla Home e da un'azione dedicata nell'intestazione; la navigazione definitiva sarà rivalutata dopo un test sul Galaxy A35.
-5. Non modificare la logica LiteRT-LM, il download dei modelli, la ricerca TMDB o il flusso di build APK per introdurre le fondamenta Community.
+5. Non modificare la logica LiteRT-LM, il download dei modelli o il flusso di build APK per introdurre le fondamenta Community.
 
 ## 3. Esperienza utente e accesso
 
