@@ -12,6 +12,11 @@ data class WebSource(val title: String, val url: String, val extract: String)
 
 class FilmResearch {
     private val posterCache = java.util.concurrent.ConcurrentHashMap<String, PosterAsset>()
+    private val posterClient = OkHttpClient.Builder()
+        .callTimeout(7, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .build()
     private val client = OkHttpClient.Builder()
         .callTimeout(30, TimeUnit.SECONDS)
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -282,7 +287,7 @@ class FilmResearch {
             .header("Accept", "application/json")
             .build()
 
-        return client.newCall(request).execute().use { response ->
+        return posterClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 if (response.code == 429) return@use null
                 throw java.io.IOException("Ricerca immagini con licenza aperta non riuscita (codice ${response.code}).")
@@ -518,7 +523,7 @@ class FilmResearch {
             )
         }
 
-        return suggestions
+        val ranked = suggestions
             .sortedWith(
                 compareByDescending<Triple<FilmSuggestion, Double, Double>> { it.second }
                     .thenByDescending { if (filters.style == "critics") it.third else 0.0 }
@@ -527,6 +532,21 @@ class FilmResearch {
             )
             .take(18)
             .map { it.first }
+
+        // Resolve only the first two artworks here to limit external image traffic.
+        // Remaining cards use Alfred's original typographic cover.
+        return ranked.mapIndexed { index, film ->
+            if (index >= 2) return@mapIndexed film
+            val poster = runCatching { posterForFilm(film.title, film.year) }.getOrNull()
+                ?: return@mapIndexed film
+            film.copy(
+                posterUrl = poster.imageUrl,
+                posterAttribution = poster.attribution,
+                posterLicense = poster.license,
+                posterLicenseUrl = poster.licenseUrl,
+                posterSourceUrl = poster.sourceUrl
+            )
+        }
     }
 
     private companion object {
