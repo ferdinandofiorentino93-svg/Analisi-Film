@@ -38,4 +38,22 @@ echo "$response" | jq -e '
   (.results.bindings[0].firstReleaseDate.value | type == "string")
 ' >/dev/null
 
-echo "Wikidata v2 accepted the bounded recommendation query and returned film records."
+ids=$(echo "$response" | jq -r '[.results.bindings[].film.value | split("/")[-1]] | unique | join("|")')
+metadata=$(curl --fail-with-body --silent --show-error \
+  --max-time 30 --retry 1 --retry-delay 2 \
+  -G "https://www.wikidata.org/w/api.php" \
+  -H "User-Agent: Alfred-CI/1.0 (https://github.com/ferdinandofiorentino-svg/Analisi-Film)" \
+  --data-urlencode "action=wbgetentities" \
+  --data-urlencode "ids=$ids" \
+  --data-urlencode "props=labels|descriptions|claims|sitelinks" \
+  --data-urlencode "languages=it|en" \
+  --data-urlencode "sitefilter=itwiki|enwiki" \
+  --data-urlencode "format=json")
+
+echo "$metadata" | jq -e '
+  (.entities | type == "object") and
+  (.entities | length > 0) and
+  ([.entities[] | .labels | type == "object"] | all)
+' >/dev/null
+
+echo "Wikidata v2 recommendation query and Entity API enrichment both returned records."
