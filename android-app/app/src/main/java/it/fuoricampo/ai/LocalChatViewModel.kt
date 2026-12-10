@@ -806,6 +806,37 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
 
+    fun findFilmSuggestions(filters:FilmSuggestionFilters){
+        if(!_ui.value.online){
+            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Attiva la connessione Internet nelle Impostazioni per cercare suggerimenti.")}
+            return
+        }
+        if(tmdbToken().isBlank()){
+            _ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError="Per trovare film in base ai tuoi parametri, inserisci il TMDB API Read Access Token nelle Impostazioni.")}
+            return
+        }
+        if(_ui.value.filmSuggestionsLoading)return
+        _ui.update{it.copy(filmSuggestionsLoading=true,filmSuggestionsError=null,filmSuggestions=emptyList())}
+        val archiveSnapshot=_ui.value.films.toList()
+        val token=tmdbToken()
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val results=research.personalisedFilmSuggestions(filters,archiveSnapshot,token)
+                main{
+                    _ui.update{it.copy(
+                        filmSuggestionsLoading=false,
+                        filmSuggestions=results,
+                        filmSuggestionsError=if(results.isEmpty())
+                            "Non ho trovato film che rispettino tutti i parametri. Prova ad allargare periodo, durata o atmosfera."
+                            else null
+                    )}
+                }
+            }catch(e:Exception){
+                main{_ui.update{it.copy(filmSuggestionsLoading=false,filmSuggestionsError=e.message ?: "Ricerca dei suggerimenti non riuscita.")}}
+            }
+        }
+    }
+
     fun findStreaming(rawTitle:String){
         val title=rawTitle.trim()
         if(title.isBlank())return
