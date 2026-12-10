@@ -1,5 +1,12 @@
 # Alfred — Android
 
+## Versione 0.13.1
+- Ridotti gli aggiornamenti dell'interfaccia durante la generazione locale: il testo progressivo viene pubblicato al massimo quattro volte al secondo.
+- Ridotto il limite di generazione a 420 token per evitare risposte eccessivamente lunghe sul telefono.
+- La discussione dedicata invia la domanda, senza ripetere a ogni turno l'intera scheda del film e le istruzioni già presenti nel contesto.
+- Limitate le note di contesto alle otto annotazioni più recenti, con dimensione massima per singola nota.
+- Spostata la serializzazione di Archivio e cronologia su un esecutore in background; cronologia attiva limitata a 60 messaggi.
+
 ## Versione 0.13.0
 - Nuova sezione **Prossimamente** dalla Home: uscite cinematografiche italiane previste nei quattro mesi successivi.
 - Consigli ordinati in base ai generi dei film presenti nell'Archivio; le valutazioni più alte contribuiscono maggiormente al profilo dei gusti.
