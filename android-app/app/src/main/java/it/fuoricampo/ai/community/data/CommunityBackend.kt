@@ -101,6 +101,36 @@ data class WatchTogetherMessageRecord(
     val createdAt: String
 )
 
+data class DiscussionRoomRecord(
+    val id: String,
+    val hostId: String,
+    val hostName: String,
+    val hostUsername: String,
+    val filmTitle: String,
+    val filmYear: Int?,
+    val director: String,
+    val synopsis: String,
+    val posterUrl: String,
+    val hostAnalysis: String,
+    val openingQuestion: String,
+    val status: String,
+    val discussionStage: Int,
+    val createdAt: String,
+    val participantCount: Int,
+    val joinedByMe: Boolean
+)
+
+data class DiscussionRoomMessageRecord(
+    val id: String,
+    val authorId: String,
+    val authorName: String,
+    val authorUsername: String,
+    val authorType: String,
+    val stage: Int,
+    val body: String,
+    val createdAt: String
+)
+
 class CommunityApiException(
     val apiCode: String,
     val httpCode: Int,
@@ -730,6 +760,228 @@ object CommunityBackend {
             JSONObject().put("initial_opinion", opinion.trim().take(1200)),
             prefer = "return=minimal"
         )
+    }
+
+    suspend fun createDiscussionRoom(
+        title: String,
+        year: Int?,
+        director: String,
+        synopsis: String,
+        posterUrl: String,
+        hostAnalysis: String,
+        openingQuestion: String
+    ): String {
+        val session = requireSession()
+        if (!isUuid(session.userId)) throw IOException("Account Community non valido. Esci e accedi nuovamente.")
+        val analysis = hostAnalysis.trim()
+        if (analysis.length !in 10..2400) {
+            throw IOException("La tua presentazione deve contenere da 10 a 2.400 caratteri.")
+        }
+        val payload = JSONObject()
+            .put("host_id", session.userId)
+            .put("film_title", title.trim().take(150))
+            .put("film_year", year ?: JSONObject.NULL)
+            .put("film_director", director.trim().take(120))
+            .put("film_synopsis", synopsis.trim().take(1200))
+            .put("film_poster_url", posterUrl.trim().take(500))
+            .put("host_analysis", analysis)
+            .put("opening_question", openingQuestion.trim().take(500))
+        val rows = JSONArray(request(
+            "/rest/v1/discussion_rooms",
+            "POST",
+            payload,
+            prefer = "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Non è stato possibile creare la sala di discussione.")
+        val id = rows.getJSONObject(0).optString("id")
+        if (!isUuid(id)) throw IOException("Il server non ha restituito un codice sala valido.")
+        joinDiscussionRoom(id)
+        return id
+    }
+
+    suspend fun joinDiscussionRoom(roomId: String) {
+        val session = requireSession()
+        if (!isUuid(roomId)) throw IOException("Codice sala non valido.")
+        val payload = JSONObject().put("room_id", roomId).put("user_id", session.userId)
+        request(
+            "/rest/v1/discussion_room_participants?on_conflict=room_id,user_id",
+            "POST",
+            payload,
+            prefer = "resolution=ignore-duplicates,return=minimal"
+        )
+    }
+
+    suspend fun getDiscussionRooms(): List<DiscussionRoomRecord> {
+        val session = requireSession()
+        val rows = JSONArray(request(
+            "/rest/v1/discussion_rooms?select=id,host_id,film_title,film_year,film_director,film_synopsis,film_poster_url,host_analysis,opening_question,status,discussion_stage,created_at&status=eq.open&order=created_at.desc&limit=40",
+            "GET"
+        ))
+        if (rows.length() == 0) return emptyList()
+        val raw = (0 until rows.length()).map { rows.getJSONObject(it) }
+        val ids = raw.map { it.optString("id") }.filter { isUuid(it) }
+        val hosts = raw.map { it.optString("host_id") }.filter { isUuid(it) }.distinct()
+        val profiles = if (hosts.isEmpty()) emptyMap() else {
+            val rowsProfiles = JSONArray(request(
+                "/rest/v1/profiles?select=id,display_name,username&id=${encode("in.(" + hosts.joinToString(",") + ")")}",
+                "GET"
+            ))
+            (0 until rowsProfiles.length()).associate { i ->
+                val item = rowsProfiles.getJSONObject(i)
+                item.optString("id") to item
+            }
+        }
+        val memberships = if (ids.isEmpty()) JSONArray() else JSONArray(request(
+            "/rest/v1/discussion_room_participants?select=room_id,user_id&room_id=${encode("in.(" + ids.joinToString(",") + ")")}&limit=2000",
+            "GET"
+        ))
+        val countByRoom = mutableMapOf<String, Int>()
+        val joined = mutableSetOf<String>()
+        for (i in 0 until memberships.length()) {
+            val member = memberships.getJSONObject(i)
+            val roomId = member.optString("room_id")
+            countByRoom[roomId] = (countByRoom[roomId] ?: 0) + 1
+            if (member.optString("user_id") == session.userId) joined += roomId
+        }
+        return raw.map { item ->
+            val hostId = item.optString("host_id")
+            val host = profiles[hostId]
+            DiscussionRoomRecord(
+                id = item.optString("id"),
+                hostId = hostId,
+                hostName = host?.optString("display_name")?.ifBlank { "Cinefilo" } ?: "Cinefilo",
+                hostUsername = host?.optString("username")?.ifBlank { "utente" } ?: "utente",
+                filmTitle = item.optString("film_title"),
+                filmYear = if (item.isNull("film_year")) null else item.optInt("film_year"),
+                director = item.optString("film_director"),
+                synopsis = item.optString("film_synopsis"),
+                posterUrl = item.optString("film_poster_url"),
+                hostAnalysis = item.optString("host_analysis"),
+                openingQuestion = item.optString("opening_question"),
+                status = item.optString("status"),
+                discussionStage = item.optInt("discussion_stage", 0).coerceIn(0, 4),
+                createdAt = item.optString("created_at"),
+                participantCount = countByRoom[item.optString("id")] ?: 0,
+                joinedByMe = item.optString("id") in joined
+            )
+        }
+    }
+
+    suspend fun getDiscussionRoom(roomId: String): DiscussionRoomRecord? {
+        val session = requireSession()
+        if (!isUuid(roomId)) throw IOException("Codice sala non valido.")
+        val rows = JSONArray(request(
+            "/rest/v1/discussion_rooms?select=id,host_id,film_title,film_year,film_director,film_synopsis,film_poster_url,host_analysis,opening_question,status,discussion_stage,created_at&id=eq.${encode(roomId)}&limit=1",
+            "GET"
+        ))
+        if (rows.length() == 0) return null
+        val item = rows.getJSONObject(0)
+        val hostId = item.optString("host_id")
+        val profileRows = JSONArray(request(
+            "/rest/v1/profiles?select=id,display_name,username&id=eq.${hostId}&limit=1",
+            "GET"
+        ))
+        val profile = profileRows.optJSONObject(0)
+        val memberships = JSONArray(request(
+            "/rest/v1/discussion_room_participants?select=user_id&room_id=eq.${encode(roomId)}&limit=100",
+            "GET"
+        ))
+        val joined = (0 until memberships.length()).any {
+            memberships.getJSONObject(it).optString("user_id") == session.userId
+        }
+        return DiscussionRoomRecord(
+            id = item.optString("id"),
+            hostId = hostId,
+            hostName = profile?.optString("display_name")?.ifBlank { "Cinefilo" } ?: "Cinefilo",
+            hostUsername = profile?.optString("username")?.ifBlank { "utente" } ?: "utente",
+            filmTitle = item.optString("film_title"),
+            filmYear = if (item.isNull("film_year")) null else item.optInt("film_year"),
+            director = item.optString("film_director"),
+            synopsis = item.optString("film_synopsis"),
+            posterUrl = item.optString("film_poster_url"),
+            hostAnalysis = item.optString("host_analysis"),
+            openingQuestion = item.optString("opening_question"),
+            status = item.optString("status"),
+            discussionStage = item.optInt("discussion_stage", 0).coerceIn(0, 4),
+            createdAt = item.optString("created_at"),
+            participantCount = memberships.length(),
+            joinedByMe = joined
+        )
+    }
+
+    suspend fun advanceDiscussionRoom(roomId: String, nextStage: Int) {
+        if (nextStage !in 0..4) throw IOException("Fase di discussione non valida.")
+        val session = requireSession()
+        request(
+            "/rest/v1/discussion_rooms?id=eq.${encode(roomId)}&host_id=eq.${session.userId}&status=eq.open",
+            "PATCH",
+            JSONObject().put("discussion_stage", nextStage).put("updated_at", Instant.now().toString()),
+            prefer = "return=minimal"
+        )
+    }
+
+    suspend fun finishDiscussionRoom(roomId: String) {
+        val session = requireSession()
+        request(
+            "/rest/v1/discussion_rooms?id=eq.${encode(roomId)}&host_id=eq.${session.userId}&status=eq.open",
+            "PATCH",
+            JSONObject().put("status", "completed").put("updated_at", Instant.now().toString()),
+            prefer = "return=minimal"
+        )
+    }
+
+    suspend fun getDiscussionRoomMessages(roomId: String): List<DiscussionRoomMessageRecord> {
+        if (!isUuid(roomId)) throw IOException("Codice sala non valido.")
+        val rows = JSONArray(request(
+            "/rest/v1/discussion_room_messages?select=id,author_id,author_type,stage,body,created_at&room_id=eq.${encode(roomId)}&order=created_at.asc&limit=300",
+            "GET"
+        ))
+        if (rows.length() == 0) return emptyList()
+        val raw = (0 until rows.length()).map { rows.getJSONObject(it) }
+        val authors = raw.map { it.optString("author_id") }.filter { isUuid(it) }.distinct()
+        val profiles = if (authors.isEmpty()) emptyMap() else {
+            val profileRows = JSONArray(request(
+                "/rest/v1/profiles?select=id,display_name,username&id=${encode("in.(" + authors.joinToString(",") + ")")}",
+                "GET"
+            ))
+            (0 until profileRows.length()).associate { i ->
+                val item = profileRows.getJSONObject(i)
+                item.optString("id") to item
+            }
+        }
+        return raw.map { item ->
+            val authorId = item.optString("author_id")
+            val profile = profiles[authorId]
+            DiscussionRoomMessageRecord(
+                id = item.optString("id"),
+                authorId = authorId,
+                authorName = if (item.optString("author_type") == "alfred") "Alfred" else profile?.optString("display_name") ?: "Cinefilo",
+                authorUsername = profile?.optString("username") ?: "",
+                authorType = item.optString("author_type"),
+                stage = item.optInt("stage", 0).coerceIn(0, 4),
+                body = item.optString("body"),
+                createdAt = item.optString("created_at")
+            )
+        }
+    }
+
+    suspend fun sendDiscussionRoomMessage(
+        roomId: String,
+        body: String,
+        stage: Int,
+        fromAlfred: Boolean = false
+    ) {
+        val session = requireSession()
+        if (!isUuid(roomId)) throw IOException("Codice sala non valido.")
+        val text = body.trim()
+        if (text.isEmpty() || text.length > 2400) throw IOException("L'intervento deve contenere da 1 a 2.400 caratteri.")
+        val payload = JSONObject()
+            .put("room_id", roomId)
+            .put("author_id", session.userId)
+            .put("author_type", if (fromAlfred) "alfred" else "participant")
+            .put("stage", stage.coerceIn(0, 4))
+            .put("body", text)
+        request("/rest/v1/discussion_room_messages", "POST", payload, prefer = "return=minimal")
     }
 
     private fun profileFromJson(item: JSONObject) = CommunityProfileRecord(
