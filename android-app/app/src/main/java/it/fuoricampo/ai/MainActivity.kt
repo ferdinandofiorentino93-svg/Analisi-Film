@@ -439,7 +439,7 @@ private fun ChatScreen(
                     Modifier.weight(1f),
                     "A"
                 )
-                IconButton(onClick={clear;composerExpanded=true}){
+                IconButton(onClick={clear();composerExpanded=true}){
                     Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
                 }
             }
@@ -457,7 +457,7 @@ private fun ChatScreen(
                     )
                     Text("La conversazione",color=Ivory,style=MaterialTheme.typography.titleLarge)
                 }
-                IconButton(onClick=clear){
+                IconButton(onClick={clear();composerExpanded=true}){
                     Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
                 }
             }
