@@ -1,17 +1,79 @@
 package it.fuoricampo.ai
 
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import org.json.JSONArray
 import java.net.URLEncoder
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.time.LocalDate
 
 data class WebSource(val title: String, val url: String, val extract: String)
 
-class FilmResearch {
+class FilmResearch(cacheDirectory: File? = null) {
+    private val diskCacheDirectory = cacheDirectory?.let { File(it, "film-research").apply { mkdirs() } }
     private val posterCache = java.util.concurrent.ConcurrentHashMap<String, PosterAsset>()
+    private data class CachedPayload(val savedAt: Long, val body: String)
+
+    /**
+     * Cache for public catalogue responses. It never contains personal archive data
+     * and is stored in Android's disposable app cache directory.
+     */
+    private fun cacheFile(key: String): File? {
+        val directory = diskCacheDirectory ?: return null
+        if (!directory.exists() && !directory.mkdirs()) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        return File(directory, digest + ".cache")
+    }
+
+    private fun readCachedPayload(key: String): CachedPayload? {
+        val file = cacheFile(key) ?: return null
+        if (!file.isFile || file.length() > 2_500_000L) return null
+        return try {
+            file.bufferedReader(Charsets.UTF_8).use { reader ->
+                val savedAt = reader.readLine()?.toLongOrNull() ?: return null
+                val body = reader.readText()
+                if (body.length > 2_000_000) null else CachedPayload(savedAt, body)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeCachedPayload(key: String, body: String) {
+        if (body.isBlank() || body.length > 2_000_000) return
+        val file = cacheFile(key) ?: return
+        runCatching {
+            file.writeText(System.currentTimeMillis().toString() + "\n" + body, Charsets.UTF_8)
+        }
+    }
+
+    private fun cachedText(
+        key: String,
+        freshForMillis: Long,
+        allowStaleForMillis: Long,
+        loader: () -> String
+    ): String {
+        val cached = readCachedPayload(key)
+        val now = System.currentTimeMillis()
+        if (cached != null && now >= cached.savedAt && now - cached.savedAt <= freshForMillis) {
+            return cached.body
+        }
+        return try {
+            loader().also { writeCachedPayload(key, it) }
+        } catch (error: Exception) {
+            if (cached != null && now >= cached.savedAt && now - cached.savedAt <= allowStaleForMillis) {
+                cached.body
+            } else {
+                throw error
+            }
+        }
+    }
     private val posterClient = OkHttpClient.Builder()
         .callTimeout(7, TimeUnit.SECONDS)
         .connectTimeout(3, TimeUnit.SECONDS)
@@ -280,66 +342,70 @@ class FilmResearch {
             listOf(title, year.takeIf { it.isNotBlank() }, "film").filterNotNull().joinToString(" "),
             "UTF-8"
         )
-        val url = "https://api.openverse.org/v1/images/?q=$query&license_type=commercial&filter_dead=true&mature=false&page_size=8"
+        val url = "https://api.openverse.org/v1/images/?q=" + query + "&license_type=commercial&filter_dead=true&mature=false&page_size=8"
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "Alfred-Android/0.14 (openly licensed film artwork)")
+            .header("User-Agent", "Alfred-Android/0.13.6 (openly licensed film artwork)")
             .header("Accept", "application/json")
             .build()
 
-        return posterClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                if (response.code == 429) return@use null
-                throw java.io.IOException("Ricerca immagini con licenza aperta non riuscita (codice ${response.code}).")
-            }
-
-            val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                ?: return@use null
-            val wantedTokens = title.lowercase()
-                .split(Regex("[^\\p{L}\\p{N}]+"))
-                .filter { it.length >= 3 }
-            for (index in 0 until rows.length()) {
-                val row = rows.optJSONObject(index) ?: continue
-                val license = row.optString("license").lowercase()
-                // Explicit allow-list: exclude non-commercial and no-derivatives works.
-                if (license !in setOf("cc0", "pdm", "by", "by-sa")) continue
-
-                val tags = row.optJSONArray("tags")
-                val searchable = buildString {
-                    append(row.optString("title")).append(' ')
-                    if (tags != null) for (tagIndex in 0 until tags.length()) {
-                        append(tags.optJSONObject(tagIndex)?.optString("name").orEmpty()).append(' ')
-                    }
-                }.let(::normalizeTitle)
-                val matchedTokens = wantedTokens.count { searchable.contains(it) }
-                val minimumMatches = when {
-                    wantedTokens.isEmpty() -> 1
-                    wantedTokens.size == 1 -> 1
-                    else -> maxOf(2, kotlin.math.ceil(wantedTokens.size * 0.6).toInt())
+        val payload = cachedText(
+            key = "openverse-poster:" + normalizeTitle(title) + ":" + year.take(4),
+            freshForMillis = TimeUnit.DAYS.toMillis(30),
+            allowStaleForMillis = TimeUnit.DAYS.toMillis(90)
+        ) {
+            posterClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw java.io.IOException("Ricerca immagini con licenza aperta non riuscita (codice " + response.code + ").")
                 }
-                if (matchedTokens < minimumMatches) continue
-
-                val imageUrl = row.optString("thumbnail").ifBlank { row.optString("url") }
-                val sourceUrl = row.optString("foreign_landing_url")
-                val licenseUrl = row.optString("license_url")
-                if (imageUrl.isBlank() || sourceUrl.isBlank() || licenseUrl.isBlank()) continue
-
-                val creator = row.optString("creator").ifBlank { "Autore non indicato" }
-                val attribution = row.optString("attribution").ifBlank {
-                    "${row.optString("title").ifBlank { title }} · ${creator} · ${license.uppercase()}"
-                }
-                return@use PosterAsset(
-                    imageUrl = imageUrl,
-                    attribution = attribution,
-                    license = license,
-                    licenseUrl = licenseUrl,
-                    sourceUrl = sourceUrl
-                )
+                response.body?.string().orEmpty()
             }
-            null
         }
-    }
+        val rows = JSONObject(payload).optJSONArray("results") ?: return null
+        val wantedTokens = title.lowercase()
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 }
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val license = row.optString("license").lowercase()
+            // Explicit allow-list: exclude non-commercial and no-derivatives works.
+            if (license !in setOf("cc0", "pdm", "by", "by-sa")) continue
 
+            val tags = row.optJSONArray("tags")
+            val searchable = buildString {
+                append(row.optString("title")).append(' ')
+                if (tags != null) for (tagIndex in 0 until tags.length()) {
+                    append(tags.optJSONObject(tagIndex)?.optString("name").orEmpty()).append(' ')
+                }
+            }.let(::normalizeTitle)
+            val matchedTokens = wantedTokens.count { searchable.contains(it) }
+            val minimumMatches = when {
+                wantedTokens.isEmpty() -> 1
+                wantedTokens.size == 1 -> 1
+                else -> maxOf(2, kotlin.math.ceil(wantedTokens.size * 0.6).toInt())
+            }
+            if (matchedTokens < minimumMatches) continue
+
+            val imageUrl = row.optString("thumbnail").ifBlank { row.optString("url") }
+            val sourceUrl = row.optString("foreign_landing_url")
+            val licenseUrl = row.optString("license_url")
+            if (imageUrl.isBlank() || sourceUrl.isBlank() || licenseUrl.isBlank()) continue
+
+            val creator = row.optString("creator").ifBlank { "Autore non indicato" }
+            val artworkTitle = row.optString("title").ifBlank { title }
+            val attribution = row.optString("attribution").ifBlank {
+                artworkTitle + " · " + creator + " · " + license.uppercase()
+            }
+            return PosterAsset(
+                imageUrl = imageUrl,
+                attribution = attribution,
+                license = license,
+                licenseUrl = licenseUrl,
+                sourceUrl = sourceUrl
+            )
+        }
+        return null
+    }
     fun enrichFilm(result: FilmSearchResult): FilmSearchResult {
         val poster = posterForFilm(result.title, result.year) ?: return result
         return result.copy(
@@ -397,13 +463,13 @@ class FilmResearch {
             append("PREFIX wikibase: <http://wikiba.se/ontology#>\n")
             append("PREFIX schema: <http://schema.org/>\n")
             append("PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n")
-            append("SELECT ?film ?filmLabel (MIN(?releaseDate) AS ?releaseDate) ")
-            append("(SAMPLE(?runtime) AS ?runtime) ")
+            append("SELECT ?film ?filmLabel (MIN(?releaseDate) AS ?firstReleaseDate) ")
+            append("(SAMPLE(?runtime) AS ?sampleRuntime) ")
             append("(GROUP_CONCAT(DISTINCT ?genreLabel; SEPARATOR=\"; \" ) AS ?genres) ")
-            append("(SAMPLE(?countryLabel) AS ?country) ")
-            append("(SAMPLE(?directorLabel) AS ?director) ")
-            append("(SAMPLE(?description) AS ?description) ")
-            append("(SAMPLE(?sitelinks) AS ?sitelinks) WHERE {\n")
+            append("(SAMPLE(?countryLabel) AS ?sampleCountry) ")
+            append("(SAMPLE(?directorLabel) AS ?sampleDirector) ")
+            append("(SAMPLE(?description) AS ?sampleDescription) ")
+            append("(SAMPLE(?sitelinks) AS ?siteLinkCount) WHERE {\n")
             append("  ?film wdt:P31 wd:Q11424; wdt:P577 ?releaseDate.\n")
             append("  OPTIONAL { ?film wdt:P2047 ?runtime. }\n")
             append("  OPTIONAL { ?film wdt:P136 ?genre. }\n")
@@ -438,26 +504,33 @@ class FilmResearch {
             append("LIMIT 100")
         }
 
-        val encoded = URLEncoder.encode(query, "UTF-8")
         val request = Request.Builder()
-            .url("https://query.wikidata.org/sparql?query=$encoded&format=json")
-            .header("User-Agent", "Alfred-Android/0.14 (cinema discovery)")
+            .url("https://query-next.wikidata.org/sparql?format=json")
+            .post(FormBody.Builder().add("query", query).build())
+            .header("User-Agent", "Alfred-Android/0.13.6 (https://github.com/ferdinandofiorentino93-svg/Analisi-Film; cinema discovery)")
             .header("Accept", "application/sparql-results+json")
             .build()
 
-        val rows = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val message = when (response.code) {
-                    400 -> "La ricerca del catalogo cinematografico non ha accettato i filtri. Ho aggiornato il motore: riprova con criteri più ampi."
-                    429 -> "Il catalogo è momentaneamente occupato. Riprova tra poco."
-                    502, 503, 504 -> "Il catalogo cinematografico non risponde in questo momento. Riprova tra poco."
-                    else -> "Ricerca cinematografica non riuscita (codice ${response.code})."
+        val responseJson = cachedText(
+            key = "wikidata-recommendations:" + query,
+            freshForMillis = TimeUnit.HOURS.toMillis(12),
+            allowStaleForMillis = TimeUnit.DAYS.toMillis(7)
+        ) {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val message = when (response.code) {
+                        400 -> "La ricerca del catalogo cinematografico non ha accettato i filtri. Prova a semplificare i criteri."
+                        429 -> "Il catalogo è momentaneamente occupato. Riprova tra poco."
+                        502, 503, 504 -> "Il catalogo cinematografico non risponde in questo momento. Riprova tra poco."
+                        else -> "Ricerca cinematografica non riuscita (codice " + response.code + ")."
+                    }
+                    throw java.io.IOException(message)
                 }
-                throw java.io.IOException(message)
+                response.body?.string().orEmpty()
             }
-            JSONObject(response.body?.string().orEmpty())
-                .optJSONObject("results")?.optJSONArray("bindings") ?: JSONArray()
         }
+        val rows = JSONObject(responseJson)
+            .optJSONObject("results")?.optJSONArray("bindings") ?: JSONArray()
 
         val archiveGenreWeights = linkedMapOf<String, Double>()
         archive.forEach { film ->
@@ -482,16 +555,16 @@ class FilmResearch {
             val title = row.optJSONObject("filmLabel")?.optString("value").orEmpty().trim()
             if (title.isBlank() || normalizeTitle(title) in archivedTitles) return@mapNotNull null
 
-            val date = row.optJSONObject("releaseDate")?.optString("value").orEmpty()
+            val date = row.optJSONObject("firstReleaseDate")?.optString("value").orEmpty()
             val year = Regex("(?:18|19|20)\\d{2}").find(date)?.value.orEmpty()
             if (year.isBlank()) return@mapNotNull null
 
             val genres = row.optJSONObject("genres")?.optString("value").orEmpty()
                 .split(";").map { it.trim() }.filter { it.isNotBlank() }.distinct()
-            val country = row.optJSONObject("country")?.optString("value").orEmpty()
-            val director = row.optJSONObject("director")?.optString("value").orEmpty()
-            val overview = row.optJSONObject("description")?.optString("value").orEmpty()
-            val sitelinks = row.optJSONObject("sitelinks")?.optString("value")?.toDoubleOrNull() ?: 0.0
+            val country = row.optJSONObject("sampleCountry")?.optString("value").orEmpty()
+            val director = row.optJSONObject("sampleDirector")?.optString("value").orEmpty()
+            val overview = row.optJSONObject("sampleDescription")?.optString("value").orEmpty()
+            val sitelinks = row.optJSONObject("siteLinkCount")?.optString("value")?.toDoubleOrNull() ?: 0.0
 
             val archiveMatches = genres.sumOf { archiveGenreWeights[it.lowercase()] ?: 0.0 }
             val explicitGenre = filters.genre != "any" && genres.any { genre ->
