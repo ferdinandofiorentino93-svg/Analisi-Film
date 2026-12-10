@@ -1,5 +1,12 @@
 # Alfred — Android
 
+## Versione 0.13.0
+- Nuova sezione **Prossimamente** dalla Home: uscite cinematografiche italiane previste nei quattro mesi successivi.
+- Consigli ordinati in base ai generi dei film presenti nell'Archivio; le valutazioni più alte contribuiscono maggiormente al profilo dei gusti.
+- Locandine, sinossi, generi, data italiana e collegamento alla scheda TMDB; i film già presenti nell'Archivio vengono esclusi dai suggerimenti.
+- Aggiunto nella Conversazione un selettore per iniziare direttamente una discussione su qualsiasi film dell'Archivio.
+- Le discussioni dedicate continuano a usare parere personale, appunti e annotazioni del Taccuino come contesto.
+
 ## Versione 0.12.1
 - Salvataggio del token TMDB reso sincrono e verificato rileggendo il valore dalle preferenze locali.
 - Messaggio esplicito nella schermata Impostazioni: token salvato, modificato ma non salvato, oppure errore di salvataggio.
