@@ -97,6 +97,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var tab by remember{mutableIntStateOf(0)}
     var token by remember{mutableStateOf(vm.tmdbToken())}
     var showSettings by remember{mutableStateOf(false)}
+    var showUpcoming by remember{mutableStateOf(false)}
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
     var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
@@ -192,6 +193,13 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
                         onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
                     )
+                    showUpcoming->UpcomingRecommendationsScreen(
+                        state,
+                        onRefresh={vm.loadUpcomingRecommendations(forceRefresh=true)},
+                        onBack={showUpcoming=false},
+                        onOpenSettings={showUpcoming=false;showSettings=true},
+                        modifier=Modifier.fillMaxSize()
+                    )
                     tab==0->HomeScreen(
                         state,
                         onLoadDailyPoster={title,year->vm.findDailyFilmPoster(title,year)},
@@ -200,6 +208,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onOpenDialogue={prompt->input=prompt;dialogueMode="free";tab=3},
                         onOpenCourse={tab=4},
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
+                        onOpenUpcoming={showUpcoming=true;vm.loadUpcomingRecommendations(forceRefresh=true)},
                         onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";tab=3},
                         onResumeDialogue={dialogueMode="free";tab=3},
                         modifier=Modifier.fillMaxSize()
@@ -214,7 +223,12 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     )
                     tab==2->ViewingNotesScreen(state,onSave={filmId,note->vm.saveFilmNote(filmId,note)},onDelete={filmId,noteId->vm.deleteFilmNote(filmId,noteId)},Modifier.fillMaxSize())
                     tab==3->if(dialogueMode=="free"){
-                        ChatScreen(state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},Modifier.fillMaxSize())
+                        ChatScreen(
+                            state,input,{input=it},{vm.send(input);input=""},{vm.clearChat()},
+                            films=state.films,
+                            onStartFilmDiscussion={filmId->discussionFilmId=filmId;dialogueMode="film"},
+                            modifier=Modifier.fillMaxSize()
+                        )
                     }else{
                         DiscussionScreen(state,discussionFilmId,{discussionFilmId=it},onSend={id,q->vm.discussFilm(id,q)},Modifier.fillMaxSize())
                     }
@@ -319,8 +333,18 @@ private fun CinemaBackdrop(modifier:Modifier=Modifier){
 }
 
 @Composable
-private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->Unit,clear:()->Unit,modifier:Modifier){
+private fun ChatScreen(
+    s:AiUiState,
+    input:String,
+    onInput:(String)->Unit,
+    send:()->Unit,
+    clear:()->Unit,
+    films:List<FilmEntry>,
+    onStartFilmDiscussion:(String)->Unit,
+    modifier:Modifier
+){
     val uriHandler=LocalUriHandler.current
+    var archiveMenuOpen by remember{mutableStateOf(false)}
     Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=9.dp)){
         Row(
             Modifier.fillMaxWidth().padding(bottom=6.dp),
@@ -337,6 +361,30 @@ private fun ChatScreen(s:AiUiState,input:String,onInput:(String)->Unit,send:()->
             IconButton(onClick=clear){
                 Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
             }
+        }
+        if(films.isNotEmpty()){
+            Box{
+                OutlinedButton(onClick={archiveMenuOpen=true},modifier=Modifier.fillMaxWidth()){
+                    Icon(Icons.Default.Movie,contentDescription=null,tint=Copper)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Inizia una conversazione su un film dell'Archivio",modifier=Modifier.weight(1f),maxLines=2)
+                    Text("⌄",color=Copper)
+                }
+                DropdownMenu(expanded=archiveMenuOpen,onDismissRequest={archiveMenuOpen=false}){
+                    films.forEach{film->
+                        DropdownMenuItem(
+                            text={Text(if(film.year.isBlank())film.title else "${film.title} (${film.year})")},
+                            onClick={archiveMenuOpen=false;onStartFilmDiscussion(film.id)}
+                        )
+                    }
+                }
+            }
+        }else{
+            Text(
+                "Aggiungi un film all'Archivio per iniziare una conversazione dedicata alla tua visione.",
+                color=Muted,
+                style=MaterialTheme.typography.bodySmall
+            )
         }
         if(!s.ready)Card(
             colors=CardDefaults.cardColors(containerColor=CardBg),
