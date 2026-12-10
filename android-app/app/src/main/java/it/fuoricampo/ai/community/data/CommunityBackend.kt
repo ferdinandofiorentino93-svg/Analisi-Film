@@ -428,16 +428,37 @@ object CommunityBackend {
 
     private fun sessionFromJson(item: JSONObject): CommunityUserSession {
         val user = item.optJSONObject("user") ?: item
+        val accessToken = item.optString("access_token")
+        // Persisted sessions use "user_id"; Supabase Auth responses use user.id.
+        // Accept both, and recover the authoritative subject from the signed JWT as a final fallback.
+        val userId = user.optString("id").takeIf { it.isNotBlank() }
+            ?: item.optString("user_id").takeIf { it.isNotBlank() }
+            ?: jwtSubject(accessToken)
+            ?: ""
         val now = System.currentTimeMillis() / 1000
         val expiresAt = item.optLong("expires_at", now + item.optLong("expires_in", 3600))
+        if (!isUuid(userId)) {
+            throw IOException("La sessione Community non contiene un identificativo utente valido. Esci e accedi di nuovo.")
+        }
         return CommunityUserSession(
-            userId = user.optString("id"),
-            email = user.optString("email"),
-            accessToken = item.optString("access_token"),
+            userId = userId,
+            email = user.optString("email").ifBlank { item.optString("email") },
+            accessToken = accessToken,
             refreshToken = item.optString("refresh_token"),
             expiresAt = expiresAt
         )
     }
+
+    private fun jwtSubject(token: String): String? = runCatching {
+        val payload = token.split('.').getOrNull(1) ?: return null
+        val bytes = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        JSONObject(String(bytes, Charsets.UTF_8)).optString("sub").takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    private fun isUuid(value: String): Boolean = runCatching {
+        java.util.UUID.fromString(value)
+        value.length == 36
+    }.getOrDefault(false)
 
     private fun sessionToJson(session: CommunityUserSession) = JSONObject()
         .put("user_id", session.userId)
@@ -448,6 +469,10 @@ object CommunityBackend {
 
     private fun requireSession(): CommunityUserSession {
         val session = currentSession() ?: throw IOException("Accedi alla Community per continuare.")
+        if (!isUuid(session.userId)) {
+            sessionState.value = null
+            throw IOException("La sessione Community è incompleta. Esci e accedi nuovamente.")
+        }
         return session
     }
 
