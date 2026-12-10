@@ -499,7 +499,7 @@ L'organizzatore apre la fase successiva quando il gruppo ha avuto il tempo di di
 
 ### Tabelle e accesso
 - `watch_together_sessions`: film, durata, pausa, organizzatore, stato, timestamp di avvio e fase corrente.
-- `watch_together_participants`: partecipanti e parere iniziale.
+- `watch_together_participants`: partecipanti, data di ingresso e campo predisposto per il parere iniziale (la conversazione pubblica della prima release usa i messaggi della fase 1).
 - `watch_together_messages`: interventi e spunti di Alfred.
 - RLS attiva su tutte le tabelle; i messaggi sono leggibili solo dai membri della stanza. Un messaggio marcato come Alfred può essere inserito soltanto dall'organizzatore; le transizioni di fase e la chiusura sono riservate all'organizzatore.
 - Le sessioni aperte sono elencate nella Community; non sono richieste notifiche push.
