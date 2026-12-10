@@ -48,11 +48,7 @@ data class AiUiState(
     val dailyPosterLicenseUrl:String="",
     val dailyPosterSourceUrl:String="",
     val cinemaCity:String="",
-    val cinemaReminders:List<CinemaReminder> = emptyList(),
-    val cinemaLoading:Boolean=false,
-    val cinemaFilms:List<CinemaFilmInSala> = emptyList(),
-    val cinemaSources:List<String> = emptyList(),
-    val cinemaWarnings:List<String> = emptyList()
+    val cinemaReminders:List<CinemaReminder> = emptyList()
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
@@ -66,7 +62,6 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private var filmConversation:Conversation?=null
     private var filmConversationFilmId:String?=null
     private val research=FilmResearch(app.cacheDir)
-    private val cinemaRepository=CinemaProgrammingRepository(app)
     private val cinemaReminderScheduler=CinemaReminderScheduler(app)
 
     private val modelDirectory:File
@@ -344,108 +339,6 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val clean=value.trim().take(80)
         prefs.edit().putString("cinema_city",clean).apply()
         _ui.update{it.copy(cinemaCity=clean)}
-    }
-
-    fun findCinemaWeek(city: String) {
-        val clean = city.trim().take(80)
-        if (clean.isBlank()) {
-            _ui.update { it.copy(cinemaLoading = false, cinemaWarnings = listOf("Inserisci una città.")) }
-            return
-        }
-        setCinemaCity(clean)
-        if (!_ui.value.online) {
-            _ui.update { it.copy(cinemaLoading = false, cinemaWarnings = listOf("Attiva la connessione Internet per consultare le programmazioni.")) }
-            return
-        }
-        if (_ui.value.cinemaLoading) return
-        _ui.update { it.copy(cinemaLoading = true, cinemaFilms = emptyList(), cinemaWarnings = emptyList(), cinemaSources = emptyList()) }
-        val archiveSnapshot = _ui.value.films.toList()
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val result = cinemaRepository.searchWeekly(clean, 7)
-                val missingGenreTitles = result.films.filter { it.genres.isEmpty() }.map { it.title }.take(16)
-                val wikidataGenres = if (missingGenreTitles.isNotEmpty()) {
-                    runCatching { research.genresForCinemaTitles(missingGenreTitles) }.getOrDefault(emptyMap())
-                } else emptyMap()
-
-                val genreWeights = linkedMapOf<String, Double>()
-                archiveSnapshot.forEach { film ->
-                    val weight = when (film.rating) {
-                        5 -> 2.5
-                        4 -> 2.0
-                        3 -> 1.0
-                        2 -> 0.5
-                        1 -> 0.25
-                        else -> 0.8
-                    }
-                    film.genres.split(Regex("[,;/·]"))
-                        .map { canonicalCinemaGenre(it) }
-                        .filter { it.isNotBlank() }
-                        .forEach { key -> genreWeights[key] = (genreWeights[key] ?: 0.0) + weight }
-                }
-
-                val ranked = result.films.map { film ->
-                    val genres = film.genres.ifEmpty { wikidataGenres[film.title].orEmpty() }
-                    val canonical = genres.map { canonicalCinemaGenre(it) }.filter { it.isNotBlank() }.distinct()
-                    val matched = canonical.filter { it in genreWeights }
-                    val score = matched.sumOf { genreWeights[it] ?: 0.0 }
-                    val reason = when {
-                        matched.isNotEmpty() -> "In linea con i generi che hai apprezzato: " +
-                            matched.joinToString(", ") { it.replace('_', ' ') } + "."
-                        genres.isNotEmpty() -> "Una proposta in sala per ampliare il tuo percorso: " +
-                            genres.take(3).joinToString(", ") + "."
-                        else -> "Genere non presente nei dati disponibili: proposta di scoperta, senza attribuire un'affinità non verificata."
-                    }
-                    film.copy(genres = genres, recommendationScore = score, recommendationReason = reason)
-                }.sortedWith(
-                    compareByDescending<CinemaFilmInSala> { it.recommendationScore }
-                        .thenBy { it.nextShowtime?.startsAtMillis ?: Long.MAX_VALUE }
-                )
-
-                main {
-                    _ui.update {
-                        it.copy(
-                            cinemaLoading = false,
-                            cinemaFilms = ranked,
-                            cinemaSources = result.sources,
-                            cinemaWarnings = result.warnings
-                        )
-                    }
-                }
-            } catch (e: Exception) {
-                main {
-                    _ui.update {
-                        it.copy(
-                            cinemaLoading = false,
-                            cinemaFilms = emptyList(),
-                            cinemaWarnings = listOf(e.message ?: "Non riesco a recuperare la programmazione cinematografica.")
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun canonicalCinemaGenre(raw: String): String {
-        val value = raw.lowercase().trim()
-        return when {
-            value.contains("drama") || value.contains("dramm") -> "drama"
-            value.contains("comedy") || value.contains("commedi") -> "comedy"
-            value.contains("thriller") -> "thriller"
-            value.contains("crime") || value.contains("polizies") || value.contains("gangster") -> "crime"
-            value.contains("science fiction") || value.contains("fantascienza") || value.contains("sci-fi") -> "science_fiction"
-            value.contains("horror") -> "horror"
-            value.contains("romance") || value.contains("romantic") -> "romance"
-            value.contains("adventure") || value.contains("avventura") -> "adventure"
-            value.contains("action") || value.contains("azione") -> "action"
-            value.contains("animation") || value.contains("animazion") -> "animation"
-            value.contains("documentary") || value.contains("documentari") -> "documentary"
-            value.contains("mystery") || value.contains("mister") || value.contains("giallo") -> "mystery"
-            value.contains("historical") || value.contains("storico") -> "historical"
-            value.contains("fantasy") -> "fantasy"
-            value.contains("western") -> "western"
-            else -> value.replace(Regex("[^a-z0-9]+"), "_").trim('_')
-        }
     }
 
     fun saveCinemaReminder(reminder:CinemaReminder){
