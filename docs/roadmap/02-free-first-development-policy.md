@@ -119,6 +119,9 @@ Mantenere un inventario delle dipendenze esterne con funzione, licenza, limiti g
 - mantenere il modello AI locale senza fallback cloud.
 
 ### Fase 1 — Community Foundation essenziale
+- dominio Android indipendente dal backend già predisposto: modelli e repository contracts per account, profili, interessi, feed e notifiche in-app;
+- il primo strato non aggiunge SDK cloud né credenziali e non modifica il ViewModel personale;
+- verificare Supabase Free e i suoi limiti prima di creare il progetto Alfred;
 - verificare Supabase Free e i suoi limiti prima di creare il progetto;
 - integrare il backend separato solo dopo conferma del costo nullo;
 - account, profilo, interessi e RLS;
