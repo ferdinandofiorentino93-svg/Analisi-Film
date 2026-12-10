@@ -507,6 +507,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         executor.execute{
             try{
                 val result=activateModelFile(selected.first,selected.second)
+                val activated4b=result.label.startsWith("Qwen3 4B")
+                prefs.edit().putString("preferred_model",if(activated4b)"qwen3_4b" else "qwen3_1.7b").apply()
                 main{
                     _ui.update{it.copy(
                         ready=true,downloading=false,progress=100,
@@ -514,14 +516,16 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             "Alfred è al vostro servizio · ${result.label} · ${result.backend}"
                         else result.warning,
                         error=null,modelName=result.label,
-                        canUpgradeModel=result.label!="Qwen3 1.7B INT4",
-                        hasModelFile=true
+                        canUpgradeModel=!activated4b,
+                        hasModelFile=hasAdvancedModel()||hasLegacyModel(),
+                        hasExperimentalModel=hasExperimentalModel()
                     )}
                 }
             }catch(e:Exception){
                 main{_ui.update{it.copy(
                     downloading=false,error=e.message,status="Errore caricamento modello",
-                    hasModelFile=preferredModel()!=null
+                    hasModelFile=hasAdvancedModel()||hasLegacyModel(),
+                    hasExperimentalModel=hasExperimentalModel()
                 )}}
             }
         }
