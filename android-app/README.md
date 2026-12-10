@@ -1,5 +1,14 @@
 # Alfred — Android
 
+## Versione 0.13.6
+- Rimossa l'integrazione con il catalogo cinematografico precedente e cancellata dalle preferenze locali la vecchia credenziale, se presente.
+- Sostituito il motore dei consigli con una ricerca aperta su Wikidata: genere, periodo, durata, provenienza e affinità con i gusti annotati nell'Archivio.
+- Corretta la costruzione delle query dei consigli: non vengono più inviati i parametri del vecchio endpoint che provocava la risposta HTTP 400.
+- Introdotta la ricerca di immagini in Openverse con filtro per riutilizzo commerciale e verifica di una lista ammessa di licenze; fonte e licenza sono mostrate quando un'immagine viene utilizzata.
+- Se non viene trovata un'immagine idonea, Alfred genera una copertina tipografica originale con titolo e anno: non viene mostrata una locandina non autorizzata.
+- Rimossa la sezione delle uscite italiane future, perché non è disponibile una fonte di programmazione affidabile sostitutiva.
+- La ricerca streaming apre direttamente JustWatch Italia senza passare da un catalogo intermedio.
+
 ## Versione 0.13.5
 - Integrato **Gemma 4 E2B IT** nel formato LiteRT-LM standard (gemma-4-E2B-it.litertlm, circa 2,59 GB).
 - Gemma viene eseguito esclusivamente su CPU tramite LiteRT-LM/XNNPACK sul Galaxy A35; la variante GPU specializzata non viene usata.
@@ -14,7 +23,7 @@
 - Per il download sperimentale vengono richiesti almeno 3,2 GB liberi per file e cache.
 - Aggiunta la funzione **Consigliami un film**: selezione per genere, periodo, durata, provenienza, atmosfera e profilo della selezione.
 - I consigli utilizzano la cineteca per assegnare più peso ai generi dei film apprezzati, escludono i titoli già archiviati e spiegano il motivo della proposta.
-- Sistemata la ricerca TMDB con una sola implementazione dei filtri e la visualizzazione corretta del numero di risultati.
+- Sistemata la ricerca del catalogo film e la visualizzazione dei risultati dei consigli.
 
 ## Versione 0.13.3
 - Aggiunta modalità lettura nella Conversazione: intestazione e selettore Archivio compatti, area messaggi più ampia e compositore ridotto a una barra espandibile.
@@ -37,20 +46,17 @@
 - Spostata la serializzazione di Archivio e cronologia su un esecutore in background; cronologia attiva limitata a 60 messaggi.
 
 ## Versione 0.13.0
-- Nuova sezione **Prossimamente** dalla Home: uscite cinematografiche italiane previste nei quattro mesi successivi.
-- Consigli ordinati in base ai generi dei film presenti nell'Archivio; le valutazioni più alte contribuiscono maggiormente al profilo dei gusti.
-- Locandine, sinossi, generi, data italiana e collegamento alla scheda TMDB; i film già presenti nell'Archivio vengono esclusi dai suggerimenti.
+- Introdotta la prima versione della selezione personalizzata di film, poi sostituita nella versione 0.13.6 dal catalogo aperto Wikidata.
 - Aggiunto nella Conversazione un selettore per iniziare direttamente una discussione su qualsiasi film dell'Archivio.
 - Le discussioni dedicate continuano a usare parere personale, appunti e annotazioni del Taccuino come contesto.
 
 ## Versione 0.12.1
-- Salvataggio del token TMDB reso sincrono e verificato rileggendo il valore dalle preferenze locali.
-- Messaggio esplicito nella schermata Impostazioni: token salvato, modificato ma non salvato, oppure errore di salvataggio.
+- Migliorata la persistenza locale delle preferenze di ricerca online e la conferma del loro salvataggio.
 - Corretto il passaggio dell'immagine della locandina al componente Compose per superare la compilazione Kotlin.
 
 ## Versione 0.12.0
 - Barre di stato e navigazione Android gestite con aree di sicurezza esplicite: la testata e la barra delle sei sezioni non vengono più coperte dai controlli di sistema.
-- Locandina del film del giorno recuperata da TMDB quando è salvato l'API Read Access Token; in assenza di token resta una copertina grafica di riserva.
+- Aggiunto il recupero online della locandina del film del giorno, con copertina grafica di riserva quando l'immagine non è disponibile.
 - Rotazione editoriale del film del giorno con un regista diverso per ogni titolo del ciclo corrente.
 - Raffinamento della palette noir, delle gerarchie tipografiche e dei dettagli delle superfici.
 
@@ -88,12 +94,12 @@ La famiglia Qwen3 supporta la modalità thinking; LiteRT-LM permette di configur
 ## Funzioni
 
 - **Chat locale:** conversazione con Alfred e cronologia locale.
-- **Cineteca:** ricerca online del film prima dell'inserimento. Se è configurato un TMDB Read Access Token, Alfred recupera titolo, anno, sinossi, regia, generi, paese e locandina. Senza token usa Wikidata e Wikipedia italiana/inglese.
+- **Cineteca:** ricerca online tramite Wikidata e Wikipedia italiana/inglese per titolo, anno, descrizione, regia, generi e provenienza quando i dati sono presenti. L'immagine viene cercata separatamente in Openverse e viene mostrata solo se i metadati indicano una licenza ammessa per uso commerciale; altrimenti viene usata una copertina tipografica Alfred.
 - **Inserimento tra i visti:** il film viene registrato soltanto quando l'utente seleziona il risultato corretto. Il parere personale resta vuoto e viene aggiunto successivamente, a scelta dell'utente.
 - **Taccuino di visione:** annotazioni durante la proiezione con timecode, categoria e testo libero, collegate al film.
 - **Discussione con Alfred:** usa anche le annotazioni timecode del taccuino per avviare il confronto.
 - **Scuola di cinema:** lezioni strutturate, glossario, esercizi e verifiche.
-- **Dove vedere un film:** provider italiani tramite TMDB quando è configurato il token, oppure collegamento alla ricerca JustWatch Italia.
+- **Dove vedere un film:** collegamento diretto alla ricerca JustWatch Italia.
 
 ## Dispositivo target
 
@@ -107,9 +113,11 @@ Aprire la cartella `android-app` in Android Studio con JDK 17 e Android SDK 36. 
 
 La versione 0.6 mantiene l'identificativo dell'app Alfred (`it.fuoricampo.alfred`) e la chiave debug stabile configurata nella workflow GitHub Actions. Può essere installata come aggiornamento della versione precedente. Non disinstallare l'app: così restano disponibili archivio, appunti, cronologia e modello 0.6B. Il nuovo 1.7B si scarica separatamente dalle Impostazioni.
 
-## TMDB e ricerca
+## Cataloghi aperti e immagini
 
-Il token TMDB è facoltativo e va inserito nelle Impostazioni. Con il token Alfred può recuperare dati strutturati e crediti del film. Senza token usa Wikidata e Wikipedia come fonti alternative; alcuni campi potrebbero non essere disponibili o richiedere verifica. I dati recuperati mostrano sempre un collegamento alla fonte.
+Alfred usa Wikidata e Wikipedia per le informazioni cinematografiche. La copertura dei metadati non è uniforme: genere, durata, regia o provenienza possono mancare per alcuni titoli. I consigli personalizzati lavorano sui dati effettivamente disponibili e non inventano i campi assenti.
+
+Per le immagini, Alfred interroga Openverse con il filtro di riutilizzo commerciale e accetta soltanto immagini marcate CC0, Public Domain Mark, CC BY o CC BY-SA. La schermata mostra attribuzione, fonte e licenza. I metadati delle licenze forniti dai cataloghi non costituiscono una garanzia legale: prima di un rilascio commerciale occorre verificare il singolo file e rispettare le condizioni della licenza. In assenza di un'immagine adatta viene mostrata una copertina tipografica originale di Alfred.
 
 ## Limiti noti
 
