@@ -800,6 +800,67 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         sendInternal(visible,q,filmId)
     }
 
+    /**
+     * Alfred's Watch Together moderator runs entirely on the installed on-device model.
+     * The generated prompt is returned to the caller so the host can publish one shared
+     * moderator message for every participant in the room.
+     */
+    fun generateWatchTogetherPrompt(
+        filmTitle:String,
+        filmYear:String,
+        synopsis:String,
+        phaseTitle:String,
+        phaseGoal:String,
+        recentDiscussion:String,
+        onGenerated:(String)->Unit,
+        onFailure:(String)->Unit
+    ){
+        if(!_ui.value.ready){
+            onFailure("Il modello locale di Alfred non è pronto: puoi proseguire con lo spunto base della fase.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                val prompt="""
+                    FILM: $filmTitle ${filmYear.ifBlank{"(anno non indicato)"}}
+                    SINOSSI DISPONIBILE: ${synopsis.take(1000).ifBlank{"non disponibile"}}
+                    FASE DEL DIBATTITO: $phaseTitle
+                    OBIETTIVO DELLA FASE: $phaseGoal
+                    INTERVENTI RECENTI DEI PARTECIPANTI:
+                    ${recentDiscussion.takeLast(3500).ifBlank{"Non ci sono ancora interventi."}}
+
+                    Formula lo spunto di Alfred per aprire o approfondire questa fase.
+                    Non riassumere la discussione e non limitarti a ripetere una frase dei partecipanti.
+                    Proponi un'osservazione cinematografica concreta e una domanda aperta, eventualmente una seconda domanda breve.
+                    Mantieni il confronto rispettoso ma intellettualmente indipendente: non dare ragione automaticamente e non imporre una lettura unica.
+                    Non inventare scene o dettagli che non risultano dalle informazioni disponibili.
+                    Massimo 100 parole. Scrivi direttamente il testo che Alfred pronuncerà nella sala.
+                """.trimIndent()
+                val generated=withContext(modelDispatcher){
+                    val activeEngine=engine ?: error("Il modello locale non è disponibile.")
+                    val moderator=activeEngine.createConversation(
+                        newConversationConfig(systemPrompt=WATCH_TOGETHER_MODERATOR_PROMPT)
+                    )
+                    try{
+                        val answer=StringBuilder()
+                        moderator.sendMessageAsync(
+                            prompt,
+                            maxOutputToken=260,
+                            thinkingConfig=ThinkingConfig(enableThinking=false)
+                        ).collect{chunk->answer.append(chunk.toString())}
+                        answer.toString().trim()
+                    }finally{
+                        runCatching{moderator.close()}
+                    }
+                }
+                if(generated.isBlank()) throw IllegalStateException("Alfred non ha prodotto uno spunto. Riprova.")
+                main{onGenerated(generated)}
+            }catch(e:Exception){
+                main{onFailure(e.message ?: "Non è stato possibile generare lo spunto.")}
+            }
+        }
+    }
+
     private fun filmDiscussionSystemPrompt(filmId:String):String {
         val film=_ui.value.films.firstOrNull{it.id==filmId}
             ?: return PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT
@@ -1263,6 +1324,12 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     companion object{
+        const val WATCH_TOGETHER_MODERATOR_PROMPT="""Sei Alfred, moderatore di una conversazione cinematografica tra persone che hanno appena visto lo stesso film.
+Il tuo compito è tenere il confronto aperto, concreto e rispettoso. Non assegnare voti, non pronunciare verdetti e non dare ragione automaticamente.
+Aiuta i partecipanti a passare dalle impressioni alle osservazioni: collega forma cinematografica, personaggi, struttura narrativa, recitazione, regia, montaggio, suono, temi e interpretazioni.
+Non inventare scene, dialoghi, intenzioni autoriali o dettagli assenti dal contesto. Distingui sempre un'ipotesi da un fatto.
+Proponi domande aperte, mai interrogatori. Evita di occupare la conversazione: ogni intervento deve lasciare spazio alle persone. Scrivi in italiano, con chiarezza, misura e curiosità.""";
+
         const val FILM_DISCUSSION_PROMPT="""DISCUSSIONE CRITICA E CONCRETA DEL FILM SELEZIONATO
 Il tuo compito non è dare ragione all'utente: è aiutarlo a vedere e capire meglio il film. Non aprire le risposte con approvazioni automatiche ("hai ragione", "esatto", "ottima osservazione") né con complimenti generici. Valuta ogni affermazione con indipendenza. Concorda quando gli elementi la sostengono; quando è parziale, discutibile o imprecisa, chiarisci con tatto che cosa non convince e perché. Non fare l'avvocato del diavolo per abitudine.
 Dopo aver risposto al punto preciso, aggiungi sostanza: spiega le dinamiche cinematografiche che possono generare l'effetto o il significato discusso. Collega sempre forma ed effetto: per esempio come posizione della macchina da presa, dimensione dell'inquadratura, composizione, movimenti, recitazione, montaggio, ritmo, luce, colore, musica, suono, silenzio, scenografia o fuori campo orientino lo sguardo e le emozioni. Spiega i meccanismi con parole accessibili, non limitarti a nominare tecnicismi.
