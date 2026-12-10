@@ -1513,7 +1513,13 @@ private fun SettingsScreen(
     var tokenSaveMessage by remember{mutableStateOf<String?>(null)}
     var tokenSaveSucceeded by remember{mutableStateOf(false)}
 
-    Column(modifier.fillMaxSize().padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start=18.dp, top=18.dp, end=18.dp, bottom=30.dp),
+        verticalArrangement=Arrangement.spacedBy(14.dp)
+    ){
         Row(verticalAlignment=Alignment.CenterVertically){
             NoirPageHeader(
                 "SISTEMA / CONFIGURAZIONE",
