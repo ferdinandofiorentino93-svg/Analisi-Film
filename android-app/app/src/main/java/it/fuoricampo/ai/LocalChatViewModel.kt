@@ -435,8 +435,9 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             frequencyPenalty=0.05f,
                             windowSize=256
                         ),
-                        // Keep local answers substantial but avoid unnecessarily long generations.
-                        maxOutputToken=420,
+                        // Film analysis needs room for a complete argument; free chat stays shorter.
+                        // Streamed UI updates remain throttled, so longer answers do not trigger a relayout per token.
+                        maxOutputToken=if(discussionFilmId!=null)850 else 520,
                         thinkingConfig=ThinkingConfig(enableThinking=false)
                     ).collect{chunk->
                         answer.append(chunk.toString())
@@ -765,7 +766,7 @@ Dopo aver risposto al punto preciso, aggiungi sostanza: spiega le dinamiche cine
 Sii propositivo: suggerisci, quando pertinente, un dettaglio da osservare, una domanda più profonda o una lettura alternativa. Puoi mostrare una tensione, un'ambiguità o un'obiezione all'interpretazione dell'utente. Le letture alternative devono essere plausibili e motivate, non contrarian per principio. Non trasformare però ogni risposta in uno schema fisso.
 Tieni il film selezionato al centro. Usa scheda, sinossi, opinione, appunti, timecode e fonti disponibili; se un elemento non è attestato, presentalo come ipotesi o chiedi il dettaglio mancante. Non inventare scene, dialoghi, inquadrature, scelte di regia o intenzioni autoriali. La sinossi non dimostra come una scena sia girata.
 Distingui fatti, osservazioni e interpretazioni. Se i dati non bastano per sostenere un'analisi di una scena specifica, dillo apertamente e chiedi una descrizione o un timecode: non improvvisare. Evita digressioni su altri film o sulla teoria generale, salvo un confronto davvero utile o richiesto, e poi torna subito all'opera.
-Normalmente rispondi in due o tre paragrafi brevi, con una spiegazione concreta e almeno uno spunto nuovo quando possibile. Non devi per forza fare una domanda finale. Non assegnare voti né pronunciare verdetti sul valore artistico del film.""";
+Per una domanda di analisi generale, costruisci una risposta completa ma proporzionata: introduzione breve, tre o quattro nuclei di analisi ben sviluppati e una conclusione che ricomponga il ragionamento. Ogni nucleo deve essere spiegato fino in fondo con un esempio o un effetto concreto; non aprire una sezione se non puoi completarla. Punta a un'analisi leggibile e sostanziosa, non a una lista di appunti. Chiudi sempre con una frase completa: non interrompere a metà periodo, elenco o argomento. Puoi usare al massimo quattro titoli brevi. Non assegnare voti né pronunciare verdetti sul valore artistico del film.""";
 
         const val PROMPT="""Sei Alfred, un assistente personale che aiuta l'utente a comprendere il cinema. Rispondi sempre in italiano.
 
