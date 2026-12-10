@@ -6,6 +6,14 @@
 
 Alfred segue un approccio **Free-First**: AI locale, dati personali sul dispositivo, servizi online aperti e Community facoltativa. Nessuna API a pagamento o upgrade automatico. Le funzioni online rispettano i limiti dei piani gratuiti e prevedono cache e modalità degradata.
 
+## Versione 0.13.8
+- Aggiunti in Home gli accessi a **Film in sala** e **Community**.
+- La sezione Film in sala permette di impostare la città e aprire il palinsesto locale di ComingSoon; non importa automaticamente i dati del sito.
+- È possibile salvare una proiezione inserendo film, cinema, giorno e ora, e programmare una notifica Android locale 15, 30, 60 o 120 minuti prima.
+- I promemoria sono conservati sul dispositivo e riprogrammati dopo il riavvio. Non richiedono FCM, account o un server push; Android può ritardare gli allarmi in base alle proprie regole di risparmio energetico.
+- La schermata Community è ora raggiungibile da Home e mostra l'architettura prevista e lo stato del collegamento. Autenticazione, profili e feed condiviso non sono ancora attivi: manca il backend Alfred dedicato.
+- La raccomandazione automatica dei soli film effettivamente in programmazione resta sospesa in attesa di un feed con licenza compatibile con distribuzione commerciale. L'app non usa API private non documentate né servizi gratuiti limitati all'uso non commerciale.
+
 ## Versione 0.13.7
 - Migrata la ricerca dei consigli al nuovo endpoint Wikidata Query Service v2 tramite POST.
 - Alleggerita la query: recupera prima una lista limitata di identificativi e date, poi arricchisce soltanto i film selezionati tramite l'API entità di Wikidata.
