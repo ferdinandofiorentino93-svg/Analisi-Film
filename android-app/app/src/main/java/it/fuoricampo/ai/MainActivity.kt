@@ -1791,7 +1791,7 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
             }
         }
         Text(
-            "Nota: la disponibilità dei cataloghi cambia nel tempo. Con un token TMDB salvato nelle Impostazioni Alfred mostra i provider rilevati per l'Italia; senza token apre la ricerca aggiornata su JustWatch.",
+            "La disponibilità dei cataloghi cambia nel tempo. Alfred apre la ricerca aggiornata su JustWatch Italia per verificare le piattaforme.",
             color=Muted,style=MaterialTheme.typography.bodySmall
         )
     }
