@@ -177,7 +177,6 @@ Interfacce di dominio iniziali:
 - `InterestRepository`: lettura e aggiornamento delle preferenze;
 - `CommunityFeedRepository`: caricamento e aggiornamento degli elementi del feed;
 - `NotificationRepository`: preferenze, elenco notifiche e stato di lettura;
-- `PushInstallationRepository`: registrazione e rimozione dell'installazione FCM.
 
 Non introdurre Hilt o una migrazione architetturale generale solo per questa funzione: usare inizialmente una composizione esplicita e testabile, coerente con il progetto attuale.
 
