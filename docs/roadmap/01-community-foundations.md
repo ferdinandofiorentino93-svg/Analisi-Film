@@ -1,6 +1,6 @@
 # Alfred Community Foundation 1.0
 
-**Stato:** progettazione approvata, implementazione non ancora avviata  
+**Stato:** specifica architetturale; vincoli economici aggiornati dal documento `02-free-first-development-policy.md`  
 **Repository:** `ferdinandofiorentino93-svg/Analisi-Film`  
 **Target:** applicazione Android nativa in `android-app/`  
 **Baseline verificata:** Alfred 0.13.5, branch `main`, commit `126bba08eeb6977e628c7211d6fd0c16b846b5c7`
@@ -31,7 +31,7 @@ La progettazione è basata sul codice esistente, non su una nuova applicazione i
 - La barra è volutamente compatta per gli schermi stretti.
 - `LocalChatViewModel` gestisce modello locale, archivio, note, lezioni e cronologia.
 - I dati personali sono salvati in `SharedPreferences("fuori_campo_ai")`, con serializzazione JSON e scritture su executor dedicato.
-- TMDB e ricerca online usano già OkHttp.
+- Le richieste online aperte (Wikidata, Wikipedia e Openverse) usano OkHttp; l'integrazione TMDB è stata rimossa nella versione 0.13.6.
 - Il manifest contiene già il permesso Internet, ma non il servizio FCM né il permesso runtime per le notifiche Android 13+.
 - Non risultano attualmente dipendenze Supabase o Firebase nel modulo Android.
 
@@ -183,7 +183,7 @@ Non introdurre Hilt o una migrazione architetturale generale solo per questa fun
 
 Il client Supabase va inizializzato una volta sola. Valutare il Supabase Kotlin SDK e fissare versioni compatibili con Kotlin 2.4.21, Android e JDK 17 dopo una prova di compilazione isolata. La documentazione Supabase consultata distingue la linea 3.x dalla linea 4.x indicata come Public Alpha: non adottare una release alpha nella prima build Community senza una valutazione esplicita. Il client deve includere soltanto i moduli realmente utilizzati.
 
-OkHttp continua a essere usato per TMDB e per le richieste già esistenti: non sostituirlo in questa fase.
+OkHttp continua a essere usato per le richieste online aperte già presenti; non introdurre SDK o servizi cloud aggiuntivi senza verificare prima costi, limiti e necessità.
 
 ### 6.3 Configurazione e segreti
 
