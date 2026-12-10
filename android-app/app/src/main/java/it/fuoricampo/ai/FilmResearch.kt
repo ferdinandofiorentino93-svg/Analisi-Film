@@ -434,12 +434,16 @@ class FilmResearch {
                 .header("Authorization", "Bearer $tmdbToken")
                 .header("Accept", "application/json")
                 .build()
-            val pageRows = client.newCall(request).execute().use { response ->
+            val pageRows: List<JSONObject> = client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw java.io.IOException("TMDB non ha restituito le prossime uscite italiane (codice ${response.code}).")
                 }
-                JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                    ?: return@use emptyList<JSONObject>()
+                val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
+                if (rows == null) {
+                    emptyList()
+                } else {
+                    (0 until rows.length()).mapNotNull { index -> rows.optJSONObject(index) }
+                }
             }
             if (pageRows.isEmpty()) break
             pageRows.forEach { row ->
