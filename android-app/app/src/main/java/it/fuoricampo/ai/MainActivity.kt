@@ -244,6 +244,14 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     )
                     showCommunityScreen->CommunityScreen(
                         onBack={showCommunityScreen=false},
+                        films=state.films,
+                        modelReady=state.ready,
+                        onGenerateAlfredPrompt={title,year,synopsis,phaseTitle,phaseGoal,recent,onGenerated,onFailure->
+                            vm.generateWatchTogetherPrompt(
+                                title,year,synopsis,phaseTitle,phaseGoal,recent,
+                                onGenerated,onFailure
+                            )
+                        },
                         modifier=Modifier.fillMaxSize()
                     )
                     showFilmSuggestions->FilmRecommendationsScreen(
