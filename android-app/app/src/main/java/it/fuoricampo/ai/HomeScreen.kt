@@ -138,6 +138,11 @@ fun HomeScreen(
             Text("Una selezione da guardare, studiare e discutere.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodyMedium)
         }
 
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickAccessCard("Film in sala", "Programmazione e promemoria", Icons.Default.Movie, Modifier.weight(1f), onOpenCinema)
+            QuickAccessCard("Community", "Profilo e interessi", Icons.Default.ChatBubbleOutline, Modifier.weight(1f), onOpenCommunity)
+        }
+
         DailyFilmHero(
             film = dailyFilm,
             posterUrl = state.dailyPosterUrl.takeIf { state.dailyPosterTitle == dailyFilm.title }.orEmpty(),
@@ -173,11 +178,6 @@ fun HomeScreen(
                 }
                 Icon(Icons.Default.ArrowForward, contentDescription = "Apri i consigli su misura", tint = AlfredPalette.AntiqueGold)
             }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickAccessCard("Film in sala", "Scelta settimanale e promemoria", Icons.Default.Movie, Modifier.weight(1f), onOpenCinema)
-            QuickAccessCard("Community", "Condividi il cinema", Icons.Default.ChatBubbleOutline, Modifier.weight(1f), onOpenCommunity)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
