@@ -17,8 +17,8 @@ android {
         applicationId = "it.fuoricampo.alfred"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.13.8"
+        versionCode = 24
+        versionName = "0.13.9"
     }
     signingConfigs {
         create("alfredDebug") {
