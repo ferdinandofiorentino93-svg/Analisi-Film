@@ -103,6 +103,7 @@ fun HomeScreen(
     onOpenCourse: () -> Unit,
     onOpenStreaming: (String) -> Unit,
     onOpenUpcoming: () -> Unit,
+    onOpenFilmSuggestions: () -> Unit,
     onResumeFilm: (String) -> Unit,
     onResumeDialogue: () -> Unit,
     modifier: Modifier = Modifier
@@ -162,6 +163,27 @@ fun HomeScreen(
                     Text("Le prossime uscite nelle sale italiane in base alla tua cineteca.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
                 }
                 Icon(Icons.Default.ArrowForward, contentDescription = "Apri le prossime uscite", tint = AlfredPalette.AntiqueGold)
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenFilmSuggestions),
+            color = AlfredPalette.Surface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, AlfredPalette.Divider.copy(alpha = 0.9f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(25.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("SCELTA SU MISURA", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp))
+                    Text("Trova il prossimo film da vedere", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
+                    Text("Scegli genere, epoca, durata, provenienza e atmosfera.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.Default.ArrowForward, contentDescription = "Apri i consigli su misura", tint = AlfredPalette.AntiqueGold)
             }
         }
 
