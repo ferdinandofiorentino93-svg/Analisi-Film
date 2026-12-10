@@ -3,6 +3,7 @@ package it.fuoricampo.ai
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.time.LocalDate
@@ -514,6 +515,183 @@ class FilmResearch {
                     .thenBy { it.releaseDate }
             )
             .take(24)
+    }
+
+    /**
+     * Finds already-released films from explicit user filters, then ranks candidates
+     * by tone/genre fit and by the taste profile inferred from the personal archive.
+     */
+    fun recommendFilms(
+        filters:FilmSuggestionFilters,
+        tmdbToken:String,
+        archive:List<FilmEntry>,
+        today:LocalDate = LocalDate.now()
+    ):List<FilmSuggestion>{
+        if(tmdbToken.isBlank())throw IllegalStateException("Inserisci il TMDB API Read Access Token nelle Impostazioni per usare i consigli personalizzati.")
+
+        val genreUrl="https://api.themoviedb.org/3/genre/movie/list?language=it-IT"
+        val genreRequest=Request.Builder().url(genreUrl)
+            .header("Authorization","Bearer $tmdbToken")
+            .header("Accept","application/json").build()
+        val genreNames=client.newCall(genreRequest).execute().use{response->
+            if(!response.isSuccessful)throw java.io.IOException("TMDB non ha restituito i generi (codice \${response.code}).")
+            val rows=JSONObject(response.body?.string().orEmpty()).optJSONArray("genres") ?: JSONArray()
+            buildMap<Int,String>{
+                for(i in 0 until rows.length()){
+                    val row=rows.optJSONObject(i) ?: continue
+                    val id=row.optInt("id")
+                    val name=row.optString("name").trim()
+                    if(id>0&&name.isNotBlank())put(id,name)
+                }
+            }
+        }
+
+        val moodGenres=when(filters.tone){
+            "light"->setOf(35,10751,12)             // comedy, family, adventure
+            "intense"->setOf(18,80,36,53)           // drama, crime, history, thriller
+            "dark"->setOf(27,53,9648,80)            // horror, thriller, mystery, crime
+            "contemplative"->setOf(18,10749,99,36)  // drama, romance, documentary, history
+            else->emptySet()
+        }
+        val queriedGenres=when{
+            filters.genreId>0->listOf(filters.genreId)
+            moodGenres.isNotEmpty()->moodGenres.toList()
+            else->emptyList()
+        }
+
+        val period=when(filters.period){
+            "pre_1970"->"&primary_release_date.lte=1969-12-31"
+            "1970s_80s"->"&primary_release_date.gte=1970-01-01&primary_release_date.lte=1989-12-31"
+            "1990s"->"&primary_release_date.gte=1990-01-01&primary_release_date.lte=1999-12-31"
+            "2000s"->"&primary_release_date.gte=2000-01-01&primary_release_date.lte=2009-12-31"
+            "2010s"->"&primary_release_date.gte=2010-01-01&primary_release_date.lte=2019-12-31"
+            "2020s"->"&primary_release_date.gte=2020-01-01&primary_release_date.lte=$today"
+            else->""
+        }
+        val runtime=when(filters.duration){
+            "short"->"&with_runtime.lte=90"
+            "standard"->"&with_runtime.gte=90&with_runtime.lte=120"
+            "long"->"&with_runtime.gte=120"
+            else->""
+        }
+        val origins=when(filters.origin){
+            "italy"->"IT"
+            "europe"->"AT|BE|BG|CH|CY|CZ|DE|DK|EE|ES|FI|FR|GB|GR|HR|HU|IE|IS|IT|LT|LU|LV|MT|NL|NO|PL|PT|RO|SE|SI|SK"
+            "north_america"->"US|CA|MX"
+            "asia"->"CN|HK|IN|IR|JP|KR|TH|TW"
+            "japan"->"JP"
+            "korea"->"KR"
+            else->""
+        }
+        val sort=when(filters.style){
+            "critics"->"vote_average.desc"
+            "discovery"->"popularity.asc"
+            else->"popularity.desc"
+        }
+
+        val archiveGenreWeights=linkedMapOf<String,Double>()
+        archive.forEach{film->
+            val weight=when(film.rating){
+                5->2.5
+                4->2.0
+                3->1.0
+                2->0.5
+                1->0.25
+                else->0.8
+            }
+            film.genres.split(Regex("[,;/·]"))
+                .map{it.trim().lowercase()}
+                .filter{it.isNotBlank()}
+                .forEach{genre->archiveGenreWeights[genre]=(archiveGenreWeights[genre]?:0.0)+weight}
+        }
+        val watchedTitles=archive.map{normalizeTitle(it.title)}.toSet()
+        val candidates=linkedMapOf<Int,JSONObject>()
+
+        for(page in 1..4){
+            val url=buildString{
+                append("https://api.themoviedb.org/3/discover/movie")
+                append("?include_adult=false&language=it-IT&region=IT")
+                append("&page=$page")
+                append("&sort_by=$sort&vote_count.gte=35")
+                append("&primary_release_date.lte=$today")
+                if(queriedGenres.isNotEmpty())append("&with_genres=\${queriedGenres.joinToString("%7C")}")
+                append(period)
+                append(runtime)
+                if(origins.isNotBlank())append("&with_origin_country=\${origins.replace("|","%7C")}")
+            }
+            val request=Request.Builder().url(url)
+                .header("Authorization","Bearer $tmdbToken")
+                .header("Accept","application/json").build()
+            val rows=client.newCall(request).execute().use{response->
+                if(!response.isSuccessful)throw java.io.IOException("Ricerca dei consigli non riuscita (codice \${response.code}).")
+                JSONObject(response.body?.string().orEmpty()).optJSONArray("results") ?: JSONArray()
+            }
+            if(rows.length()==0)break
+            for(i in 0 until rows.length()){
+                val row=rows.optJSONObject(i) ?: continue
+                val id=row.optInt("id")
+                if(id>0)candidates[id]=row
+            }
+        }
+
+        val suggestions=candidates.values.mapNotNull{row->
+            val id=row.optInt("id")
+            val title=row.optString("title").trim()
+            val original=row.optString("original_title").trim()
+            val release=row.optString("release_date").trim()
+            if(id<=0||title.isBlank()||release.length<4)return@mapNotNull null
+            if(normalizeTitle(title) in watchedTitles || (original.isNotBlank()&&normalizeTitle(original) in watchedTitles))return@mapNotNull null
+
+            val ids=row.optJSONArray("genre_ids")
+            val movieGenreIds=if(ids==null)emptyList()else(0 until ids.length()).map{ids.optInt(it)}
+            val movieGenres=movieGenreIds.mapNotNull{genreNames[it]}.distinct()
+            val moodScore=movieGenreIds.count{it in moodGenres}.toDouble()
+            val explicitGenreScore=if(filters.genreId>0&&filters.genreId in movieGenreIds)12.0 else 0.0
+            val archiveMatches=movieGenres.sumOf{archiveGenreWeights[it.lowercase()]?:0.0}
+            val score=explicitGenreScore+(moodScore*3.0)+archiveMatches
+            val matching=buildList{
+                if(filters.genreId>0)genreNames[filters.genreId]?.let{add(it)}
+                if(filters.tone!="any")add(
+                    when(filters.tone){
+                        "light"->"tono leggero"
+                        "intense"->"tono intenso"
+                        "dark"->"atmosfera cupa"
+                        "contemplative"->"tono contemplativo"
+                        else->""
+                    }
+                )
+                if(filters.period!="any")add("periodo scelto")
+                if(filters.duration!="any")add("durata scelta")
+                if(filters.origin!="any")add("provenienza scelta")
+            }.filter{it.isNotBlank()}
+            val reason=when{
+                matching.isNotEmpty()->"Selezionato per: \${matching.joinToString(", ")}."
+                archiveMatches>0->"In sintonia con i generi che hai apprezzato nella tua cineteca."
+                else->"Una proposta per ampliare il tuo percorso cinematografico."
+            }
+            val poster=row.optString("poster_path").takeIf{it.isNotBlank()&&it!="null"}
+            FilmSuggestion(
+                tmdbId=id,
+                title=title,
+                originalTitle=original,
+                year=release.take(4),
+                genres=movieGenres.joinToString(", "),
+                overview=row.optString("overview").trim(),
+                posterUrl=poster?.let{"https://image.tmdb.org/t/p/w500$it"}.orEmpty(),
+                sourceUrl="https://www.themoviedb.org/movie/$id",
+                voteAverage=row.optDouble("vote_average",0.0),
+                matchReason=reason
+            ) to score
+        }
+
+        return suggestions
+            .sortedWith(
+                compareByDescending<Pair<FilmSuggestion,Double>>{it.second}
+                    .thenByDescending{if(filters.style=="critics")it.first.voteAverage else 0.0}
+                    .thenByDescending{it.first.voteAverage}
+            )
+            .take(18)
+            .map{it.first}
     }
 
     fun streaming(title: String, tmdbToken: String = ""): List<WebSource> {
