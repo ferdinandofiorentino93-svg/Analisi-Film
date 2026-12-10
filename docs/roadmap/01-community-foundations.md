@@ -16,7 +16,7 @@ Questa fase comprende:
 3. preferenze cinematografiche;
 4. backend Alfred dedicato;
 5. prima Home Community con feed personalizzato;
-6. infrastruttura per notifiche in-app e push.
+6. centro notifiche in-app, senza push nella prima release.
 
 Non comprende ancora le stanze di discussione, Watch Together, Collezioni, Incontri, votazioni o la moderazione AI condivisa. Queste funzioni useranno i servizi e i contratti dati definiti qui.
 
@@ -137,7 +137,7 @@ Supabase è il backend proposto per:
 - Row Level Security (RLS);
 - Storage per avatar, se attivato;
 - Realtime per le fasi successive;
-- Edge Functions per attività server-side e invio di notifiche.
+- Nessuna Edge Function è necessaria nella Foundation 1.0; valutarla soltanto quando una funzione concreta lo richiederà e dopo verifica dei limiti gratuiti.
 
 Il progetto Supabase deve essere **dedicato ad Alfred**. Non riutilizzare il progetto NostraTopus e non collegare i dati dei due prodotti.
 
@@ -190,7 +190,7 @@ OkHttp continua a essere usato per le richieste online aperte già presenti; non
 - URL Supabase e publishable key: configurazione di build da `android-app/local.properties` in locale e GitHub Actions Secrets in CI.
 - Il file locale deve essere escluso da Git.
 - Non inserire mai nel client Android una Supabase secret key o la vecchia service-role key.
-- Le chiavi di servizio per operazioni server-side restano esclusivamente nei secrets di Supabase Edge Functions.
+- Non creare chiavi di servizio o segreti server-side per la prima release; se un futuro servizio server-side li richiederà, conservarli esclusivamente nel backend e mai nell'APK.
 - Nessun token o password va scritto nei log.
 
 La publishable key è utilizzabile nel client solo insieme a policy RLS corrette: non è un sostituto dell'autorizzazione lato database.
@@ -226,7 +226,6 @@ Aggiungere un vincolo univoco su `(user_id, interest_type, interest_key)`. I val
 - `user_id uuid references auth.users(id)`;
 - `category text`;
 - `in_app_enabled boolean`;
-- `push_enabled boolean`;
 - `updated_at timestamptz`.
 
 ### `notifications`
@@ -241,19 +240,6 @@ Aggiungere un vincolo univoco su `(user_id, interest_type, interest_key)`. I val
 - `read_at timestamptz null`;
 - `expires_at timestamptz null`.
 
-### `push_installations`
-
-- `id uuid primary key`;
-- `user_id uuid references auth.users(id)`;
-- `installation_id text` o identificatore push corrente;
-- `platform text not null`;
-- `last_seen_at timestamptz`;
-- `created_at timestamptz`;
-- `disabled_at timestamptz null`.
-
-I token/identificatori push vanno trattati come dati sensibili dal punto di vista operativo: non esporli nei profili o nei log, associarli soltanto all'account autorizzato e rimuoverli alla disconnessione o quando non sono più validi.
-
-Non creare ancora tabelle per stanze, messaggi, Watch Together, collezioni, incontri o installazioni push in questa fase. Verranno introdotte con le rispettive funzionalità e migrazioni dedicate.
 
 ## 8. Sicurezza Supabase e RLS
 
@@ -267,11 +253,10 @@ Principi minimi:
 - ogni utente può leggere e modificare soltanto le proprie preferenze;
 - ogni utente può leggere soltanto le proprie notifiche;
 - ogni utente può aggiornare il solo stato di lettura delle proprie notifiche;
-- ogni utente può registrare, aggiornare e rimuovere soltanto le proprie installazioni push;
 - nessuna policy deve affidarsi a campi di `user_metadata` modificabili dal client per decidere autorizzazioni;
 - ogni policy di UPDATE deve contenere controlli coerenti sia in `USING` sia in `WITH CHECK`.
 
-Le operazioni amministrative e l'invio FCM non devono essere eseguiti direttamente dall'app con privilegi elevati.
+Le operazioni amministrative non devono essere eseguite direttamente dall'app con privilegi elevati.
 
 Non creare trigger `SECURITY DEFINER` per automatizzare la profilazione nella prima versione. Dopo verifica email, l'app può creare il profilo autenticato tramite una normale operazione consentita da RLS. Se in futuro un trigger privilegiato si rivelasse necessario, dovrà essere isolato e sottoposto a revisione di sicurezza.
 
@@ -426,7 +411,6 @@ Questa specifica definisce l'architettura, ma alcuni dettagli operativi richiedo
 
 - conferma del metodo email/password come unico accesso iniziale;
 - conferma della creazione di un progetto Supabase dedicato ad Alfred e relativa regione/piano;
-- scelta della strategia di distribuzione del token Firebase tramite secrets CI;
 - conferma dei campi obbligatori del profilo pubblico e del livello minimo di visibilità.
 
 ## 15. Non-obiettivi della Foundation 1.0
@@ -449,6 +433,5 @@ Questa specifica definisce l'architettura, ma alcuni dettagli operativi richiedo
 - [Supabase Kotlin – Android quickstart](https://supabase.com/docs/guides/getting-started/quickstarts/kotlin)
 - [Supabase Kotlin – installazione e moduli](https://supabase.com/docs/reference/kotlin/installing)
 - [Supabase – sicurezza API e RLS](https://supabase.com/docs/guides/api/securing-your-api)
-- [Firebase Cloud Messaging – Android](https://firebase.google.com/docs/cloud-messaging/android/get-started)
 
 **Nota di stato:** questo documento introduce il primo punto della roadmap nella progettazione della repository. Non sono stati ancora creati progetti cloud, tabelle, chiavi o modifiche al codice APK.
