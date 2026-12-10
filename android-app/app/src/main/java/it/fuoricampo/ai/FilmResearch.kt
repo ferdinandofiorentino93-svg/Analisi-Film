@@ -468,58 +468,44 @@ class FilmResearch(cacheDirectory: File? = null) {
         }
 
         val archivedTitles = archive.map { normalizeTitle(it.title) }.toSet()
+        val yearBounds = periodRange ?: (1800 to today.year)
+        val startDate = yearBounds.first.toString().padStart(4, '0') + "-01-01T00:00:00Z"
+        val endDate = (yearBounds.second + 1).toString().padStart(4, '0') + "-01-01T00:00:00Z"
+
+        // First fetch only Wikidata IDs and release dates. Avoid label-service calls
+        // and large aggregates over every matching film; enrich only the top 40 IDs
+        // with the ordinary Wikidata Entity API afterwards.
         val query = buildString {
             append("PREFIX wd: <http://www.wikidata.org/entity/>\n")
             append("PREFIX wdt: <http://www.wikidata.org/prop/direct/>\n")
-            append("PREFIX bd: <http://www.bigdata.com/rdf#>\n")
-            append("PREFIX wikibase: <http://wikiba.se/ontology#>\n")
-            append("PREFIX schema: <http://schema.org/>\n")
+            append("PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n")
             append("PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n")
-            append("SELECT ?film ?filmLabel (MIN(?releaseDate) AS ?firstReleaseDate) ")
-            append("(SAMPLE(?runtime) AS ?sampleRuntime) ")
-            append("(GROUP_CONCAT(DISTINCT ?genreLabel; SEPARATOR=\"; \" ) AS ?genres) ")
-            append("(SAMPLE(?countryLabel) AS ?sampleCountry) ")
-            append("(SAMPLE(?directorLabel) AS ?sampleDirector) ")
-            append("(SAMPLE(?description) AS ?sampleDescription) ")
-            append("(SAMPLE(?sitelinks) AS ?siteLinkCount) WHERE {\n")
+            append("SELECT ?film (MIN(?releaseDate) AS ?firstReleaseDate) WHERE {\n")
             append("  ?film wdt:P31 wd:Q11424; wdt:P577 ?releaseDate.\n")
-            append("  OPTIONAL { ?film wdt:P2047 ?runtime. }\n")
-            append("  OPTIONAL { ?film wdt:P136 ?genre. }\n")
-            append("  OPTIONAL { ?film wdt:P495 ?country. }\n")
-            append("  OPTIONAL { ?film wdt:P57 ?director. }\n")
-            append("  OPTIONAL { ?film schema:description ?description. FILTER(LANG(?description) = \"it\" || LANG(?description) = \"en\") }\n")
-            append("  ?film wikibase:sitelinks ?sitelinks.\n")
-            append("  SERVICE wikibase:label { bd:serviceParam wikibase:language \"it,en\". }\n")
-            periodRange?.let { (from, to) ->
-                append("  FILTER(YEAR(?releaseDate) >= $from && YEAR(?releaseDate) <= $to)\n")
-            } ?: append("  FILTER(YEAR(?releaseDate) <= ${today.year})\n")
+            append("  FILTER(?releaseDate >= \"" + startDate + "\"^^xsd:dateTime && ?releaseDate < \"" + endDate + "\"^^xsd:dateTime)\n")
             if (requestedGenres.isNotEmpty()) {
-                val labels = requestedGenres.joinToString(" ") { "\"$it\"" }
+                val labels = requestedGenres.joinToString(" ") { "\"" + it + "\"" }
                 append("  FILTER EXISTS { ?film wdt:P136 ?wantedGenre. ?wantedGenre rdfs:label ?wantedGenreLabel. ")
-                append("FILTER(LANG(?wantedGenreLabel) = \"en\" && LCASE(STR(?wantedGenreLabel)) IN ($labels)) }\n")
+                append("FILTER(LANG(?wantedGenreLabel) = \"en\" && LCASE(STR(?wantedGenreLabel)) IN (" + labels + ")) }\n")
             }
             if (countryIds.isNotEmpty()) {
                 append("  FILTER EXISTS { ?film wdt:P495 ?wantedCountry. VALUES ?wantedCountry { ")
-                append(countryIds.joinToString(" ") { "wd:$it" })
+                append(countryIds.joinToString(" ") { "wd:" + it })
                 append(" } }\n")
             }
             if (runtimeConstraint.isNotBlank()) {
                 append("  ?film wdt:P2047 ?runtime.\n")
-                append("  $runtimeConstraint\n")
+                append("  " + runtimeConstraint + "\n")
             }
-            append("}\nGROUP BY ?film ?filmLabel\n")
-            when (filters.style) {
-                "critics" -> append("ORDER BY DESC(?siteLinkCount)\n")
-                "discovery" -> append("ORDER BY ASC(?siteLinkCount)\n")
-                else -> append("ORDER BY DESC(?firstReleaseDate) DESC(?siteLinkCount)\n")
-            }
-            append("LIMIT 100")
+            append("}\nGROUP BY ?film\n")
+            append("ORDER BY DESC(?firstReleaseDate)\n")
+            append("LIMIT 40")
         }
 
         val request = Request.Builder()
             .url("https://query-next.wikidata.org/sparql?format=json")
             .post(FormBody.Builder().add("query", query).build())
-            .header("User-Agent", "Alfred-Android/0.13.6 (https://github.com/ferdinandofiorentino93-svg/Analisi-Film; cinema discovery)")
+            .header("User-Agent", "Alfred-Android/0.13.7 (https://github.com/ferdinandofiorentino93-svg/Analisi-Film; cinema discovery)")
             .header("Accept", "application/sparql-results+json")
             .build()
 
@@ -544,6 +530,82 @@ class FilmResearch(cacheDirectory: File? = null) {
         val rows = JSONObject(responseJson)
             .optJSONObject("results")?.optJSONArray("bindings") ?: JSONArray()
 
+        fun linkedIds(entity: JSONObject, property: String): List<String> {
+            val claims = entity.optJSONObject("claims")?.optJSONArray(property) ?: return emptyList()
+            return (0 until claims.length()).mapNotNull { index ->
+                claims.optJSONObject(index)?.optJSONObject("mainsnak")
+                    ?.optJSONObject("datavalue")?.optJSONObject("value")?.optString("id")
+                    ?.takeIf { it.startsWith("Q") }
+            }
+        }
+
+        val filmIds = (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.optJSONObject("film")?.optString("value")
+                ?.substringAfterLast("/")?.takeIf { it.startsWith("Q") }
+        }.distinct()
+
+        if (filmIds.isEmpty()) return emptyList()
+
+        val entityIds = URLEncoder.encode(filmIds.joinToString("|"), "UTF-8")
+        val entityUrl = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=" +
+            entityIds + "&props=labels|descriptions|claims|sitelinks&languages=it|en&sitefilter=itwiki|enwiki&format=json"
+        val entityRequest = Request.Builder()
+            .url(entityUrl)
+            .header("User-Agent", "Alfred-Android/0.13.7 (https://github.com/ferdinandofiorentino-svg/Analisi-Film; film metadata)")
+            .header("Accept", "application/json")
+            .build()
+        val entitiesJson = cachedText(
+            key = "wikidata-film-entities:" + filmIds.joinToString("|"),
+            freshForMillis = TimeUnit.DAYS.toMillis(7),
+            allowStaleForMillis = TimeUnit.DAYS.toMillis(30)
+        ) {
+            client.newCall(entityRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw java.io.IOException("Dettagli dei film non disponibili (codice " + response.code + ").")
+                }
+                response.body?.string().orEmpty()
+            }
+        }
+        val entities = JSONObject(entitiesJson).optJSONObject("entities") ?: JSONObject()
+
+        val relatedIds = filmIds.flatMap { id ->
+            val entity = entities.optJSONObject(id) ?: return@flatMap emptyList()
+            linkedIds(entity, "P57") + linkedIds(entity, "P136") + linkedIds(entity, "P495")
+        }.distinct()
+        val relatedLabels = mutableMapOf<String, String>()
+        relatedIds.chunked(40).forEach { batch ->
+            val encodedIds = URLEncoder.encode(batch.joinToString("|"), "UTF-8")
+            val labelsUrl = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=" +
+                encodedIds + "&props=labels&languages=it|en&format=json"
+            val labelsRequest = Request.Builder()
+                .url(labelsUrl)
+                .header("User-Agent", "Alfred-Android/0.13.7 (https://github.com/ferdinandofiorentino-svg/Analisi-Film; film labels)")
+                .header("Accept", "application/json")
+                .build()
+            val labelsJson = cachedText(
+                key = "wikidata-related-labels:" + batch.joinToString("|"),
+                freshForMillis = TimeUnit.DAYS.toMillis(30),
+                allowStaleForMillis = TimeUnit.DAYS.toMillis(90)
+            ) {
+                client.newCall(labelsRequest).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw java.io.IOException("Etichette dei metadati non disponibili (codice " + response.code + ").")
+                    }
+                    response.body?.string().orEmpty()
+                }
+            }
+            val labelEntities = JSONObject(labelsJson).optJSONObject("entities") ?: JSONObject()
+            val keys = labelEntities.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val labels = labelEntities.optJSONObject(id)?.optJSONObject("labels")
+                val label = labels?.optJSONObject("it")?.optString("value")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: labels?.optJSONObject("en")?.optString("value")
+                if (!label.isNullOrBlank()) relatedLabels[id] = label
+            }
+        }
+
         val archiveGenreWeights = linkedMapOf<String, Double>()
         archive.forEach { film ->
             val weight = when (film.rating) {
@@ -564,19 +626,25 @@ class FilmResearch(cacheDirectory: File? = null) {
             val row = rows.optJSONObject(index) ?: return@mapNotNull null
             val uri = row.optJSONObject("film")?.optString("value").orEmpty()
             val id = uri.substringAfterLast('/').takeIf { it.startsWith("Q") } ?: return@mapNotNull null
-            val title = row.optJSONObject("filmLabel")?.optString("value").orEmpty().trim()
+            val entity = entities.optJSONObject(id) ?: return@mapNotNull null
+            val labels = entity.optJSONObject("labels")
+            val title = labels?.optJSONObject("it")?.optString("value")
+                ?.takeIf { it.isNotBlank() }
+                ?: labels?.optJSONObject("en")?.optString("value").orEmpty()
             if (title.isBlank() || normalizeTitle(title) in archivedTitles) return@mapNotNull null
 
             val date = row.optJSONObject("firstReleaseDate")?.optString("value").orEmpty()
             val year = Regex("(?:18|19|20)\\d{2}").find(date)?.value.orEmpty()
             if (year.isBlank()) return@mapNotNull null
 
-            val genres = row.optJSONObject("genres")?.optString("value").orEmpty()
-                .split(";").map { it.trim() }.filter { it.isNotBlank() }.distinct()
-            val country = row.optJSONObject("sampleCountry")?.optString("value").orEmpty()
-            val director = row.optJSONObject("sampleDirector")?.optString("value").orEmpty()
-            val overview = row.optJSONObject("sampleDescription")?.optString("value").orEmpty()
-            val sitelinks = row.optJSONObject("siteLinkCount")?.optString("value")?.toDoubleOrNull() ?: 0.0
+            val genres = linkedIds(entity, "P136").mapNotNull { relatedLabels[it] }.distinct()
+            val country = linkedIds(entity, "P495").mapNotNull { relatedLabels[it] }.joinToString(", ")
+            val director = linkedIds(entity, "P57").mapNotNull { relatedLabels[it] }.joinToString(", ")
+            val descriptions = entity.optJSONObject("descriptions")
+            val overview = descriptions?.optJSONObject("it")?.optString("value")
+                ?.takeIf { it.isNotBlank() }
+                ?: descriptions?.optJSONObject("en")?.optString("value").orEmpty()
+            val sitelinks = entity.optJSONObject("sitelinks")?.length()?.toDouble() ?: 0.0
 
             val archiveMatches = genres.sumOf { archiveGenreWeights[it.lowercase()] ?: 0.0 }
             val explicitGenre = filters.genre != "any" && genres.any { genre ->
@@ -587,7 +655,7 @@ class FilmResearch(cacheDirectory: File? = null) {
                 (if (requestedGenres.isNotEmpty()) requestedGenres.count { term -> genres.any { it.contains(term, true) } } * 3.0 else 0.0)
 
             val reason = when {
-                filters.genre != "any" -> "Selezionato per il genere richiesto: ${genreLabels[filters.genre] ?: filters.genre}."
+                filters.genre != "any" -> "Selezionato per il genere richiesto: " + (genreLabels[filters.genre] ?: filters.genre) + "."
                 filters.tone != "any" -> "Selezionato per l'atmosfera richiesta."
                 archiveMatches > 0.0 -> "In sintonia con i generi che hai apprezzato nella tua cineteca."
                 else -> "Una proposta per ampliare il tuo percorso cinematografico."
@@ -600,7 +668,7 @@ class FilmResearch(cacheDirectory: File? = null) {
                     year = year,
                     genres = genres.joinToString(", "),
                     overview = overview,
-                    sourceUrl = "https://www.wikidata.org/wiki/$id",
+                    sourceUrl = "https://www.wikidata.org/wiki/" + id,
                     matchReason = reason + if (sitelinks > 0) " Scheda documentata su Wikidata." else ""
                 ),
                 score,
