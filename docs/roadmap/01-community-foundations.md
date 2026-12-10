@@ -513,3 +513,37 @@ La sessione cifrata veniva persistita con il campo `user_id`, ma il ripristino c
 - La durata automatica dipende dalla presenza di una corrispondenza precisa in Wikidata; la modifica manuale resta disponibile.
 - Il piano Free Supabase può sospendere il progetto dopo inattività e le stanze utilizzano polling invece di Realtime.
 - L'advisor Auth segnala che la protezione delle password compromesse è disattivata: va abilitata nella configurazione Auth prima di un'apertura più ampia. Anche SMTP per email esterne e redirect sicuro per il recupero password restano da configurare.
+
+
+## 17. Sala di discussione — release 0.14.1
+
+La Sala di discussione è una seconda tipologia di stanza Community, distinta da Watch Together. Riutilizza l'identità visiva, la struttura della conversazione e la moderazione locale di Alfred, ma non contiene timer, riproduzione sincronizzata o pausa.
+
+### Esperienza
+- L'organizzatore sceglie un film dall'Archivio locale oppure inserisce titolo, anno, regista e sinossi.
+- Scrive una breve presentazione/analisi della propria lettura (10–2.400 caratteri) e, facoltativamente, una domanda iniziale.
+- Alla creazione viene aperta la stanza e Alfred formula il primo intervento usando come contesto il film, l'analisi dell'organizzatore e la domanda proposta.
+- Gli altri membri possono trovare le sale aperte, partecipare e condividere i propri interventi.
+- Locandina e metadati restano facoltativi: la sala non richiede un servizio a pagamento per la creazione.
+
+### Percorso a cinque fasi
+1. Impressioni e pareri generali.
+2. Regia e linguaggio cinematografico.
+3. Personaggi e costruzione narrativa.
+4. Temi, simboli e interpretazioni.
+5. Rilettura e conclusione.
+
+L'organizzatore apre la fase successiva. Il modello Alfred installato sul suo dispositivo legge la presentazione iniziale e gli interventi recenti, poi formula un nuovo spunto che viene salvato nella cronologia condivisa. Se il modello locale non è pronto o non produce una risposta, viene pubblicato il prompt guidato della fase.
+
+### Backend distinto
+- `discussion_rooms`: film, metadati, presentazione dell'organizzatore, domanda iniziale, stato e fase corrente.
+- `discussion_room_participants`: adesioni alla stanza.
+- `discussion_room_messages`: interventi e spunti del moderatore.
+- Tutte e tre le tabelle hanno RLS attiva.
+- Le stanze aperte sono elencate nella Community; una sala conclusa resta leggibile dai membri che vi hanno partecipato e dall'organizzatore.
+- Soltanto l'organizzatore può aggiornare la fase o chiudere la stanza.
+- Il database permette messaggi `author_type = 'alfred'` soltanto all'organizzatore; i partecipanti non possono impersonare il moderatore.
+- Aggiornamento con polling HTTP moderato; nessun servizio AI remoto, nessuna push e nessun timer.
+- I dati del film presenti nell'Archivio locale vengono copiati nella sala soltanto quando l'organizzatore seleziona il film e crea esplicitamente la stanza.
+
+**Verifica necessaria:** build Android della 0.14.1, test end-to-end con due account, invio dei messaggi, avanzamento delle cinque fasi, generazione locale e consultazione dopo la chiusura.
