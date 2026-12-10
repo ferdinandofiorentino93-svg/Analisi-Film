@@ -568,15 +568,14 @@ fun FilmRecommendationsScreen(
         "any" to "Qualsiasi durata","short" to "Breve · fino a 90 min",
         "standard" to "90–120 min","long" to "Oltre 120 min"
     )
-    val origins=listOf(
-        "any" to "Ovunque","italy" to "Italia","europe" to "Europa",
-        "north_america" to "Nord America","asia" to "Asia",
-        "japan" to "Giappone","korea" to "Corea del Sud"
-    )
-    val tones=listOf(
-        "any" to "Qualsiasi atmosfera","light" to "Leggera e brillante",
-        "intense" to "Intensa e drammatica","dark" to "Cupa e misteriosa",
-        "contemplative" to "Contemplativa"
+    val continents=listOf(
+        "any" to "Tutti i continenti",
+        "africa" to "Africa",
+        "north_america" to "Nord America",
+        "south_america" to "Sud America",
+        "europe" to "Europa",
+        "asia" to "Asia",
+        "oceania" to "Oceania"
     )
     val styles=listOf(
         "balanced" to "Equilibrata","critics" to "Più documentati su Wikidata",
@@ -585,8 +584,7 @@ fun FilmRecommendationsScreen(
     var genre by remember{mutableStateOf("any")}
     var period by remember{mutableStateOf("any")}
     var duration by remember{mutableStateOf("any")}
-    var origin by remember{mutableStateOf("any")}
-    var tone by remember{mutableStateOf("any")}
+    var continent by remember{mutableStateOf("any")}
     var style by remember{mutableStateOf("balanced")}
     val uriHandler=LocalUriHandler.current
 
@@ -617,18 +615,15 @@ fun FilmRecommendationsScreen(
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     SuggestionFilterDropdown("Durata",durations.first{it.first==duration}.second,durations,{duration=it},Modifier.weight(1f))
-                    SuggestionFilterDropdown("Provenienza",origins.first{it.first==origin}.second,origins,{origin=it},Modifier.weight(1f))
+                    SuggestionFilterDropdown("Continente",continents.first{it.first==continent}.second,continents,{continent=it},Modifier.weight(1f))
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    SuggestionFilterDropdown("Atmosfera",tones.first{it.first==tone}.second,tones,{tone=it},Modifier.weight(1f))
-                    SuggestionFilterDropdown("Selezione",styles.first{it.first==style}.second,styles,{style=it},Modifier.weight(1f))
-                }
+                SuggestionFilterDropdown("Selezione",styles.first{it.first==style}.second,styles,{style=it},Modifier.fillMaxWidth())
                 Text(
                     "Le proposte usano i dati aperti di Wikidata; alcuni film possono avere informazioni incomplete.",
                     color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall
                 )
                 Button(
-                    onClick={onSearch(FilmSuggestionFilters(genre,period,duration,origin,tone,style))},
+                    onClick={onSearch(FilmSuggestionFilters(genre,period,duration,continent,style))},
                     enabled=!state.filmSuggestionsLoading,
                     modifier=Modifier.fillMaxWidth()
                 ){
