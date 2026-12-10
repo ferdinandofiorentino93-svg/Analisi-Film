@@ -69,6 +69,8 @@ import it.fuoricampo.ai.community.data.CommunityNotificationPreferenceRecord
 import it.fuoricampo.ai.community.data.CommunityNotificationRecord
 import it.fuoricampo.ai.community.data.CommunityProfileRecord
 import it.fuoricampo.ai.community.data.CommunityUserSession
+import it.fuoricampo.ai.community.data.WatchTogetherMessageRecord
+import it.fuoricampo.ai.community.data.WatchTogetherSessionRecord
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -135,6 +137,12 @@ private val communityNotificationLabels = mapOf(
 @Composable
 fun CommunityScreen(
     onBack: () -> Unit,
+    films: List<FilmEntry>,
+    modelReady: Boolean,
+    onGenerateAlfredPrompt: (
+        String, String, String, String, String, String,
+        (String) -> Unit, (String) -> Unit
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -146,6 +154,9 @@ fun CommunityScreen(
     var feed by remember { mutableStateOf<List<CommunityDiscussionRecord>>(emptyList()) }
     var notifications by remember { mutableStateOf<List<CommunityNotificationRecord>>(emptyList()) }
     var notificationPreferences by remember { mutableStateOf<List<CommunityNotificationPreferenceRecord>>(emptyList()) }
+    var watchSessions by remember { mutableStateOf<List<WatchTogetherSessionRecord>>(emptyList()) }
+    var activeWatchSession by remember { mutableStateOf<WatchTogetherSessionRecord?>(null) }
+    var watchMessages by remember { mutableStateOf<List<WatchTogetherMessageRecord>>(emptyList()) }
 
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -183,6 +194,13 @@ fun CommunityScreen(
         notificationPreferences = CommunityBackend.getNotificationPreferences()
         notifications = CommunityBackend.getNotifications()
         feed = CommunityBackend.getFeed()
+        watchSessions = CommunityBackend.getWatchSessions()
+    }
+
+    suspend fun refreshWatchRoom(sessionId: String) {
+        activeWatchSession = CommunityBackend.getWatchSession(sessionId)
+        watchMessages = CommunityBackend.getWatchMessages(sessionId)
+        watchSessions = CommunityBackend.getWatchSessions()
     }
 
     fun perform(block: suspend () -> Unit) {
@@ -512,6 +530,76 @@ fun CommunityScreen(
                 if (errorMessage.isNotBlank()) communityMessage(errorMessage, true)
                 if (infoMessage.isNotBlank()) communityMessage(infoMessage, false)
             }
+        } else if (activeWatchSession != null) {
+            val room = activeWatchSession!!
+            WatchTogetherRoomScreen(
+                session = room,
+                messages = watchMessages,
+                currentUserId = session?.userId.orEmpty(),
+                modelReady = modelReady,
+                onBack = { activeWatchSession = null; watchMessages = emptyList() },
+                onRefresh = {
+                    scope.launch {
+                        runCatching { refreshWatchRoom(room.id) }
+                            .onFailure { errorMessage = it.message ?: "Impossibile aggiornare la stanza." }
+                    }
+                },
+                onStart = {
+                    perform {
+                        CommunityBackend.startWatchSession(room.id)
+                        refreshWatchRoom(room.id)
+                        infoMessage = "Visione avviata. Il timer condiviso è partito."
+                    }
+                },
+                onSendMessage = { message ->
+                    perform {
+                        CommunityBackend.sendWatchMessage(room.id, message, room.discussionStage)
+                        watchMessages = CommunityBackend.getWatchMessages(room.id)
+                    }
+                },
+                onAdvanceWithAlfred = { nextStage, phaseTitle, phaseGoal, recent, fallback, onCompleted ->
+                    onGenerateAlfredPrompt(
+                        room.filmTitle,
+                        room.filmYear?.toString().orEmpty(),
+                        room.synopsis,
+                        phaseTitle,
+                        phaseGoal,
+                        recent,
+                        { generated ->
+                            scope.launch {
+                                try {
+                                    CommunityBackend.sendWatchMessage(room.id, generated, nextStage, fromAlfred = true)
+                                    CommunityBackend.advanceWatchDiscussion(room.id, nextStage)
+                                    refreshWatchRoom(room.id)
+                                    onCompleted(null)
+                                } catch (failure: Throwable) {
+                                    onCompleted(failure.message ?: "Non è stato possibile aprire la fase successiva.")
+                                }
+                            }
+                        },
+                        { reason ->
+                            scope.launch {
+                                try {
+                                    CommunityBackend.sendWatchMessage(room.id, fallback, nextStage, fromAlfred = true)
+                                    CommunityBackend.advanceWatchDiscussion(room.id, nextStage)
+                                    refreshWatchRoom(room.id)
+                                    onCompleted("Il modello locale non ha prodotto uno spunto: Alfred ha usato la traccia guidata della fase. $reason")
+                                } catch (failure: Throwable) {
+                                    onCompleted(failure.message ?: reason)
+                                }
+                            }
+                        }
+                    )
+                },
+                onFinish = {
+                    perform {
+                        CommunityBackend.finishWatchSession(room.id)
+                        refreshWatchRoom(room.id)
+                        infoMessage = "Confronto concluso. La discussione resta consultabile nella stanza."
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         } else {
             val preferredTopics = interests.map { it.key.replace('_', ' ') }.toSet()
             val personalizedFeed = feed.sortedWith(
@@ -548,6 +636,50 @@ fun CommunityScreen(
                             Icon(Icons.Default.Logout, contentDescription = "Esci", tint = AlfredPalette.MutedText)
                         }
                     }
+                }
+                item {
+                    WatchTogetherHub(
+                        sessions = watchSessions,
+                        films = films,
+                        onRefresh = {
+                            scope.launch {
+                                runCatching { watchSessions = CommunityBackend.getWatchSessions() }
+                                    .onFailure { errorMessage = it.message ?: "Impossibile aggiornare le sessioni." }
+                            }
+                        },
+                        onResolveRuntime = { title, onResult, onFailure ->
+                            scope.launch {
+                                runCatching { CommunityBackend.findFilmRuntime(title) }
+                                    .onSuccess { result ->
+                                        if (result == null) onFailure("Wikidata non ha trovato una durata verificabile per questo titolo.")
+                                        else onResult(result.first, result.second)
+                                    }
+                                    .onFailure { onFailure(it.message ?: "Ricerca della durata non riuscita.") }
+                            }
+                        },
+                        onCreate = { title, year, synopsis, runtime, breakMinutes, onCreated, onFailure ->
+                            scope.launch {
+                                try {
+                                    val id = CommunityBackend.createWatchSession(title, year, synopsis, runtime, breakMinutes)
+                                    watchSessions = CommunityBackend.getWatchSessions()
+                                    refreshWatchRoom(id)
+                                    onCreated(id)
+                                } catch (failure: Throwable) {
+                                    onFailure(failure.message ?: "Non è stato possibile creare la stanza.")
+                                }
+                            }
+                        },
+                        onEnter = { watch ->
+                            scope.launch {
+                                try {
+                                    if (!watch.joinedByMe) CommunityBackend.joinWatchSession(watch.id)
+                                    refreshWatchRoom(watch.id)
+                                } catch (failure: Throwable) {
+                                    errorMessage = failure.message ?: "Non è stato possibile entrare nella stanza."
+                                }
+                            }
+                        }
+                    )
                 }
                 item {
                     Card(
