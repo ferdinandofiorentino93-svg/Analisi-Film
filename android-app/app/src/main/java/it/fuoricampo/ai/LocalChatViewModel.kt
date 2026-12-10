@@ -112,23 +112,25 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     private fun openModel(modelFile:File):ActiveModel {
         var gpuError:Exception?=null
-        val gpu=Engine(EngineConfig(
-            modelPath=modelFile.absolutePath,
-            backend=Backend.GPU(),
-            cacheDir=getApplication<Application>().cacheDir.path
-        ))
+        var gpu:Engine?=null
         try {
-            gpu.initialize()
-            return ActiveModel(gpu,gpu.createConversation(newConversationConfig()),"GPU")
+            val created=Engine(EngineConfig(
+                modelPath=modelFile.absolutePath,
+                backend=Backend.GPU(),
+                cacheDir=getApplication<Application>().cacheDir.path
+            ))
+            gpu=created
+            created.initialize()
+            return ActiveModel(created,created.createConversation(newConversationConfig()),"GPU")
         } catch(e:OutOfMemoryError) {
-            runCatching{gpu.close()}
+            runCatching{gpu?.close()}
             if(modelFile.absolutePath==experimentalModelFile.absolutePath) {
-                throw IllegalStateException("Qwen3 4B ha superato la memoria disponibile durante l'avvio GPU. Alfred proverà a ripristinare Qwen3 1.7B.",e)
+                throw IllegalStateException("Qwen3 4B ha superato la memoria disponibile durante la creazione o l'avvio GPU. Alfred proverà a ripristinare Qwen3 1.7B.",e)
             }
-            throw e
+            throw IllegalStateException("Memoria insufficiente per avviare il modello locale sulla GPU.",e)
         } catch(e:Exception) {
             gpuError=e
-            runCatching{gpu.close()}
+            runCatching{gpu?.close()}
         }
 
         // Do not retry the 4B model on CPU after a GPU failure: that could create
@@ -137,16 +139,21 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             throw IllegalStateException("Qwen3 4B non è riuscito ad avviarsi sulla GPU. Per sicurezza non provo la CPU: Alfred ripristinerà il modello 1.7B.",gpuError)
         }
 
-        val cpu=Engine(EngineConfig(
-            modelPath=modelFile.absolutePath,
-            backend=Backend.CPU(),
-            cacheDir=getApplication<Application>().cacheDir.path
-        ))
+        var cpu:Engine?=null
         try {
-            cpu.initialize()
-            return ActiveModel(cpu,cpu.createConversation(newConversationConfig()),"CPU")
+            val created=Engine(EngineConfig(
+                modelPath=modelFile.absolutePath,
+                backend=Backend.CPU(),
+                cacheDir=getApplication<Application>().cacheDir.path
+            ))
+            cpu=created
+            created.initialize()
+            return ActiveModel(created,created.createConversation(newConversationConfig()),"CPU")
+        } catch(e:OutOfMemoryError) {
+            runCatching{cpu?.close()}
+            throw IllegalStateException("Memoria insufficiente anche per l'avvio CPU del modello locale.",e)
         } catch(e:Exception) {
-            runCatching{cpu.close()}
+            runCatching{cpu?.close()}
             throw IllegalStateException(
                 "Avvio GPU e CPU non riuscito. GPU: ${gpuError?.message}; CPU: ${e.message}"
             )
