@@ -537,6 +537,8 @@ fun CommunityScreen(
                 messages = watchMessages,
                 currentUserId = session?.userId.orEmpty(),
                 modelReady = modelReady,
+                errorMessage = errorMessage,
+                infoMessage = infoMessage,
                 onBack = { activeWatchSession = null; watchMessages = emptyList() },
                 onRefresh = {
                     scope.launch {
