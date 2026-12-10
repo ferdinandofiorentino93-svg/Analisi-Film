@@ -1,5 +1,12 @@
 # Alfred — Android
 
+## Versione 0.13.5
+- Integrato **Gemma 4 E2B IT** nel formato LiteRT-LM standard (gemma-4-E2B-it.litertlm, circa 2,59 GB).
+- Gemma viene eseguito esclusivamente su CPU tramite LiteRT-LM/XNNPACK sul Galaxy A35; la variante GPU specializzata non viene usata.
+- Prima dell'avvio Alfred controlla che Android segnali almeno 2 GB di RAM disponibili. Il download richiede 3,5 GB di spazio libero.
+- Se il caricamento fallisce o la memoria non basta, Alfred ripristina automaticamente Qwen3 1.7B (o 0.6B se è l'unico disponibile); il file Gemma resta sul dispositivo per eventuali nuovi tentativi.
+- Le opzioni Qwen3 1.7B e 4B restano disponibili; i file dei modelli non vengono eliminati durante il cambio.
+
 ## Versione 0.13.4
 - Aggiunta la prova sperimentale di **Qwen3 4B INT4** come modello locale superiore, con download dedicato (circa 2,3 GB).
 - Aggiornato LiteRT-LM Android a 0.19.1, necessario per il percorso GPU del nuovo export Qwen3 4B.
