@@ -304,7 +304,7 @@ fun WatchTogetherHub(
                 shape = RoundedCornerShape(13.dp)
             ) {
                 Text(
-                    "Non ci sono sessioni aperte. Creane una, scegli il film e invita gli altri membri a partecipare.",
+                    "Non ci sono sessioni aperte. Creane una, scegli il film e gli altri membri possono trovarla nell'elenco delle sessioni aperte.",
                     modifier = Modifier.fillMaxWidth().padding(13.dp),
                     color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall
                 )
@@ -410,6 +410,26 @@ fun WatchTogetherRoomScreen(
         if (session.status == "completed") {
             watchPanel("SESSIONE CONCLUSA", "La visione e il confronto sono terminati. Potete rileggere gli interventi della serata.",
                 AlfredPalette.AntiqueGold)
+            Text("CONVERSAZIONE", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall)
+            messages.forEach { item ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (item.authorType == "alfred") AlfredPalette.SurfaceRaised else AlfredPalette.Surface
+                    ),
+                    border = BorderStroke(1.dp, if (item.authorType == "alfred") AlfredPalette.AntiqueGold.copy(alpha = 0.4f) else AlfredPalette.Divider),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (item.authorType == "alfred") "ALFRED · MODERATORE" else item.authorName,
+                            color = if (item.authorType == "alfred") AlfredPalette.AntiqueGold else AlfredPalette.Ivory,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(item.body, color = AlfredPalette.Ivory, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
         } else if (session.status == "waiting") {
             watchPanel("STANZA APERTA", "Organizza: @${session.hostUsername}. Quando tutti sono pronti, l'organizzatore avvia il timer condiviso. La riproduzione del film avviene sulla piattaforma scelta dai partecipanti.",
                 AlfredPalette.AntiqueGold)
@@ -455,7 +475,7 @@ fun WatchTogetherRoomScreen(
                                 val recent = messages
                                     .filter { it.authorType == "participant" }
                                     .takeLast(12)
-                                    .joinToString("\\n") { "${it.authorName}: ${it.body}" }
+                                    .joinToString("\n") { "${it.authorName}: ${it.body}" }
                                 onAdvanceWithAlfred(
                                     session.discussionStage + 1,
                                     watchDiscussionPhases[session.discussionStage + 1].title,
