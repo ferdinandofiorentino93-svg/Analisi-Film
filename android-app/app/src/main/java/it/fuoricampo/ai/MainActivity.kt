@@ -199,6 +199,7 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     showSettings->SettingsScreen(
                         state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},
                         downloadExperimental={vm.downloadExperimentalModel()},
+                        downloadGemma={vm.downloadGemmaModel()},
                         useStandardModel={vm.useStandardModel()},
                         online={vm.setOnline(it)},
                         onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
