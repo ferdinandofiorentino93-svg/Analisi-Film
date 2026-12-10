@@ -357,6 +357,8 @@ fun WatchTogetherRoomScreen(
     messages: List<WatchTogetherMessageRecord>,
     currentUserId: String,
     modelReady: Boolean,
+    errorMessage: String,
+    infoMessage: String,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onStart: () -> Unit,
@@ -406,6 +408,9 @@ fun WatchTogetherRoomScreen(
                 Icon(Icons.Default.Refresh, contentDescription = "Aggiorna", tint = AlfredPalette.AntiqueGold)
             }
         }
+
+        if (errorMessage.isNotBlank()) watchMessage(errorMessage, true)
+        if (infoMessage.isNotBlank()) watchMessage(infoMessage, false)
 
         if (session.status == "completed") {
             watchPanel("SESSIONE CONCLUSA", "La visione e il confronto sono terminati. Potete rileggere gli interventi della serata.",
