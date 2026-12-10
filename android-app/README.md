@@ -1,5 +1,16 @@
 # Alfred — Android
 
+## Versione 0.12.1
+- Salvataggio del token TMDB reso sincrono e verificato rileggendo il valore dalle preferenze locali.
+- Messaggio esplicito nella schermata Impostazioni: token salvato, modificato ma non salvato, oppure errore di salvataggio.
+- Corretto il passaggio dell'immagine della locandina al componente Compose per superare la compilazione Kotlin.
+
+## Versione 0.12.0
+- Barre di stato e navigazione Android gestite con aree di sicurezza esplicite: la testata e la barra delle sei sezioni non vengono più coperte dai controlli di sistema.
+- Locandina del film del giorno recuperata da TMDB quando è salvato l'API Read Access Token; in assenza di token resta una copertina grafica di riserva.
+- Rotazione editoriale del film del giorno con un regista diverso per ogni titolo del ciclo corrente.
+- Raffinamento della palette noir, delle gerarchie tipografiche e dei dettagli delle superfici.
+
 ## Versione 0.9.0
 - Dettatura vocale in chat e nella discussione dei film tramite il servizio Android SpeechRecognizer.
 - Trascrizione in italiano inserita nel campo di testo, modificabile prima dell'invio; riconoscimento on-device quando disponibile, con ripiego sul servizio vocale di sistema.

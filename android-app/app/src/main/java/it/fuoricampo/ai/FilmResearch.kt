@@ -122,6 +122,20 @@ class FilmResearch {
         }
     }
 
+    fun posterForFilm(title: String, year: String, token: String): String {
+        if (title.isBlank() || token.isBlank()) return ""
+        val results = searchTmdbFilms(title, token).filter { it.posterUrl.isNotBlank() }
+        val wanted = normalizeTitle(title)
+        val exactMatches = results.filter {
+            normalizeTitle(it.title) == wanted || normalizeTitle(it.originalTitle) == wanted
+        }
+        val selected = exactMatches.firstOrNull { it.year == year }
+            ?: exactMatches.firstOrNull()
+            ?: results.firstOrNull { it.year == year }
+            ?: results.firstOrNull()
+        return selected?.posterUrl.orEmpty()
+    }
+
     private fun searchWikipediaFilms(query: String, language: String): List<FilmSearchResult> {
         val term = if (query.contains(Regex("\\bfilm\\b", RegexOption.IGNORE_CASE))) query else "$query film"
         val encodedTerm = URLEncoder.encode(term, "UTF-8")

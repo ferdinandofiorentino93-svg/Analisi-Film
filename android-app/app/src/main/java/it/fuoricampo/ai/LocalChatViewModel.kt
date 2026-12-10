@@ -34,7 +34,9 @@ data class AiUiState(
     val canUpgradeModel:Boolean=true,
     val hasModelFile:Boolean=false,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
-    val streamingError:String?=null
+    val streamingError:String?=null,
+    val dailyPosterTitle:String="",
+    val dailyPosterUrl:String=""
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
@@ -170,10 +172,47 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     init { if(preferredModel()!=null) loadModel() }
     fun setOnline(value:Boolean){
         prefs.edit().putBoolean("online",value).apply()
-        _ui.update{it.copy(online=value)}
+        _ui.update {
+            if (value && !it.online) it.copy(online=true,dailyPosterTitle="",dailyPosterUrl="")
+            else it.copy(online=value)
+        }
     }
     fun tmdbToken()=prefs.getString("tmdb_token","") ?: ""
-    fun saveToken(value:String){prefs.edit().putString("tmdb_token",value.trim()).apply()}
+
+    /**
+     * Persists the TMDB Read Access Token synchronously and verifies the value
+     * by reading it back. The UI can now show a real success/error message.
+     */
+    fun saveToken(value:String):Boolean {
+        val clean=value.trim()
+        val written=prefs.edit().putString("tmdb_token",clean).commit()
+        val verified=written && tmdbToken()==clean
+        if(verified) {
+            _ui.update{it.copy(dailyPosterTitle="",dailyPosterUrl="")}
+        }
+        return verified
+    }
+
+    fun findDailyFilmPoster(title:String,year:String){
+        val cleanTitle=title.trim()
+        if(cleanTitle.isBlank() || _ui.value.dailyPosterTitle==cleanTitle)return
+        _ui.update{it.copy(dailyPosterTitle=cleanTitle,dailyPosterUrl="")}
+
+        val token=tmdbToken()
+        if(token.isBlank() || !_ui.value.online)return
+
+        viewModelScope.launch(Dispatchers.IO){
+            val poster=runCatching {
+                research.posterForFilm(cleanTitle,year,token)
+            }.getOrDefault("")
+            main{
+                _ui.update{current->
+                    if(current.dailyPosterTitle==cleanTitle)current.copy(dailyPosterUrl=poster)
+                    else current
+                }
+            }
+        }
+    }
 
     fun downloadModel(){
         if(_ui.value.downloading || _ui.value.busy || _ui.value.modelName=="Qwen3 1.7B INT4")return
