@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.File
 import java.net.URL
 import java.net.URLEncoder
 import java.time.LocalDate
@@ -60,27 +61,71 @@ private data class DailyFilm(
     val title: String,
     val year: String,
     val director: String,
+    val genre: String,
     val introduction: String,
     val angle: String
 )
 
-/** Offline editorial rotation. A suggestion is never silently added to the archive. */
+/**
+ * Editorial rotation designed to alternate countries, periods, genres and filmmakers.
+ * Repeated directors are deliberately spaced apart; the cycle changes only once per day.
+ */
 private val dailyFilmSelection = listOf(
-    DailyFilm("Il terzo uomo", "1949", "Carol Reed", "Un'indagine nella Vienna del dopoguerra, tra amicizia, ambiguità morale e ombre.", "Luce, profondità e città"),
-    DailyFilm("Tokyo Story", "1953", "Yasujirō Ozu", "Un viaggio familiare osserva con delicatezza il tempo, le distanze e i cambiamenti.", "Tempo e relazioni"),
-    DailyFilm("Rashomon", "1950", "Akira Kurosawa", "Un delitto raccontato da prospettive incompatibili mette in crisi l'idea di verità.", "Punto di vista e racconto"),
-    DailyFilm("La notte", "1961", "Michelangelo Antonioni", "Una giornata e una notte a Milano diventano il ritratto di una distanza emotiva.", "Spazio e alienazione"),
-    DailyFilm("La regola del gioco", "1939", "Jean Renoir", "Una commedia corale mette a nudo gerarchie, rituali e contraddizioni sociali.", "Messa in scena e società"),
-    DailyFilm("Ladri di biciclette", "1948", "Vittorio De Sica", "La ricerca di una bicicletta smarrita attraversa una città e una condizione collettiva.", "Realismo e quotidianità"),
-    DailyFilm("Il settimo sigillo", "1957", "Ingmar Bergman", "Un cavaliere affronta domande sulla fede, la morte e il senso dell'esistenza.", "Allegoria e immagine"),
-    DailyFilm("Persona", "1966", "Ingmar Bergman", "Il rapporto tra un'attrice e un'infermiera diventa un'indagine su identità e rappresentazione.", "Identità e linguaggio"),
-    DailyFilm("8½", "1963", "Federico Fellini", "Un regista in crisi attraversa ricordi, desideri e immaginazione mentre cerca un nuovo film.", "Memoria e creazione"),
-    DailyFilm("La finestra sul cortile", "1954", "Alfred Hitchcock", "Un osservatore costretto in casa trasforma le finestre dei vicini in uno spettacolo da interpretare.", "Sguardo e suspense"),
-    DailyFilm("Viale del tramonto", "1950", "Billy Wilder", "Hollywood diventa il teatro di una storia cupa su fama, oblio e industria dello spettacolo.", "Mito e industria"),
-    DailyFilm("In the Mood for Love", "2000", "Wong Kar-wai", "Due vicini costruiscono un legame trattenuto, fatto di gesti, attese e spazi condivisi.", "Colore e desiderio"),
-    DailyFilm("2001: Odissea nello spazio", "1968", "Stanley Kubrick", "Un viaggio nello spazio mette in relazione evoluzione, tecnologia e mistero.", "Immagine e suono"),
-    DailyFilm("Il conformista", "1970", "Bernardo Bertolucci", "La ricerca di normalità di un uomo si intreccia con conformismo, potere e responsabilità.", "Composizione e politica"),
-    DailyFilm("Stalker", "1979", "Andrej Tarkovskij", "Un viaggio in un territorio enigmatico esplora desiderio, fede e possibilità di scelta.", "Durata e paesaggio")
+    DailyFilm("M - Il mostro di Düsseldorf", "1931", "Fritz Lang", "Noir · Thriller", "Un'indagine su un assassino seriale mette in scena paura collettiva, caccia all'uomo e responsabilità.", "Città, montaggio e punto di vista"),
+    DailyFilm("Come vinsi la guerra", "1926", "Buster Keaton", "Commedia · Avventura", "Un macchinista tenta di recuperare la propria locomotiva durante la Guerra di secessione.", "Gag fisica e spazio"),
+    DailyFilm("Casablanca", "1942", "Michael Curtiz", "Melodramma · Sentimentale", "In una città di passaggio durante la guerra, una scelta privata si confronta con la Storia.", "Luce, sacrificio e racconto classico"),
+    DailyFilm("Metropolis", "1927", "Fritz Lang", "Fantascienza · Espressionismo", "Una città futuristica divisa in classi diventa una visione monumentale del potere industriale.", "Architettura e composizione"),
+    DailyFilm("Roma città aperta", "1945", "Roberto Rossellini", "Neorealismo · Guerra", "La Resistenza romana è raccontata attraverso vite quotidiane, urgenza e precarietà.", "Realismo e messa in scena"),
+    DailyFilm("Tempi moderni", "1936", "Charlie Chaplin", "Commedia · Satira sociale", "Un operaio si perde nei ritmi della fabbrica e nelle contraddizioni della modernità.", "Corpo, ritmo e macchina"),
+    DailyFilm("Ladri di biciclette", "1948", "Vittorio De Sica", "Dramma · Neorealismo", "La ricerca di una bicicletta attraversa Roma e rende visibile una condizione collettiva.", "Città e quotidianità"),
+    DailyFilm("Rashomon", "1950", "Akira Kurosawa", "Giallo · Dramma", "Un delitto raccontato da prospettive incompatibili mette in crisi l'idea di verità.", "Punto di vista e racconto"),
+    DailyFilm("Viale del tramonto", "1950", "Billy Wilder", "Noir · Dramma", "Hollywood diventa il teatro di una storia cupa su fama, oblio e industria dello spettacolo.", "Mito e industria"),
+    DailyFilm("Viaggio a Tokyo", "1953", "Yasujirō Ozu", "Dramma familiare", "Una coppia anziana visita i figli: il tempo e le distanze trasformano i rapporti familiari.", "Inquadratura e tempo"),
+    DailyFilm("La finestra sul cortile", "1954", "Alfred Hitchcock", "Thriller · Mistero", "Un osservatore costretto in casa trasforma le finestre dei vicini in uno spettacolo da interpretare.", "Sguardo e suspense"),
+    DailyFilm("I sette samurai", "1954", "Akira Kurosawa", "Avventura · Epico", "Un villaggio chiede aiuto a un gruppo di samurai per difendersi da una minaccia ricorrente.", "Coralità e azione"),
+    DailyFilm("La morte corre sul fiume", "1955", "Charles Laughton", "Thriller · Noir", "Due bambini fuggono da un predicatore inquietante in una fiaba nera sul bene e sul male.", "Luce, ombra e paesaggio"),
+    DailyFilm("La parola ai giurati", "1957", "Sidney Lumet", "Dramma giudiziario", "Dodici giurati devono decidere un verdetto mentre pregiudizi e dubbi emergono nella stanza.", "Spazio chiuso e tensione"),
+    DailyFilm("I quattrocento colpi", "1959", "François Truffaut", "Dramma · Nouvelle vague", "Un ragazzo cerca un posto nel mondo tra incomprensioni familiari e istituzioni.", "Corpo, strada e libertà"),
+    DailyFilm("La dolce vita", "1960", "Federico Fellini", "Dramma · Satira", "Un giornalista attraversa la mondanità romana inseguendo un senso che continua a sfuggirgli.", "Spettacolo e disincanto"),
+    DailyFilm("L'appartamento", "1960", "Billy Wilder", "Commedia · Sentimentale", "Un impiegato presta il proprio appartamento ai superiori e finisce dentro un gioco di potere e sentimenti.", "Sceneggiatura e spazio"),
+    DailyFilm("La notte", "1961", "Michelangelo Antonioni", "Dramma · Modernità", "Una giornata e una notte a Milano diventano il ritratto di una distanza emotiva.", "Spazio e alienazione"),
+    DailyFilm("Lawrence d'Arabia", "1962", "David Lean", "Avventura · Storico", "Un ufficiale britannico attraversa il deserto e si confronta con identità, politica e mito.", "Paesaggio e formato panoramico"),
+    DailyFilm("8½", "1963", "Federico Fellini", "Dramma · Metacinema", "Un regista in crisi attraversa ricordi, desideri e immaginazione mentre cerca un nuovo film.", "Memoria e creazione"),
+    DailyFilm("Per un pugno di dollari", "1964", "Sergio Leone", "Western", "Uno straniero arriva in una cittadina divisa da due famiglie rivali e ne sfrutta il conflitto.", "Attesa, dettaglio e montaggio"),
+    DailyFilm("Persona", "1966", "Ingmar Bergman", "Dramma psicologico · Sperimentale", "Il rapporto tra un'attrice e un'infermiera diventa un'indagine su identità e rappresentazione.", "Identità e linguaggio"),
+    DailyFilm("2001: Odissea nello spazio", "1968", "Stanley Kubrick", "Fantascienza · Filosofico", "Un viaggio nello spazio mette in relazione evoluzione, tecnologia e mistero.", "Immagine e suono"),
+    DailyFilm("Il conformista", "1970", "Bernardo Bertolucci", "Dramma politico", "La ricerca di normalità di un uomo si intreccia con conformismo, potere e responsabilità.", "Composizione e politica"),
+    DailyFilm("Il padrino", "1972", "Francis Ford Coppola", "Crime · Dramma familiare", "La successione in una famiglia mafiosa racconta potere, lealtà e trasformazione.", "Luce, famiglia e potere"),
+    DailyFilm("Aguirre, furore di Dio", "1972", "Werner Herzog", "Avventura · Storico", "Una spedizione nella giungla si trasforma in un viaggio ossessivo verso il delirio.", "Paesaggio e ossessione"),
+    DailyFilm("Lo squalo", "1975", "Steven Spielberg", "Thriller · Avventura", "Una comunità costiera affronta una minaccia che mette in crisi sicurezza e autorità.", "Suspense e suono"),
+    DailyFilm("Taxi Driver", "1976", "Martin Scorsese", "Dramma · Noir urbano", "Un tassista solitario attraversa una New York notturna sempre più alienante.", "Voce, città e soggettività"),
+    DailyFilm("Alien", "1979", "Ridley Scott", "Fantascienza · Horror", "Un equipaggio nello spazio affronta una presenza sconosciuta in un ambiente industriale claustrofobico.", "Design, attesa e spazio"),
+    DailyFilm("Stalker", "1979", "Andrej Tarkovskij", "Fantascienza · Filosofico", "Un viaggio in un territorio enigmatico esplora desiderio, fede e possibilità di scelta.", "Durata e paesaggio"),
+    DailyFilm("Toro scatenato", "1980", "Martin Scorsese", "Dramma · Sportivo", "La parabola di un pugile racconta autodistruzione, gelosia e incapacità di comunicare.", "Corpo, bianco e nero"),
+    DailyFilm("Blade Runner", "1982", "Ridley Scott", "Fantascienza · Noir", "Un cacciatore di replicanti si confronta con il confine tra umano e artificiale.", "Atmosfera e identità"),
+    DailyFilm("Paris, Texas", "1984", "Wim Wenders", "Road movie · Dramma", "Un uomo riappare dopo anni di assenza e prova a ricostruire il rapporto con la famiglia.", "Paesaggio, colore e silenzio"),
+    DailyFilm("Ran", "1985", "Akira Kurosawa", "Epico · Storico", "Un signore anziano divide il proprio regno tra i figli e precipita in una tragedia di potere.", "Colore e composizione"),
+    DailyFilm("Fa' la cosa giusta", "1989", "Spike Lee", "Dramma sociale · Commedia", "Una giornata estiva in un quartiere di Brooklyn porta in superficie tensioni e conflitti.", "Spazio urbano e coralità"),
+    DailyFilm("Pulp Fiction", "1994", "Quentin Tarantino", "Crime · Commedia nera", "Storie criminali intrecciate giocano con cronologia, dialoghi e convenzioni di genere.", "Tempo e struttura"),
+    DailyFilm("Chungking Express", "1994", "Wong Kar-wai", "Romantico · Dramma urbano", "Due storie d'amore solitarie si sfiorano in una Hong Kong notturna e frenetica.", "Colore, musica e attesa"),
+    DailyFilm("Principessa Mononoke", "1997", "Hayao Miyazaki", "Animazione · Fantasy", "Un viaggio in una foresta contesa mette in discussione il rapporto tra esseri umani e natura.", "Ecologia e immaginario"),
+    DailyFilm("Matrix", "1999", "Lana e Lilly Wachowski", "Fantascienza · Azione", "Un programmatore scopre che la realtà in cui vive nasconde un sistema di controllo.", "Corpo, tecnologia e percezione"),
+    DailyFilm("In the Mood for Love", "2000", "Wong Kar-wai", "Romantico · Dramma", "Due vicini costruiscono un legame trattenuto, fatto di gesti, attese e spazi condivisi.", "Colore e desiderio"),
+    DailyFilm("Il favoloso mondo di Amélie", "2001", "Jean-Pierre Jeunet", "Commedia · Sentimentale", "Una giovane donna decide di intervenire con piccoli gesti nella vita degli altri.", "Colore e punto di vista"),
+    DailyFilm("La città di Dio", "2002", "Fernando Meirelles", "Crime · Dramma", "La crescita di due ragazzi in una favela racconta violenza, ambizione e disuguaglianza.", "Montaggio e sguardo"),
+    DailyFilm("Se mi lasci ti cancello", "2004", "Michel Gondry", "Fantascienza · Sentimentale", "Una coppia decide di cancellare i ricordi della relazione, ma la memoria resiste.", "Montaggio e memoria"),
+    DailyFilm("Il labirinto del fauno", "2006", "Guillermo del Toro", "Fantasy · Storico", "Una bambina cerca rifugio in un mondo fantastico durante la Spagna franchista.", "Fiaba, mostri e Storia"),
+    DailyFilm("Il petroliere", "2007", "Paul Thomas Anderson", "Dramma · Storico", "L'ascesa di un magnate del petrolio diventa un ritratto di avidità e isolamento.", "Suono, paesaggio e potere"),
+    DailyFilm("Una separazione", "2011", "Asghar Farhadi", "Dramma familiare · Giudiziario", "Una separazione coniugale si trasforma in un conflitto morale dalle molte prospettive.", "Informazione e ambiguità"),
+    DailyFilm("Mad Max: Fury Road", "2015", "George Miller", "Azione · Post-apocalittico", "Una fuga attraverso il deserto trasforma il movimento in una forma di racconto.", "Montaggio e geografia dell'azione"),
+    DailyFilm("Moonlight", "2016", "Barry Jenkins", "Dramma · Coming-of-age", "Tre momenti della vita di un ragazzo raccontano identità, vulnerabilità e appartenenza.", "Colore, ellissi e intimità"),
+    DailyFilm("Scappa - Get Out", "2017", "Jordan Peele", "Horror · Satira sociale", "Una visita alla famiglia della compagna si trasforma in un incubo costruito su tensioni sociali.", "Genere e allegoria"),
+    DailyFilm("Parasite", "2019", "Bong Joon-ho", "Thriller · Satira sociale", "Due famiglie di classi diverse entrano in relazione in un gioco di attrazione e conflitto.", "Spazio, scale e classe"),
+    DailyFilm("Ritratto della giovane in fiamme", "2019", "Céline Sciamma", "Romantico · Dramma storico", "Una pittrice e la sua modella costruiscono uno sguardo reciproco in una casa isolata.", "Sguardo e rappresentazione"),
+    DailyFilm("Drive My Car", "2021", "Ryūsuke Hamaguchi", "Dramma · Letterario", "Un regista e la sua autista condividono viaggi e silenzi mentre affrontano un lutto.", "Tempo, parola e ascolto"),
+    DailyFilm("Everything Everywhere All at Once", "2022", "Daniel Kwan e Daniel Scheinert", "Fantascienza · Commedia", "Una donna si trova coinvolta in universi alternativi e in una crisi familiare.", "Montaggio e possibilità"),
+    DailyFilm("Povere creature!", "2023", "Yorgos Lanthimos", "Fantasy · Satira", "Una donna riscopre il mondo attraverso un percorso radicale di autonomia e conoscenza.", "Scenografia e punto di vista"),
+    DailyFilm("La zona d'interesse", "2023", "Jonathan Glazer", "Dramma storico · Sperimentale", "La quotidianità di una famiglia rivela l'orrore attraverso ciò che resta fuori campo.", "Fuori campo e suono")
 )
 
 private fun filmOfTheDay(date: LocalDate): DailyFilm {
@@ -99,7 +144,8 @@ fun HomeScreen(
     onResumeFilm: (String) -> Unit,
     onResumeDialogue: () -> Unit,
     onSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tmdbToken: String = ""
 ) {
     val today = remember { LocalDate.now() }
     val dailyFilm = remember(today) { filmOfTheDay(today) }
@@ -157,6 +203,7 @@ fun HomeScreen(
 
         DailyFilmHero(
             film = dailyFilm,
+            tmdbToken = tmdbToken,
             onDiscuss = {
                 onOpenDialogue(
                     "Vorrei approfondire " + dailyFilm.title + " (" + dailyFilm.year + ") di " + dailyFilm.director +
@@ -237,7 +284,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DailyFilmHero(film: DailyFilm, onDiscuss: () -> Unit, onStreaming: () -> Unit) {
+private fun DailyFilmHero(film: DailyFilm, tmdbToken: String, onDiscuss: () -> Unit, onStreaming: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -262,10 +309,11 @@ private fun DailyFilmHero(film: DailyFilm, onDiscuss: () -> Unit, onStreaming: (
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.Top) {
-                DailyFilmPoster(film, Modifier.weight(0.82f).aspectRatio(0.68f))
+                DailyFilmPoster(film, tmdbToken, Modifier.weight(0.82f).aspectRatio(0.68f))
                 Column(modifier = Modifier.weight(1.18f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(film.title, color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(film.director + " · " + film.year, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.bodySmall)
+                    Text(film.genre.uppercase(), color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(film.introduction, color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall, maxLines = 5, overflow = TextOverflow.Ellipsis)
                     Text(film.angle, color = AlfredPalette.Ivory.copy(alpha = 0.88f), style = MaterialTheme.typography.labelSmall)
                 }
@@ -292,25 +340,43 @@ private fun DailyFilmHero(film: DailyFilm, onDiscuss: () -> Unit, onStreaming: (
 }
 
 @Composable
-private fun DailyFilmPoster(film: DailyFilm, modifier: Modifier = Modifier) {
+private fun DailyFilmPoster(
+    film: DailyFilm,
+    tmdbToken: String,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cacheDirectory = remember(context) {
+        File(context.cacheDir, "daily-film-posters").apply { mkdirs() }
+    }
     val posterBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
         initialValue = null,
-        key1 = film.title,
-        key2 = film.year
+        key1 = "\${film.title}|\${film.year}|\${tmdbToken.hashCode()}"
     ) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                val posterUrl = findDailyFilmPosterUrl(film)
+            val safeName = film.title.lowercase()
+                .replace(Regex("[^a-z0-9]+"), "_")
+                .trim('_')
+            val cacheFile = File(cacheDirectory, "\${safeName}_\${film.year}.jpg")
+            val cached = if (cacheFile.isFile && cacheFile.length() > 0L) {
+                BitmapFactory.decodeFile(cacheFile.absolutePath)?.asImageBitmap()
+            } else null
+
+            cached ?: runCatching {
+                val posterUrl = findDailyFilmPosterUrl(film, tmdbToken)
                 if (posterUrl.isBlank()) return@runCatching null
 
                 val connection = URL(posterUrl).openConnection().apply {
-                    connectTimeout = 7000
-                    readTimeout = 7000
-                    setRequestProperty("User-Agent", "Alfred Android")
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    setRequestProperty("User-Agent", "Alfred Android cinema companion")
+                    setRequestProperty("Accept", "image/avif,image/webp,image/*,*/*")
                 }
-                connection.getInputStream().use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                }
+                val bytes = connection.getInputStream().use { it.readBytes() }
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: return@runCatching null
+                runCatching { cacheFile.outputStream().use { it.write(bytes) } }
+                bitmap.asImageBitmap()
             }.getOrNull()
         }
     }
@@ -323,7 +389,7 @@ private fun DailyFilmPoster(film: DailyFilm, modifier: Modifier = Modifier) {
         if (posterBitmap != null) {
             Image(
                 bitmap = posterBitmap!!,
-                contentDescription = "Locandina di ${film.title}",
+                contentDescription = "Locandina di \${film.title}",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -363,42 +429,87 @@ private fun DailyFilmPoster(film: DailyFilm, modifier: Modifier = Modifier) {
 }
 
 /**
- * Loads the page thumbnail associated with this film from Wikipedia.
- * Network work is invoked from Dispatchers.IO in DailyFilmPoster.
- * Any lookup or decoding failure leaves the existing Alfred artwork visible.
+ * Prefer TMDB's official poster when the user's optional read token is configured.
+ * If it is unavailable, query both Italian and English Wikipedia before falling back.
  */
-private fun findDailyFilmPosterUrl(film: DailyFilm): String = runCatching {
-    val query = URLEncoder.encode("${film.title} film ${film.year}", "UTF-8")
-    val endpoint = "https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=600&format=json&redirects=1"
+private fun findDailyFilmPosterUrl(film: DailyFilm, tmdbToken: String): String {
+    if (tmdbToken.isNotBlank()) {
+        findTmdbDailyFilmPosterUrl(film, tmdbToken)?.let { return it }
+    }
+    for (language in listOf("it", "en")) {
+        findWikipediaDailyFilmPosterUrl(film, language)?.let { return it }
+    }
+    return ""
+}
+
+private fun findTmdbDailyFilmPosterUrl(film: DailyFilm, token: String): String? = runCatching {
+    val query = URLEncoder.encode(film.title, "UTF-8")
+    val endpoint = "https://api.themoviedb.org/3/search/movie?query=$query&primary_release_year=\${film.year}&language=it-IT&include_adult=false"
     val connection = URL(endpoint).openConnection().apply {
         connectTimeout = 7000
-        readTimeout = 7000
-        setRequestProperty("User-Agent", "Alfred Android (cinema companion)")
+        readTimeout = 8000
+        setRequestProperty("Authorization", "Bearer $token")
         setRequestProperty("Accept", "application/json")
     }
-
-    val pages = connection.getInputStream().bufferedReader(Charsets.UTF_8).use { reader ->
-        JSONObject(reader.readText()).optJSONObject("query")?.optJSONObject("pages")
-    } ?: return@runCatching ""
+    val results = connection.getInputStream().bufferedReader(Charsets.UTF_8).use { reader ->
+        JSONObject(reader.readText()).optJSONArray("results")
+    } ?: return@runCatching null
 
     fun normalize(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
-    val expectedTitle = normalize(film.title)
-    val candidates = pages.keys().asSequence()
-        .mapNotNull { key -> pages.optJSONObject(key) }
-        .sortedBy { it.optInt("index", Int.MAX_VALUE) }
+    val expected = normalize(film.title)
+    val candidates = (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+        .filter { it.optString("poster_path").isNotBlank() && it.optString("poster_path") != "null" }
+    val selected = candidates.firstOrNull {
+        val names = listOf(it.optString("title"), it.optString("original_title")).map(::normalize)
+        it.optString("release_date").startsWith(film.year) && names.any { name -> name == expected }
+    } ?: candidates.firstOrNull {
+        val names = listOf(it.optString("title"), it.optString("original_title")).map(::normalize)
+        it.optString("release_date").startsWith(film.year) && names.any { name ->
+            name.contains(expected) || expected.contains(name)
+        }
+    } ?: candidates.firstOrNull { it.optString("release_date").startsWith(film.year) }
+
+    selected?.optString("poster_path")?.takeIf { it.isNotBlank() && it != "null" }
+        ?.let { "https://image.tmdb.org/t/p/w500$it" }
+}.getOrNull()
+
+private fun findWikipediaDailyFilmPosterUrl(film: DailyFilm, language: String): String? = runCatching {
+    val queryText = "\${film.title} \${film.year} \${film.director} film"
+    val query = URLEncoder.encode(queryText, "UTF-8")
+    val endpoint = "https://\${language}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrlimit=8&prop=pageimages%7Cextracts&piprop=thumbnail&pithumbsize=700&exintro=1&explaintext=1&format=json&redirects=1"
+    val connection = URL(endpoint).openConnection().apply {
+        connectTimeout = 7000
+        readTimeout = 8000
+        setRequestProperty("User-Agent", "Alfred Android cinema companion")
+        setRequestProperty("Accept", "application/json")
+    }
+    val pages = connection.getInputStream().bufferedReader(Charsets.UTF_8).use { reader ->
+        JSONObject(reader.readText()).optJSONObject("query")?.optJSONObject("pages")
+    } ?: return@runCatching null
+
+    fun normalize(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
+    val expected = normalize(film.title)
+    val directorSurname = film.director.substringAfterLast(" ").lowercase()
+    val candidates = pages.keys().asSequence().mapNotNull { key -> pages.optJSONObject(key) }
+        .filter { it.optJSONObject("thumbnail")?.optString("source").orEmpty().isNotBlank() }
         .toList()
 
-    val selected = candidates.firstOrNull {
-        normalize(it.optString("title")) == expectedTitle
-    } ?: candidates.firstOrNull {
-        val candidateTitle = normalize(it.optString("title"))
-        candidateTitle.contains(expectedTitle) || expectedTitle.contains(candidateTitle)
-    } ?: candidates.firstOrNull {
-        it.optJSONObject("thumbnail")?.optString("source").orEmpty().isNotBlank()
+    val selected = candidates.maxByOrNull { page ->
+        val title = normalize(page.optString("title"))
+        val extract = page.optString("extract")
+        var score = 0
+        if (title == expected) score += 100
+        if (title.startsWith(expected) || expected.startsWith(title)) score += 55
+        if (expected.length >= 5 && title.contains(expected.take(5))) score += 25
+        if (extract.contains(film.year)) score += 18
+        if (directorSurname.isNotBlank() && extract.contains(directorSurname, ignoreCase = true)) score += 18
+        if (extract.contains("film", ignoreCase = true) || extract.contains("movie", ignoreCase = true)) score += 5
+        score
     }
 
-    selected?.optJSONObject("thumbnail")?.optString("source").orEmpty()
-}.getOrDefault("")
+    selected?.optJSONObject("thumbnail")?.optString("source")
+        ?.takeIf { it.isNotBlank() && it != "null" }
+}.getOrNull()
 
 @Composable
 private fun ResumeCard(title: String, subtitle: String, detail: String, actionLabel: String, onClick: () -> Unit) {
