@@ -50,6 +50,18 @@ class FilmResearch(cacheDirectory: File? = null) {
         val file = cacheFile(key) ?: return
         runCatching {
             file.writeText(System.currentTimeMillis().toString() + "\n" + body, Charsets.UTF_8)
+            val directory = file.parentFile ?: return@runCatching
+            var cachedFiles = directory.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }
+                ?: return@runCatching
+            var totalBytes = cachedFiles.sumOf { it.length() }
+            while (cachedFiles.isNotEmpty() &&
+                (cachedFiles.size > 60 || totalBytes > 8L * 1024L * 1024L)
+            ) {
+                val oldest = cachedFiles.first()
+                totalBytes -= oldest.length()
+                oldest.delete()
+                cachedFiles = cachedFiles.drop(1)
+            }
         }
     }
 
