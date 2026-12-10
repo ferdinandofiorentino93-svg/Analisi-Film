@@ -6,6 +6,14 @@
 
 Alfred segue un approccio **Free-First**: AI locale, dati personali sul dispositivo, servizi online aperti e Community facoltativa. Nessuna API a pagamento o upgrade automatico. Le funzioni online rispettano i limiti dei piani gratuiti e prevedono cache e modalità degradata.
 
+## Versione 0.13.7
+- Migrata la ricerca dei consigli al nuovo endpoint Wikidata Query Service v2 tramite POST.
+- Alleggerita la query: recupera prima una lista limitata di identificativi e date, poi arricchisce soltanto i film selezionati tramite l'API entità di Wikidata.
+- Corrette le aggregazioni e l'ordinamento dei risultati per evitare variabili SPARQL non aggregate e ridurre il rischio di HTTP 400.
+- Aggiunta una cache persistente dei soli metadati pubblici: 12 ore per i consigli, 7 giorni di fallback offline; 30 giorni per Openverse, 90 giorni di fallback.
+- Cache locale limitata a 60 file e 8 MB; archivio, voti, appunti, preferenze e cronologia non vengono inclusi.
+- Aggiunto un test smoke del servizio Wikidata v2 nella pipeline CI. Il test di rete è separato dalla build Android e può segnalare indisponibilità temporanee del provider.
+
 ## Versione 0.13.6
 - Rimossa l'integrazione con il catalogo cinematografico precedente e cancellata dalle preferenze locali la vecchia credenziale, se presente.
 - Sostituito il motore dei consigli con una ricerca aperta su Wikidata: genere, periodo, durata, provenienza e affinità con i gusti annotati nell'Archivio.
