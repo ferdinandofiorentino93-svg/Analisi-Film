@@ -534,7 +534,7 @@ class FilmResearch {
             .header("Authorization","Bearer $tmdbToken")
             .header("Accept","application/json").build()
         val genreNames=client.newCall(genreRequest).execute().use{response->
-            if(!response.isSuccessful)throw java.io.IOException("TMDB non ha restituito i generi (codice \${response.code}).")
+            if(!response.isSuccessful)throw java.io.IOException("TMDB non ha restituito i generi (codice ${response.code}).")
             val rows=JSONObject(response.body?.string().orEmpty()).optJSONArray("genres") ?: JSONArray()
             buildMap<Int,String>{
                 for(i in 0 until rows.length()){
@@ -614,16 +614,16 @@ class FilmResearch {
                 append("&page=$page")
                 append("&sort_by=$sort&vote_count.gte=35")
                 append("&primary_release_date.lte=$today")
-                if(queriedGenres.isNotEmpty())append("&with_genres=\${queriedGenres.joinToString("%7C")}")
+                if(queriedGenres.isNotEmpty())append("&with_genres=${queriedGenres.joinToString("%7C")}")
                 append(period)
                 append(runtime)
-                if(origins.isNotBlank())append("&with_origin_country=\${origins.replace("|","%7C")}")
+                if(origins.isNotBlank())append("&with_origin_country=${origins.replace("|","%7C")}")
             }
             val request=Request.Builder().url(url)
                 .header("Authorization","Bearer $tmdbToken")
                 .header("Accept","application/json").build()
             val rows=client.newCall(request).execute().use{response->
-                if(!response.isSuccessful)throw java.io.IOException("Ricerca dei consigli non riuscita (codice \${response.code}).")
+                if(!response.isSuccessful)throw java.io.IOException("Ricerca dei consigli non riuscita (codice ${response.code}).")
                 JSONObject(response.body?.string().orEmpty()).optJSONArray("results") ?: JSONArray()
             }
             if(rows.length()==0)break
@@ -665,7 +665,7 @@ class FilmResearch {
                 if(filters.origin!="any")add("provenienza scelta")
             }.filter{it.isNotBlank()}
             val reason=when{
-                matching.isNotEmpty()->"Selezionato per: \${matching.joinToString(", ")}."
+                matching.isNotEmpty()->"Selezionato per: ${matching.joinToString(", ")}."
                 archiveMatches>0->"In sintonia con i generi che hai apprezzato nella tua cineteca."
                 else->"Una proposta per ampliare il tuo percorso cinematografico."
             }
@@ -694,151 +694,6 @@ class FilmResearch {
             .map{it.first}
     }
 
-
-    fun personalisedFilmSuggestions(
-        filters: FilmSuggestionFilters,
-        archive: List<FilmEntry>,
-        tmdbToken: String
-    ): List<FilmSuggestion> {
-        if (tmdbToken.isBlank()) {
-            throw IllegalStateException("Per creare suggerimenti personalizzati, inserisci il TMDB API Read Access Token nelle Impostazioni.")
-        }
-
-        val query = linkedMapOf(
-            "include_adult" to "false",
-            "include_video" to "false",
-            "language" to "it-IT"
-        )
-        when (filters.period) {
-            "classics" -> query["primary_release_date.lte"] = "1969-12-31"
-            "seventies_nineties" -> {
-                query["primary_release_date.gte"] = "1970-01-01"
-                query["primary_release_date.lte"] = "1999-12-31"
-            }
-            "2000s" -> {
-                query["primary_release_date.gte"] = "2000-01-01"
-                query["primary_release_date.lte"] = "2009-12-31"
-            }
-            "2010s" -> {
-                query["primary_release_date.gte"] = "2010-01-01"
-                query["primary_release_date.lte"] = "2019-12-31"
-            }
-            "2020s" -> query["primary_release_date.gte"] = "2020-01-01"
-        }
-        when (filters.duration) {
-            "short" -> query["with_runtime.lte"] = "90"
-            "medium" -> { query["with_runtime.gte"] = "91"; query["with_runtime.lte"] = "130" }
-            "long" -> query["with_runtime.gte"] = "131"
-        }
-        val countryName = when(filters.origin) {
-            "IT" -> "Italia"; "US" -> "Stati Uniti"; "FR" -> "Francia"
-            "JP" -> "Giappone"; "KR" -> "Corea del Sud"; "GB" -> "Regno Unito"
-            else -> ""
-        }
-        if(filters.origin != "any" && filters.origin.isNotBlank()) query["with_origin_country"] = filters.origin
-
-        val toneGenres = when(filters.tone) {
-            "light" -> listOf(35,10751)
-            "dark" -> listOf(80,53,27)
-            "emotional" -> listOf(18,10749)
-            "suspense" -> listOf(53,9648,80)
-            "visionary" -> listOf(14,878,16)
-            else -> emptyList()
-        }
-        val requestedGenres = if(filters.genreId > 0) listOf(filters.genreId) else toneGenres
-        if(requestedGenres.isNotEmpty()) query["with_genres"] = requestedGenres.joinToString("|")
-
-        when(filters.style) {
-            "popular" -> { query["sort_by"]="popularity.desc"; query["vote_count.gte"]="50" }
-            "acclaimed" -> { query["sort_by"]="vote_average.desc"; query["vote_count.gte"]="150" }
-            "hidden" -> {
-                query["sort_by"]="vote_average.desc"
-                query["vote_count.gte"]="15"; query["vote_count.lte"]="700"
-            }
-            else -> { query["sort_by"]="popularity.desc"; query["vote_count.gte"]="35" }
-        }
-
-        val archiveKeys = archive.map { normalizeTitle(it.title) to it.year.take(4) }.toSet()
-        val genreNames = mapOf(
-            28 to "Azione",12 to "Avventura",16 to "Animazione",35 to "Commedia",
-            80 to "Crime",99 to "Documentario",18 to "Dramma",10751 to "Famiglia",
-            14 to "Fantasy",36 to "Storia",27 to "Horror",10402 to "Musica",
-            9648 to "Mistero",10749 to "Romantico",878 to "Fantascienza",
-            10770 to "Film TV",53 to "Thriller",10752 to "Guerra",37 to "Western"
-        )
-
-        val resultsById = linkedMapOf<Int,JSONObject>()
-        for(page in 1..3) {
-            query["page"] = page.toString()
-            val encoded = query.entries.joinToString("&") { (key,value) ->
-                "${URLEncoder.encode(key,"UTF-8")}=${URLEncoder.encode(value,"UTF-8")}"
-            }
-            val request = Request.Builder()
-                .url("https://api.themoviedb.org/3/discover/movie?$encoded")
-                .header("Authorization","Bearer $tmdbToken")
-                .header("Accept","application/json")
-                .build()
-            val rows: List<JSONObject> = client.newCall(request).execute().use { response ->
-                if(!response.isSuccessful) throw java.io.IOException("TMDB non ha restituito i suggerimenti (codice ${response.code}).")
-                val array = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
-                if(array == null) emptyList() else (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-            }
-            if(rows.isEmpty()) break
-            rows.forEach { row -> val id=row.optInt("id"); if(id>0) resultsById[id]=row }
-        }
-
-        return resultsById.values.mapNotNull { row ->
-            val id=row.optInt("id")
-            val title=row.optString("title").trim().ifBlank { row.optString("original_title").trim() }
-            if(id<=0 || title.isBlank()) return@mapNotNull null
-            val original=row.optString("original_title").trim()
-            val year=row.optString("release_date").take(4)
-            val alreadyInArchive=archiveKeys.any { (saved, savedYear) ->
-                saved.isNotBlank() && (saved==normalizeTitle(title) || saved==normalizeTitle(original)) &&
-                    (savedYear.isBlank() || year.isBlank() || savedYear==year)
-            }
-            if(alreadyInArchive) return@mapNotNull null
-
-            val genreArray=row.optJSONArray("genre_ids")
-            val ids=if(genreArray==null) emptyList() else (0 until genreArray.length()).map { genreArray.optInt(it) }
-            if(filters.genreId>0 && toneGenres.isNotEmpty() && ids.none { it in toneGenres }) return@mapNotNull null
-            val genres=ids.mapNotNull { genreNames[it] }.distinct()
-            val toneText=when(filters.tone) {
-                "light"->"tono leggero"; "dark"->"atmosfera cupa"; "emotional"->"storie emotive"
-                "suspense"->"suspense e mistero"; "visionary"->"immaginario visionario"; else->""
-            }
-            val reasons=buildList {
-                if(filters.genreId>0) genreNames[filters.genreId]?.let { add("genere $it") }
-                when(filters.period) {
-                    "classics"->add("cinema classico")
-                    "seventies_nineties"->add("periodo 1970–1999")
-                    "2000s"->add("anni 2000"); "2010s"->add("anni 2010"); "2020s"->add("cinema recente")
-                }
-                when(filters.duration) {
-                    "short"->add("durata entro 90 minuti")
-                    "medium"->add("durata tra 91 e 130 minuti")
-                    "long"->add("lunga durata")
-                }
-                if(toneText.isNotBlank()) add(toneText)
-                if(countryName.isNotBlank()) add("cinema $countryName")
-            }
-            val styleText=when(filters.style) {
-                "popular"->"selezione popolare"
-                "acclaimed"->"film con molte valutazioni positive"
-                "hidden"->"titolo meno mainstream da riscoprire"
-                else->"selezione equilibrata"
-            }
-            val poster=row.optString("poster_path").takeIf { it.isNotBlank() && it!="null" }
-            FilmSuggestion(
-                tmdbId=id,title=title,originalTitle=original,year=year,
-                genres=genres.joinToString(", "),overview=row.optString("overview").trim(),
-                posterUrl=poster?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
-                sourceUrl="https://www.themoviedb.org/movie/$id",
-                voteAverage=row.optDouble("vote_average",0.0),
-                matchReason="Corrisponde a ${reasons.joinToString(", ").ifBlank { "nessun filtro restrittivo" }}; $styleText."
-            )
-        }.distinctBy { it.tmdbId }.take(24)
-    }
 
     fun streaming(title: String, tmdbToken: String = ""): List<WebSource> {
         val encoded = URLEncoder.encode(title.trim(), "UTF-8")
