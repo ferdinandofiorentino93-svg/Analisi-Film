@@ -107,7 +107,10 @@ object CommunityBackend {
                 if (parsed != null) {
                     sessionState.value = parsed
                     if (parsed.expiresAt <= System.currentTimeMillis() / 1000 + 60) {
-                        runCatching { refreshSession() }
+                        runCatching { refreshSession() }.onFailure {
+                            sessionState.value = null
+                            storage?.clear()
+                        }
                     }
                 } else {
                     storage?.clear()
