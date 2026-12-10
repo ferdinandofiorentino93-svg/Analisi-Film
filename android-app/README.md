@@ -139,6 +139,6 @@ La ricerca del catalogo dipende dalla connessione e dai servizi esterni. Il mode
 
 ## Roadmap Community
 
-La progettazione della prima fase Community è documentata in [Community Foundation 1.0](../docs/roadmap/01-community-foundations.md).
+La progettazione della prima fase Community è documentata in [Community Foundation 1.0](../docs/roadmap/01-community-foundations.md) e nella [politica Free-First](../docs/roadmap/02-free-first-development-policy.md).
 
-Questa è una specifica di progettazione: autenticazione, profili, preferenze, feed personalizzato e notifiche sono pianificati, ma non ancora implementati nell'APK.
+Il primo strato Android è presente in `community/`: modelli di dominio, contratti repository e contenitore esplicito delle dipendenze. Non aggiunge SDK cloud né credenziali. Autenticazione, profili, preferenze, feed e notifiche in-app non sono ancora attivi nell'APK: richiedono il backend Alfred separato e la verifica delle policy RLS.
