@@ -351,13 +351,13 @@ private fun DailyFilmPoster(
     }
     val posterBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
         initialValue = null,
-        key1 = "\${film.title}|\${film.year}|\${tmdbToken.hashCode()}"
+        key1 = "${film.title}|${film.year}|${tmdbToken.hashCode()}"
     ) {
         value = withContext(Dispatchers.IO) {
             val safeName = film.title.lowercase()
                 .replace(Regex("[^a-z0-9]+"), "_")
                 .trim('_')
-            val cacheFile = File(cacheDirectory, "\${safeName}_\${film.year}.jpg")
+            val cacheFile = File(cacheDirectory, "${safeName}_${film.year}.jpg")
             val cached = if (cacheFile.isFile && cacheFile.length() > 0L) {
                 BitmapFactory.decodeFile(cacheFile.absolutePath)?.asImageBitmap()
             } else null
@@ -389,7 +389,7 @@ private fun DailyFilmPoster(
         if (posterBitmap != null) {
             Image(
                 bitmap = posterBitmap!!,
-                contentDescription = "Locandina di \${film.title}",
+                contentDescription = "Locandina di ${film.title}",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -444,7 +444,7 @@ private fun findDailyFilmPosterUrl(film: DailyFilm, tmdbToken: String): String {
 
 private fun findTmdbDailyFilmPosterUrl(film: DailyFilm, token: String): String? = runCatching {
     val query = URLEncoder.encode(film.title, "UTF-8")
-    val endpoint = "https://api.themoviedb.org/3/search/movie?query=$query&primary_release_year=\${film.year}&language=it-IT&include_adult=false"
+    val endpoint = "https://api.themoviedb.org/3/search/movie?query=$query&primary_release_year=${film.year}&language=it-IT&include_adult=false"
     val connection = URL(endpoint).openConnection().apply {
         connectTimeout = 7000
         readTimeout = 8000
@@ -474,9 +474,9 @@ private fun findTmdbDailyFilmPosterUrl(film: DailyFilm, token: String): String? 
 }.getOrNull()
 
 private fun findWikipediaDailyFilmPosterUrl(film: DailyFilm, language: String): String? = runCatching {
-    val queryText = "\${film.title} \${film.year} \${film.director} film"
+    val queryText = "${film.title} ${film.year} ${film.director} film"
     val query = URLEncoder.encode(queryText, "UTF-8")
-    val endpoint = "https://\${language}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrlimit=8&prop=pageimages%7Cextracts&piprop=thumbnail&pithumbsize=700&exintro=1&explaintext=1&format=json&redirects=1"
+    val endpoint = "https://${language}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrlimit=8&prop=pageimages%7Cextracts&piprop=thumbnail&pithumbsize=700&exintro=1&explaintext=1&format=json&redirects=1"
     val connection = URL(endpoint).openConnection().apply {
         connectTimeout = 7000
         readTimeout = 8000
@@ -494,7 +494,7 @@ private fun findWikipediaDailyFilmPosterUrl(film: DailyFilm, language: String): 
         .filter { it.optJSONObject("thumbnail")?.optString("source").orEmpty().isNotBlank() }
         .toList()
 
-    val selected = candidates.maxByOrNull { page ->
+    val selected = candidates.mapNotNull { page ->
         val title = normalize(page.optString("title"))
         val extract = page.optString("extract")
         var score = 0
@@ -504,8 +504,8 @@ private fun findWikipediaDailyFilmPosterUrl(film: DailyFilm, language: String): 
         if (extract.contains(film.year)) score += 18
         if (directorSurname.isNotBlank() && extract.contains(directorSurname, ignoreCase = true)) score += 18
         if (extract.contains("film", ignoreCase = true) || extract.contains("movie", ignoreCase = true)) score += 5
-        score
-    }
+        if (score > 0) page to score else null
+    }.maxByOrNull { it.second }?.first
 
     selected?.optJSONObject("thumbnail")?.optString("source")
         ?.takeIf { it.isNotBlank() && it != "null" }
