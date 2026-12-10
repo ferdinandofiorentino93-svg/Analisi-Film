@@ -1868,7 +1868,7 @@ private fun SettingsScreen(
                 Divider(color=Muted.copy(alpha=.28f))
                 Text("PROVA SPERIMENTALE · QWEN3 4B",color=Copper,fontWeight=FontWeight.Bold)
                 Text(
-                    "Un modello con circa 4 miliardi di parametri, più capace del 1.7B ma molto più pesante. Il file occupa circa 2,17 GB e il download richiede almeno 3,2 GB liberi.",
+                    "Un modello con circa 4 miliardi di parametri, più capace del 1.7B ma molto più pesante. Il file occupa circa 2,3 GB; per scaricarlo e preparare la cache servono almeno 3,2 GB liberi.",
                     color=Muted,style=MaterialTheme.typography.bodySmall
                 )
                 Text(
@@ -1884,7 +1884,7 @@ private fun SettingsScreen(
                         when{
                             s.modelName=="Qwen3 4B INT4 · sperimentale"->"Qwen3 4B già attivo"
                             s.hasExperimentalModel->"Prova ad attivare Qwen3 4B"
-                            else->"Scarica e prova Qwen3 4B · 2,17 GB"
+                            else->"Scarica e prova Qwen3 4B · 2,3 GB"
                         }
                     )
                 }
