@@ -374,7 +374,7 @@ private fun AlfredFormattedMessage(
         text=formatted,
         modifier=modifier,
         color=color,
-        style=MaterialTheme.typography.bodyMedium.copy(lineHeight=25.sp)
+        style=MaterialTheme.typography.bodyLarge.copy(fontSize=17.sp,lineHeight=29.sp)
     )
 }
 
@@ -407,47 +407,84 @@ private fun ChatScreen(
 ){
     val uriHandler=LocalUriHandler.current
     var archiveMenuOpen by remember{mutableStateOf(false)}
-    Column(modifier.fillMaxSize().padding(horizontal=15.dp,vertical=9.dp)){
-        Row(
-            Modifier.fillMaxWidth().padding(bottom=6.dp),
-            horizontalArrangement=Arrangement.SpaceBetween,
-            verticalAlignment=Alignment.CenterVertically
-        ){
-            NoirPageHeader(
-                "CABINA DI PROIEZIONE / 01",
-                "La conversazione",
-                "Idee, linguaggio e storia del cinema.",
-                Modifier.weight(1f),
-                "A"
-            )
-            IconButton(onClick=clear){
-                Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
+    var composerExpanded by remember{mutableStateOf(false)}
+    val hasHistory=s.messages.isNotEmpty()
+
+    Column(modifier.fillMaxSize().padding(horizontal=13.dp,vertical=5.dp)){
+
+        // While reading an existing conversation, keep only a compact title bar.
+        if(!hasHistory){
+            Row(
+                Modifier.fillMaxWidth().padding(bottom=4.dp),
+                horizontalArrangement=Arrangement.SpaceBetween,
+                verticalAlignment=Alignment.CenterVertically
+            ){
+                NoirPageHeader(
+                    "CABINA DI PROIEZIONE / 01",
+                    "La conversazione",
+                    "Idee, linguaggio e storia del cinema.",
+                    Modifier.weight(1f),
+                    "A"
+                )
+                IconButton(onClick=clear){
+                    Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
+                }
+            }
+        }else{
+            Row(
+                Modifier.fillMaxWidth().padding(start=2.dp,bottom=3.dp),
+                horizontalArrangement=Arrangement.SpaceBetween,
+                verticalAlignment=Alignment.CenterVertically
+            ){
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                    Text(
+                        "CABINA DI PROIEZIONE / 01",
+                        color=Copper,
+                        style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp)
+                    )
+                    Text("La conversazione",color=Ivory,style=MaterialTheme.typography.titleLarge)
+                }
+                IconButton(onClick=clear){
+                    Icon(Icons.Default.DeleteSweep,contentDescription="Nuova chat",tint=Muted)
+                }
             }
         }
+
+        // The archive picker becomes a single-line control, leaving more room for the text.
         if(films.isNotEmpty()){
             Box{
-                OutlinedButton(onClick={archiveMenuOpen=true},modifier=Modifier.fillMaxWidth()){
+                OutlinedButton(
+                    onClick={archiveMenuOpen=true},
+                    modifier=Modifier.fillMaxWidth().height(47.dp),
+                    contentPadding=PaddingValues(horizontal=12.dp,vertical=4.dp)
+                ){
                     Icon(Icons.Default.Movie,contentDescription=null,tint=Copper)
                     Spacer(Modifier.width(8.dp))
-                    Text("Inizia una conversazione su un film dell'Archivio",modifier=Modifier.weight(1f),maxLines=2)
+                    Text(
+                        "Scegli un film dell'Archivio per discuterne",
+                        modifier=Modifier.weight(1f),
+                        maxLines=1,
+                        overflow=TextOverflow.Ellipsis
+                    )
                     Text("⌄",color=Copper)
                 }
                 DropdownMenu(expanded=archiveMenuOpen,onDismissRequest={archiveMenuOpen=false}){
                     films.forEach{film->
                         DropdownMenuItem(
-                            text={Text(if(film.year.isBlank())film.title else "${film.title} (${film.year})")},
+                            text={Text(if(film.year.isBlank())film.title else "\${film.title} (\${film.year})")},
                             onClick={archiveMenuOpen=false;onStartFilmDiscussion(film.id)}
                         )
                     }
                 }
             }
-        }else{
+        }else if(!hasHistory){
             Text(
-                "Aggiungi un film all'Archivio per iniziare una conversazione dedicata alla tua visione.",
+                "Aggiungi un film all'Archivio per iniziare una conversazione dedicata.",
                 color=Muted,
                 style=MaterialTheme.typography.bodySmall
             )
         }
+
         if(!s.ready)Card(
             colors=CardDefaults.cardColors(containerColor=CardBg),
             shape=RoundedCornerShape(12.dp),
@@ -468,10 +505,12 @@ private fun ChatScreen(
                 s.error?.let{Text(it,color=Color(0xFFE59B89))}
             }
         }
+
+        // Reading area uses nearly all available vertical space.
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
-            contentPadding=PaddingValues(vertical=12.dp),
-            verticalArrangement=Arrangement.spacedBy(11.dp)
+            contentPadding=PaddingValues(top=8.dp,bottom=10.dp),
+            verticalArrangement=Arrangement.spacedBy(10.dp)
         ){
             items(s.messages){line->
                 Column(
@@ -489,28 +528,72 @@ private fun ChatScreen(
                         border=BorderStroke(1.dp,if(line.role=="user")Copper.copy(alpha=.2f)else FineLine),
                         tonalElevation=0.dp
                     ){
-                        AlfredFormattedMessage(line.text,color=Ivory,modifier=Modifier.padding(horizontal=13.dp,vertical=11.dp))
+                        AlfredFormattedMessage(
+                            line.text,
+                            color=Ivory,
+                            modifier=Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=14.dp)
+                        )
                     }
                     line.sources.forEach{source->
                         Text(
-                            "Fonte: ${source.title} · Apri",
+                            "Fonte: \${source.title} · Apri",
                             Modifier.clickable{runCatching{uriHandler.openUri(source.url)}}.padding(vertical=3.dp),
                             color=Copper,style=MaterialTheme.typography.labelSmall
                         )
                     }
                 }
             }
-            if(s.busy)item{Text("Alfred sta preparando una risposta…",color=Copper,style=MaterialTheme.typography.bodySmall)}
+            if(s.busy)item{
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                    CircularProgressIndicator(modifier=Modifier.size(15.dp),strokeWidth=2.dp,color=Copper)
+                    Text("Alfred sta completando la risposta…",color=Copper,style=MaterialTheme.typography.bodySmall)
+                }
+            }
         }
+
         s.error?.let{Text(it,color=Color(0xFFE59B89),style=MaterialTheme.typography.bodySmall)}
-        AlfredMessageComposer(
-            value=input,
-            onValueChange=onInput,
-            onSend=send,
-            enabled=s.ready&&!s.busy,
-            placeholder="Una scena, un'idea o una domanda…",
-            modifier=Modifier.padding(bottom=5.dp)
-        )
+
+        // Keep the editor collapsed while reading; expand it only on demand.
+        if(!composerExpanded){
+            Surface(
+                modifier=Modifier.fillMaxWidth().padding(bottom=3.dp)
+                    .clickable(enabled=s.ready&&!s.busy){composerExpanded=true},
+                color=CardBg,
+                shape=RoundedCornerShape(12.dp),
+                border=BorderStroke(1.dp,FineLine)
+            ){
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=14.dp,vertical=10.dp),
+                    verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(10.dp)
+                ){
+                    Icon(Icons.Default.Chat,contentDescription=null,tint=Copper)
+                    Text(
+                        if(s.busy)"Alfred sta scrivendo…" else "Scrivi una domanda o un commento",
+                        modifier=Modifier.weight(1f),
+                        color=Muted,
+                        style=MaterialTheme.typography.bodyMedium
+                    )
+                    if(!s.busy)Text("＋",color=Copper,style=MaterialTheme.typography.titleLarge)
+                }
+            }
+        }else{
+            if(hasHistory){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                    TextButton(onClick={composerExpanded=false},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){
+                        Text("Riduci il campo di scrittura",color=Muted,style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            AlfredMessageComposer(
+                value=input,
+                onValueChange=onInput,
+                onSend={send();composerExpanded=false},
+                enabled=s.ready&&!s.busy,
+                placeholder="Una scena, un'idea o una domanda…",
+                modifier=Modifier.padding(bottom=3.dp)
+            )
+        }
     }
 }
 
