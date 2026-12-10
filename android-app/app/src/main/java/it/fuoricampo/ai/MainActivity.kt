@@ -101,6 +101,9 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
     var tab by remember{mutableIntStateOf(0)}
     var showSettings by remember{mutableStateOf(false)}
     var showFilmSuggestions by remember{mutableStateOf(false)}
+    var showCinemaScreen by remember{mutableStateOf(false)}
+    var showCommunityScreen by remember{mutableStateOf(false)}
+    var pendingCinemaReminder by remember{mutableStateOf<CinemaReminder?>(null)}
     var editingFilm by remember{mutableStateOf<FilmEntry?>(null)}
     var showFilmSearch by remember{mutableStateOf(false)}
     var discussionFilmId by remember{mutableStateOf("")}
@@ -114,6 +117,25 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
         context.getSharedPreferences("fuori_campo_ai",android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("onboarding_completed",true).apply()
         showOnboarding=false
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        pendingCinemaReminder?.let { reminder ->
+            vm.saveCinemaReminder(reminder)
+            pendingCinemaReminder = null
+        }
+    }
+    val requestCinemaReminder: (CinemaReminder) -> Unit = { reminder ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingCinemaReminder = reminder
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            vm.saveCinemaReminder(reminder)
+        }
     }
 
     AlfredTheme {
@@ -193,6 +215,19 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             Box(Modifier.fillMaxSize().padding(pad)){
                 CinemaBackdrop(Modifier.matchParentSize())
                 when{
+                    showCinemaScreen->FilmInSalaScreen(
+                        city=state.cinemaCity,
+                        reminders=state.cinemaReminders,
+                        onSaveCity={vm.setCinemaCity(it)},
+                        onSaveReminder=requestCinemaReminder,
+                        onDeleteReminder={vm.deleteCinemaReminder(it)},
+                        onBack={showCinemaScreen=false},
+                        modifier=Modifier.fillMaxSize()
+                    )
+                    showCommunityScreen->CommunityScreen(
+                        onBack={showCommunityScreen=false},
+                        modifier=Modifier.fillMaxSize()
+                    )
                     showSettings->SettingsScreen(
                         state,{vm.downloadModel()},{vm.loadModel()},
                         downloadExperimental={vm.downloadExperimentalModel()},
@@ -216,6 +251,8 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                         onOpenCourse={tab=4},
                         onOpenStreaming={query->tab=5;if(query.isNotBlank())vm.findStreaming(query)},
                         onOpenFilmSuggestions={showFilmSuggestions=true},
+                        onOpenCinema={showCinemaScreen=true},
+                        onOpenCommunity={showCommunityScreen=true},
                         onResumeFilm={filmId->discussionFilmId=filmId;dialogueMode="film";tab=3},
                         onResumeDialogue={dialogueMode="free";tab=3},
                         modifier=Modifier.fillMaxSize()
