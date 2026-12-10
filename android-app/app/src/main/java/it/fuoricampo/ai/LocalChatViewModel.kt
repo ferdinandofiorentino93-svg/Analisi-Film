@@ -325,7 +325,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     init {
         // Remove the retired catalogue credential from existing installations.
-        prefs.edit().remove("obsolete_catalogue_token").apply()
+        prefs.edit().remove("tmdb_token").apply()
         if(preferredModel()!=null) loadModel()
     }
     fun setOnline(value:Boolean){
@@ -1169,7 +1169,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 genres=o.optString("genres"),
                 country=o.optString("country"),
                 synopsis=o.optString("synopsis"),
-                posterUrl="",
+                posterUrl=o.optString("posterUrl").takeUnless { it.contains("image.tmdb.org", ignoreCase=true) }.orEmpty(),
                 sourceUrl=o.optString("sourceUrl"),
                 timeline=(o.optJSONArray("timeline") ?: JSONArray()).let{notes->
                     (0 until notes.length()).mapNotNull{j->
