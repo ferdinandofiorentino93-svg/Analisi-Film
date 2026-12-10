@@ -7,7 +7,6 @@ import org.json.JSONArray
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.time.LocalDate
-import kotlin.math.ceil
 
 data class WebSource(val title: String, val url: String, val extract: String)
 
@@ -291,7 +290,9 @@ class FilmResearch {
 
             val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
                 ?: return@use null
-            val wantedTokens = normalizeTitle(title).split(Regex("(?=.)")).filter { it.length >= 3 }
+            val wantedTokens = title.lowercase()
+                .split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { it.length >= 3 }
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
                 val license = row.optString("license").lowercase()
@@ -390,6 +391,7 @@ class FilmResearch {
             append("PREFIX bd: <http://www.bigdata.com/rdf#>\n")
             append("PREFIX wikibase: <http://wikiba.se/ontology#>\n")
             append("PREFIX schema: <http://schema.org/>\n")
+            append("PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n")
             append("SELECT ?film ?filmLabel (MIN(?releaseDate) AS ?releaseDate) ")
             append("(SAMPLE(?runtime) AS ?runtime) ")
             append("(GROUP_CONCAT(DISTINCT ?genreLabel; SEPARATOR=\"; \" ) AS ?genres) ")
@@ -501,15 +503,19 @@ class FilmResearch {
                 else -> "Una proposta per ampliare il tuo percorso cinematografico."
             }
 
-            FilmSuggestion(
-                id = id,
-                title = title,
-                year = year,
-                genres = genres.joinToString(", "),
-                overview = overview,
-                sourceUrl = "https://www.wikidata.org/wiki/$id",
-                matchReason = reason + if (sitelinks > 0) " Scheda documentata su Wikidata." else ""
-            ) to score to sitelinks
+            Triple(
+                FilmSuggestion(
+                    id = id,
+                    title = title,
+                    year = year,
+                    genres = genres.joinToString(", "),
+                    overview = overview,
+                    sourceUrl = "https://www.wikidata.org/wiki/$id",
+                    matchReason = reason + if (sitelinks > 0) " Scheda documentata su Wikidata." else ""
+                ),
+                score,
+                sitelinks
+            )
         }
 
         return suggestions
