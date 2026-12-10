@@ -46,7 +46,9 @@ data class AiUiState(
     val dailyPosterAttribution:String="",
     val dailyPosterLicense:String="",
     val dailyPosterLicenseUrl:String="",
-    val dailyPosterSourceUrl:String=""
+    val dailyPosterSourceUrl:String="",
+    val cinemaCity:String="",
+    val cinemaReminders:List<CinemaReminder> = emptyList()
 )
 
 class LocalChatViewModel(app:Application):AndroidViewModel(app) {
@@ -60,6 +62,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private var filmConversation:Conversation?=null
     private var filmConversationFilmId:String?=null
     private val research=FilmResearch(app.cacheDir)
+    private val cinemaReminderScheduler=CinemaReminderScheduler(app)
 
     private val modelDirectory:File
         get()=getApplication<Application>().getExternalFilesDir(null)
@@ -314,6 +317,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             filmDiscussionFilmId=prefs.getString("film_discussion_id","") ?: "",
             filmDiscussionMessages=restoreFilmDiscussionMessages(),
             online=prefs.getBoolean("online",true),
+            cinemaCity=prefs.getString("cinema_city","") ?: "",
+            cinemaReminders=restoreCinemaReminders(),
             modelName=preferredModel()?.second ?: "Nessun modello",
             canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
             hasModelFile=preferredModel()!=null,
@@ -326,8 +331,40 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     init {
         // Remove the retired catalogue credential from existing installations.
         prefs.edit().remove("tmdb_token").apply()
+        CinemaReminderScheduler.createNotificationChannel(app)
+        _ui.value.cinemaReminders.forEach { cinemaReminderScheduler.schedule(it) }
         if(preferredModel()!=null) loadModel()
     }
+    fun setCinemaCity(value:String){
+        val clean=value.trim().take(80)
+        prefs.edit().putString("cinema_city",clean).apply()
+        _ui.update{it.copy(cinemaCity=clean)}
+    }
+
+    fun saveCinemaReminder(reminder:CinemaReminder){
+        val current=_ui.value.cinemaReminders.filterNot{it.id==reminder.id}
+        val updated=(current+reminder).sortedBy{it.startsAtMillis}
+        prefs.edit().putString(
+            CinemaReminderScheduler.PREFS_KEY,
+            CinemaReminderScheduler.encode(updated)
+        ).apply()
+        _ui.update{it.copy(cinemaReminders=updated)}
+        cinemaReminderScheduler.schedule(reminder)
+    }
+
+    fun deleteCinemaReminder(reminder:CinemaReminder){
+        cinemaReminderScheduler.cancel(reminder)
+        val updated=_ui.value.cinemaReminders.filterNot{it.id==reminder.id}
+        prefs.edit().putString(
+            CinemaReminderScheduler.PREFS_KEY,
+            CinemaReminderScheduler.encode(updated)
+        ).apply()
+        _ui.update{it.copy(cinemaReminders=updated)}
+    }
+
+    private fun restoreCinemaReminders():List<CinemaReminder> =
+        CinemaReminderScheduler.decode(prefs.getString(CinemaReminderScheduler.PREFS_KEY,"[]"))
+
     fun setOnline(value:Boolean){
         prefs.edit().putBoolean("online",value).apply()
         _ui.update {
