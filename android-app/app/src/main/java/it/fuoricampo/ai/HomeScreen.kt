@@ -748,11 +748,11 @@ fun FilmRecommendationsScreen(
 }
 
 @Composable
-private fun SuggestionFilterDropdown(
+private fun <T> SuggestionFilterDropdown(
     label:String,
     selectedLabel:String,
-    options:List<Pair<String,String>>,
-    onSelected:(String)->Unit,
+    options:List<Pair<T,String>>,
+    onSelected:(T)->Unit,
     modifier:Modifier=Modifier
 ){
     var expanded by remember{mutableStateOf(false)}
