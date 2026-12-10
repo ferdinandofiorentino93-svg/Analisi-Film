@@ -449,6 +449,7 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                         filmConversation ?: error("La sessione di discussione non è disponibile.")
                     }
                     val answer=StringBuilder()
+                    var lastUiPublishAt=0L
                     activeConversation.sendMessageAsync(
                         prompt,
                         repetitionPenaltyConfig=RepetitionPenaltyConfig(
@@ -457,24 +458,22 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             frequencyPenalty=0.05f,
                             windowSize=256
                         ),
-                        maxOutputToken=720,
+                        // Keep local answers substantial but avoid unnecessarily long generations.
+                        maxOutputToken=420,
                         thinkingConfig=ThinkingConfig(enableThinking=false)
                     ).collect{chunk->
                         answer.append(chunk.toString())
-                        main{
-                            val line=ChatLine("assistant",answer.toString(),sources)
-                            if(discussionFilmId==null){
-                                val list=_ui.value.messages.toMutableList()
-                                if(list.lastOrNull()?.role=="assistant")list[list.lastIndex]=line else list.add(line)
-                                _ui.update{it.copy(messages=list)}
-                            }else{
-                                val list=_ui.value.filmDiscussionMessages.toMutableList()
-                                if(list.lastOrNull()?.role=="assistant")list[list.lastIndex]=line else list.add(line)
-                                _ui.update{it.copy(filmDiscussionMessages=list)}
-                            }
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        // Re-layout the growing message at most four times per second.
+                        if(now-lastUiPublishAt>=250L){
+                            val snapshot=answer.toString()
+                            main{publishStreamingAnswer(snapshot,sources,discussionFilmId)}
+                            lastUiPublishAt=now
                         }
                     }
+                    val finalAnswer=answer.toString()
                     main{
+                        if(finalAnswer.isNotBlank())publishStreamingAnswer(finalAnswer,sources,discussionFilmId)
                         _ui.update{it.copy(busy=false)}
                         if(discussionFilmId==null)persistMessages() else persistFilmDiscussionMessages()
                     }
@@ -484,6 +483,28 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                         if(discussionFilmId==null)persistMessages() else persistFilmDiscussionMessages()
                     }
                 }
+            }
+        }
+    }
+
+    /** Update only the active conversation and keep the in-memory history bounded. */
+    private fun publishStreamingAnswer(
+        text:String,
+        sources:List<WebSource>,
+        discussionFilmId:String?
+    ){
+        val line=ChatLine("assistant",text,sources)
+        if(discussionFilmId==null){
+            _ui.update{current->
+                val list=current.messages.toMutableList()
+                if(list.lastOrNull()?.role=="assistant")list[list.lastIndex]=line else list.add(line)
+                current.copy(messages=list.takeLast(60))
+            }
+        }else{
+            _ui.update{current->
+                val list=current.filmDiscussionMessages.toMutableList()
+                if(list.lastOrNull()?.role=="assistant")list[list.lastIndex]=line else list.add(line)
+                current.copy(filmDiscussionMessages=list.takeLast(60))
             }
         }
     }
