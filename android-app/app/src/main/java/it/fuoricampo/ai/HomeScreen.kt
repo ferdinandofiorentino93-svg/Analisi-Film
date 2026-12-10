@@ -3,6 +3,9 @@ package it.fuoricampo.ai
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +25,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -38,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
@@ -96,6 +102,7 @@ fun HomeScreen(
     onOpenDialogue: (String) -> Unit,
     onOpenCourse: () -> Unit,
     onOpenStreaming: (String) -> Unit,
+    onOpenUpcoming: () -> Unit,
     onResumeFilm: (String) -> Unit,
     onResumeDialogue: () -> Unit,
     modifier: Modifier = Modifier
@@ -136,6 +143,27 @@ fun HomeScreen(
             },
             onStreaming = { onOpenStreaming(dailyFilm.title) }
         )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenUpcoming),
+            color = AlfredPalette.Surface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, AlfredPalette.AntiqueGold.copy(alpha = 0.42f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Default.Movie, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(25.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("PROSSIMAMENTE", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp))
+                    Text("Film in arrivo, scelti per te", color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold)
+                    Text("Le prossime uscite nelle sale italiane in base alla tua cineteca.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.Default.ArrowForward, contentDescription = "Apri le prossime uscite", tint = AlfredPalette.AntiqueGold)
+            }
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Riprendi da dove eri rimasto", color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleLarge)
@@ -401,6 +429,137 @@ private fun QuickAccessCard(title: String, subtitle: String, icon: ImageVector, 
                 Text(title, color = AlfredPalette.Ivory, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+
+@Composable
+fun UpcomingRecommendationsScreen(
+    state: AiUiState,
+    onRefresh: () -> Unit,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uriHandler = LocalUriHandler.current
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 15.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("ALFRED / CONSIGLI PERSONALIZZATI", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp))
+                Text("Prossimamente", color = AlfredPalette.Ivory, style = MaterialTheme.typography.headlineMedium)
+                Text("Uscite cinematografiche italiane dei prossimi quattro mesi.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onBack) { Text("Indietro", color = AlfredPalette.AntiqueGold) }
+        }
+        Surface(color = AlfredPalette.Surface, shape = RoundedCornerShape(11.dp), border = BorderStroke(1.dp, AlfredPalette.Divider)) {
+            Text(
+                "Alfred confronta i generi delle prossime uscite con i film che hai inserito nell'Archivio. Le valutazioni più alte pesano di più. I suggerimenti non vengono aggiunti automaticamente alla cineteca.",
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                color = AlfredPalette.MutedText,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SELEZIONE PER I TUOI GUSTI", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onRefresh, enabled = !state.upcomingLoading) {
+                Text(if (state.upcomingLoading) "Aggiorno…" else "Aggiorna")
+            }
+        }
+        if (state.upcomingLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AlfredPalette.AntiqueGold)
+        }
+        state.upcomingError?.let { message ->
+            Surface(color = AlfredPalette.Surface, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, AlfredPalette.Divider)) {
+                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(message, color = AlfredPalette.Ivory, style = MaterialTheme.typography.bodyMedium)
+                    if (message.contains("TMDB", ignoreCase = true) || message.contains("token", ignoreCase = true)) {
+                        OutlinedButton(onClick = onOpenSettings) { Text("Apri Impostazioni") }
+                    }
+                }
+            }
+        }
+        if (state.upcomingMovies.isEmpty() && !state.upcomingLoading) {
+            if (state.upcomingError == null) {
+                Text("Non ci sono ancora titoli da mostrare. Prova ad aggiornare tra poco.", color = AlfredPalette.MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                items(state.upcomingMovies, key = { it.tmdbId }) { movie ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AlfredPalette.Surface),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, AlfredPalette.Divider)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            UpcomingPoster(movie.posterUrl, movie.title, Modifier.width(88.dp).height(132.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(movie.title, color = AlfredPalette.Ivory, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("AL CINEMA DAL " + movie.releaseDate.split("-").reversed().joinToString("/"), color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall)
+                                if (movie.genres.isNotBlank()) Text(movie.genres, color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall)
+                                Text(movie.matchReason, color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.bodySmall)
+                                if (movie.overview.isNotBlank()) Text(movie.overview, color = AlfredPalette.Ivory.copy(alpha = 0.86f), style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { runCatching { uriHandler.openUri(movie.sourceUrl) } }) {
+                                    Text("Scheda TMDB ↗", color = AlfredPalette.AntiqueGold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "Date italiane e dati dei film: TMDB. Le date possono variare; verifica la programmazione con il cinema.",
+            color = AlfredPalette.MutedText,
+            style = MaterialTheme.typography.labelSmall
+        )
+        Text(
+            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            color = AlfredPalette.MutedText.copy(alpha = 0.72f),
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
+@Composable
+private fun UpcomingPoster(url: String, title: String, modifier: Modifier = Modifier) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
+        value = if (url.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val request = Request.Builder().url(url).build()
+                    posterHttpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) null else response.body?.bytes()?.let { bytes ->
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+    Box(
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).background(
+            Brush.linearGradient(listOf(Color(0xFF3B171D), Color(0xFF17171C), Color(0xFF08090C)))
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(bitmap = bitmap!!, contentDescription = "Locandina di $title", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Text("ALFRED", color = AlfredPalette.AntiqueGold, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp))
         }
     }
 }
