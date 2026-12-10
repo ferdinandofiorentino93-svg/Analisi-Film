@@ -1,5 +1,12 @@
 # Alfred — Android
 
+## Versione 0.13.3
+- Aggiunta modalità lettura nella Conversazione: intestazione e selettore Archivio compatti, area messaggi più ampia e compositore ridotto a una barra espandibile.
+- Tipografia delle risposte più ariosa, con corpo 17 sp e interlinea 29 sp.
+- Le richieste di analisi cinematografica riconosciute nella chat generale ricevono un budget iniziale più ampio.
+- Se una generazione si interrompe senza completare l'ultima frase, Alfred continua automaticamente fino a due passaggi aggiuntivi, evitando di ripetere l'analisi già scritta.
+- Quando una richiesta nomina un film presente nell'Archivio, la conversazione passa automaticamente alla sessione dedicata e usa scheda, opinione, appunti e Taccuino del film.
+
 ## Versione 0.13.2
 - Portato il budget di generazione delle discussioni sui film da 420 a 850 token; la chat libera resta a 520 token.
 - Istruzioni di analisi aggiornate: Alfred deve sviluppare i nuclei argomentativi e chiudere ogni risposta con una conclusione completa, senza lasciare sezioni a metà.
