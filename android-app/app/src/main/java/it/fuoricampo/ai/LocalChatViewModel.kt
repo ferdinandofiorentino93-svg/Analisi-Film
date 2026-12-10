@@ -33,6 +33,10 @@ data class AiUiState(
     val modelName:String="Nessun modello",
     val canUpgradeModel:Boolean=true,
     val hasModelFile:Boolean=false,
+    val hasExperimentalModel:Boolean=false,
+    val filmSuggestions:List<FilmSuggestion> = emptyList(),
+    val filmSuggestionsLoading:Boolean=false,
+    val filmSuggestionsError:String?=null,
     val streamingLoading:Boolean=false, val streamingTitle:String="", val streamingResults:List<WebSource> = emptyList(),
     val streamingError:String?=null,
     val upcomingMovies:List<UpcomingFilmRecommendation> = emptyList(),
@@ -63,6 +67,10 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         get()=File(modelDirectory,"Qwen3-1.7B-int4.litertlm")
     private val advancedModelUrl=
         "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/main/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm"
+    private val experimentalModelFile:File
+        get()=File(modelDirectory,"Qwen3-4B-mixed-int4.litertlm")
+    private val experimentalModelUrl=
+        "https://huggingface.co/litert-community/Qwen3-4B/resolve/main/qwen3_4b_mixed_int4.litertlm"
 
     private fun hasLegacyModel():Boolean =
         legacyModelFile.isFile && legacyModelFile.length() in 550_000_000L..700_000_000L
@@ -70,7 +78,12 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     private fun hasAdvancedModel():Boolean =
         advancedModelFile.isFile && advancedModelFile.length() in 850_000_000L..1_050_000_000L
 
+    private fun hasExperimentalModel():Boolean =
+        experimentalModelFile.isFile && experimentalModelFile.length() in 2_000_000_000L..2_450_000_000L
+
     private fun preferredModel():Pair<File,String>? = when {
+        prefs.getString("preferred_model","")=="qwen3_4b" && hasExperimentalModel()->
+            experimentalModelFile to "Qwen3 4B INT4 · sperimentale"
         hasAdvancedModel()->advancedModelFile to "Qwen3 1.7B INT4"
         hasLegacyModel()->legacyModelFile to "Qwen3 0.6B"
         else->null
@@ -107,9 +120,21 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         try {
             gpu.initialize()
             return ActiveModel(gpu,gpu.createConversation(newConversationConfig()),"GPU")
+        } catch(e:OutOfMemoryError) {
+            runCatching{gpu.close()}
+            if(modelFile.absolutePath==experimentalModelFile.absolutePath) {
+                throw IllegalStateException("Qwen3 4B ha superato la memoria disponibile durante l'avvio GPU. Alfred proverà a ripristinare Qwen3 1.7B.",e)
+            }
+            throw e
         } catch(e:Exception) {
             gpuError=e
             runCatching{gpu.close()}
+        }
+
+        // Do not retry the 4B model on CPU after a GPU failure: that could create
+        // a second severe memory spike on a mid-range phone. Keep the 1.7B fallback.
+        if(modelFile.absolutePath==experimentalModelFile.absolutePath) {
+            throw IllegalStateException("Qwen3 4B non è riuscito ad avviarsi sulla GPU. Per sicurezza non provo la CPU: Alfred ripristinerà il modello 1.7B.",gpuError)
         }
 
         val cpu=Engine(EngineConfig(
@@ -146,14 +171,21 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             conversation=active.conversation
             ActivationResult(label,active.backend)
         } catch(e:Exception) {
-            if(modelFile.absolutePath==advancedModelFile.absolutePath && hasLegacyModel()) {
-                val fallback=openModel(legacyModelFile)
+            val fallbackFile=when {
+                modelFile.absolutePath==experimentalModelFile.absolutePath && hasAdvancedModel()->advancedModelFile
+                modelFile.absolutePath==experimentalModelFile.absolutePath && hasLegacyModel()->legacyModelFile
+                modelFile.absolutePath==advancedModelFile.absolutePath && hasLegacyModel()->legacyModelFile
+                else->null
+            }
+            if(fallbackFile!=null) {
+                val fallback=openModel(fallbackFile)
                 engine=fallback.engine
                 conversation=fallback.conversation
+                val fallbackLabel=if(fallbackFile==advancedModelFile)"Qwen3 1.7B INT4 · ripristino" else "Qwen3 0.6B · ripristino"
                 ActivationResult(
-                    "Qwen3 0.6B · ripristino",
+                    fallbackLabel,
                     fallback.backend,
-                    "Il modello 1.7B non è partito su questo dispositivo; è stato riattivato il modello precedente."
+                    "Il modello superiore non è riuscito ad avviarsi su questo telefono. Ho ripristinato $fallbackLabel; il file sperimentale resta disponibile per un nuovo tentativo."
                 )
             } else throw e
         }
@@ -169,7 +201,8 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
             online=prefs.getBoolean("online",true),
             modelName=preferredModel()?.second ?: "Nessun modello",
             canUpgradeModel=preferredModel()?.second!="Qwen3 1.7B INT4",
-            hasModelFile=preferredModel()!=null
+            hasModelFile=preferredModel()!=null,
+            hasExperimentalModel=hasExperimentalModel()
         )
     )
     val ui:StateFlow<AiUiState> = _ui.asStateFlow()
