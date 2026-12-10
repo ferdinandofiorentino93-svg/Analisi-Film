@@ -53,6 +53,28 @@ data class UpcomingFilmRecommendation(
     val matchReason: String = ""
 )
 
+data class FilmSuggestionFilters(
+    val genreId:Int = 0,
+    val period:String = "any",
+    val duration:String = "any",
+    val origin:String = "any",
+    val tone:String = "any",
+    val style:String = "balanced"
+)
+
+data class FilmSuggestion(
+    val tmdbId:Int,
+    val title:String,
+    val originalTitle:String = "",
+    val year:String = "",
+    val genres:String = "",
+    val overview:String = "",
+    val posterUrl:String = "",
+    val sourceUrl:String,
+    val voteAverage:Double = 0.0,
+    val matchReason:String = ""
+)
+
 data class LessonSection(
     val heading: String,
     val body: String,
