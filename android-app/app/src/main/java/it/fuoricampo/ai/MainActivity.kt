@@ -484,7 +484,7 @@ private fun ChatScreen(
                 DropdownMenu(expanded=archiveMenuOpen,onDismissRequest={archiveMenuOpen=false}){
                     films.forEach{film->
                         DropdownMenuItem(
-                            text={Text(if(film.year.isBlank())film.title else "\${film.title} (\${film.year})")},
+                            text={Text(if(film.year.isBlank())film.title else "${film.title} (${film.year})")},
                             onClick={archiveMenuOpen=false;onStartFilmDiscussion(film.id)}
                         )
                     }
@@ -549,7 +549,7 @@ private fun ChatScreen(
                     }
                     line.sources.forEach{source->
                         Text(
-                            "Fonte: \${source.title} · Apri",
+                            "Fonte: ${source.title} · Apri",
                             Modifier.clickable{runCatching{uriHandler.openUri(source.url)}}.padding(vertical=3.dp),
                             color=Copper,style=MaterialTheme.typography.labelSmall
                         )
