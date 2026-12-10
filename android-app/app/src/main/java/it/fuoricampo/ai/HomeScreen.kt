@@ -367,38 +367,58 @@ private fun DailyFilmPoster(film: DailyFilm, modifier: Modifier = Modifier) {
  * Network work is invoked from Dispatchers.IO in DailyFilmPoster.
  * Any lookup or decoding failure leaves the existing Alfred artwork visible.
  */
-private fun findDailyFilmPosterUrl(film: DailyFilm): String = runCatching {
-    val query = URLEncoder.encode("${film.title} film ${film.year}", "UTF-8")
-    val endpoint = "https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=600&format=json&redirects=1"
-    val connection = URL(endpoint).openConnection().apply {
-        connectTimeout = 7000
-        readTimeout = 7000
-        setRequestProperty("User-Agent", "Alfred Android (cinema companion)")
-        setRequestProperty("Accept", "application/json")
-    }
-
-    val pages = connection.getInputStream().bufferedReader(Charsets.UTF_8).use { reader ->
-        JSONObject(reader.readText()).optJSONObject("query")?.optJSONObject("pages")
-    } ?: return@runCatching ""
-
+private fun findDailyFilmPosterUrl(film: DailyFilm): String {
     fun normalize(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
     val expectedTitle = normalize(film.title)
-    val candidates = pages.keys().asSequence()
-        .mapNotNull { key -> pages.optJSONObject(key) }
-        .sortedBy { it.optInt("index", Int.MAX_VALUE) }
-        .toList()
+    val expectedYear = normalize(film.year)
 
-    val selected = candidates.firstOrNull {
-        normalize(it.optString("title")) == expectedTitle
-    } ?: candidates.firstOrNull {
-        val candidateTitle = normalize(it.optString("title"))
-        candidateTitle.contains(expectedTitle) || expectedTitle.contains(candidateTitle)
-    } ?: candidates.firstOrNull {
-        it.optJSONObject("thumbnail")?.optString("source").orEmpty().isNotBlank()
+    // Search the Italian article first, then English. Ignore disambiguation
+    // pages without a thumbnail before ranking results; this is important for
+    // titles such as "Persona", which also has a generic encyclopedia page.
+    for (language in listOf("it", "en")) {
+        val queryText = if (language == "it") {
+            "${film.title} film ${film.year}"
+        } else {
+            "${film.title} ${film.year} film"
+        }
+        val query = URLEncoder.encode(queryText, "UTF-8")
+        val endpoint = "https://$language.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrlimit=10&gsrnamespace=0&prop=pageimages&piprop=thumbnail&pithumbsize=700&format=json&redirects=1"
+        val poster = runCatching {
+            val connection = URL(endpoint).openConnection().apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                setRequestProperty("User-Agent", "Alfred Android cinema companion")
+                setRequestProperty("Accept", "application/json")
+            }
+            val pages = connection.getInputStream().bufferedReader(Charsets.UTF_8).use { reader ->
+                JSONObject(reader.readText()).optJSONObject("query")?.optJSONObject("pages")
+            } ?: return@runCatching ""
+
+            val candidatesWithImages = pages.keys().asSequence()
+                .mapNotNull { key -> pages.optJSONObject(key) }
+                .mapNotNull { page ->
+                    val imageUrl = page.optJSONObject("thumbnail")?.optString("source").orEmpty()
+                    if (imageUrl.isBlank()) null else page to imageUrl
+                }
+                .sortedBy { it.first.optInt("index", Int.MAX_VALUE) }
+                .toList()
+
+            val selected = candidatesWithImages.firstOrNull { (page, _) ->
+                val title = normalize(page.optString("title"))
+                title.contains(expectedTitle) && title.contains(expectedYear)
+            } ?: candidatesWithImages.firstOrNull { (page, _) ->
+                normalize(page.optString("title")) == expectedTitle
+            } ?: candidatesWithImages.firstOrNull { (page, _) ->
+                normalize(page.optString("title")).contains(expectedTitle)
+            } ?: candidatesWithImages.firstOrNull()
+
+            selected?.second.orEmpty()
+        }.getOrDefault("")
+
+        if (poster.isNotBlank()) return poster
     }
-
-    selected?.optJSONObject("thumbnail")?.optString("source").orEmpty()
-}.getOrDefault("")
+    return ""
+}
 
 @Composable
 private fun ResumeCard(title: String, subtitle: String, detail: String, actionLabel: String, onClick: () -> Unit) {
