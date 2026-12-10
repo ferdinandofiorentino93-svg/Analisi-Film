@@ -72,6 +72,35 @@ data class CommunityNotificationPreferenceRecord(
     val enabled: Boolean
 )
 
+data class WatchTogetherSessionRecord(
+    val id: String,
+    val hostId: String,
+    val hostName: String,
+    val hostUsername: String,
+    val filmTitle: String,
+    val filmYear: Int?,
+    val synopsis: String,
+    val runtimeMinutes: Int,
+    val breakMinutes: Int,
+    val status: String,
+    val startedAt: String?,
+    val discussionStage: Int,
+    val createdAt: String,
+    val participantCount: Int,
+    val joinedByMe: Boolean
+)
+
+data class WatchTogetherMessageRecord(
+    val id: String,
+    val authorId: String,
+    val authorName: String,
+    val authorUsername: String,
+    val authorType: String,
+    val stage: Int,
+    val body: String,
+    val createdAt: String
+)
+
 class CommunityApiException(
     val apiCode: String,
     val httpCode: Int,
@@ -416,6 +445,250 @@ object CommunityBackend {
 
     suspend fun deleteDiscussion(discussionId: String) {
         request("/rest/v1/discussions?id=eq.${encode(discussionId)}", "DELETE")
+    }
+
+    suspend fun findFilmRuntime(title: String): Pair<Int, String>? = withContext(Dispatchers.IO) {
+        val safeTitle = title.trim()
+        if (safeTitle.length < 2) throw IOException("Inserisci il titolo del film.")
+        val searchUrl = "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encode(safeTitle)}&language=it&uselang=it&format=json&limit=8"
+        val searchRequest = Request.Builder()
+            .url(searchUrl)
+            .header("Accept", "application/json")
+            .header("User-Agent", "AlfredAndroid/0.14 (cinema community)")
+            .get()
+            .build()
+        val searchText = http.newCall(searchRequest).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Catalogo cinematografico non disponibile (HTTP ${response.code}).")
+            response.body?.string().orEmpty()
+        }
+        val searchResults = JSONObject(searchText).optJSONArray("search") ?: JSONArray()
+        var entityId = ""
+        var resultLabel = ""
+        for (index in 0 until searchResults.length()) {
+            val item = searchResults.getJSONObject(index)
+            val label = item.optString("label")
+            val description = item.optString("description")
+            if (label.equals(safeTitle, ignoreCase = true) &&
+                (description.contains("film", ignoreCase = true) || description.contains("movie", ignoreCase = true))) {
+                entityId = item.optString("id")
+                resultLabel = label
+                break
+            }
+        }
+        if (entityId.isBlank()) return@withContext null
+        val entityUrl = "https://www.wikidata.org/wiki/Special:EntityData/$entityId.json"
+        val entityRequest = Request.Builder()
+            .url(entityUrl)
+            .header("Accept", "application/json")
+            .header("User-Agent", "AlfredAndroid/0.14 (cinema community)")
+            .get()
+            .build()
+        val entityText = http.newCall(entityRequest).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Durata del film non disponibile.")
+            response.body?.string().orEmpty()
+        }
+        val entity = JSONObject(entityText).optJSONObject("entities")?.optJSONObject(entityId)
+            ?: return@withContext null
+        val claims = entity.optJSONObject("claims") ?: return@withContext null
+        val runtimeClaim = claims.optJSONArray("P2047")?.optJSONObject(0)
+            ?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+            ?.optJSONObject("value") ?: return@withContext null
+        val amount = runtimeClaim.optString("amount").removePrefix("+").toDoubleOrNull()
+            ?: return@withContext null
+        val unit = runtimeClaim.optString("unit")
+        val minutes = when {
+            unit.endsWith("Q7727") || unit.endsWith("Q11574").not() && unit.isBlank() -> amount
+            unit.endsWith("Q11574") -> amount / 60.0
+            else -> return@withContext null
+        }
+        val rounded = minutes.toInt().coerceIn(20, 360)
+        rounded to resultLabel.ifBlank { safeTitle }
+    }
+
+    suspend fun createWatchSession(
+        title: String,
+        year: Int?,
+        synopsis: String,
+        runtimeMinutes: Int,
+        breakMinutes: Int = 10
+    ): String {
+        val session = requireSession()
+        if (!isUuid(session.userId)) throw IOException("Account Community non valido. Esci e accedi nuovamente.")
+        val payload = JSONObject()
+            .put("host_id", session.userId)
+            .put("film_title", title.trim())
+            .put("film_year", year ?: JSONObject.NULL)
+            .put("film_synopsis", synopsis.trim().take(1200))
+            .put("runtime_minutes", runtimeMinutes.coerceIn(20, 360))
+            .put("break_minutes", breakMinutes.coerceIn(5, 20))
+        val rows = JSONArray(request(
+            "/rest/v1/watch_together_sessions",
+            "POST",
+            payload,
+            prefer = "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Non è stato possibile creare la stanza Watch Together.")
+        val id = rows.getJSONObject(0).optString("id")
+        if (!isUuid(id)) throw IOException("Il server non ha restituito un codice stanza valido.")
+        joinWatchSession(id)
+        return id
+    }
+
+    suspend fun joinWatchSession(sessionId: String) {
+        val session = requireSession()
+        if (!isUuid(sessionId)) throw IOException("Codice stanza non valido.")
+        val payload = JSONObject().put("session_id", sessionId).put("user_id", session.userId)
+        request(
+            "/rest/v1/watch_together_participants?on_conflict=session_id,user_id",
+            "POST",
+            payload,
+            prefer = "resolution=ignore-duplicates,return=minimal"
+        )
+    }
+
+    suspend fun getWatchSessions(): List<WatchTogetherSessionRecord> {
+        val session = requireSession()
+        val rows = JSONArray(request(
+            "/rest/v1/watch_together_sessions?select=id,host_id,film_title,film_year,film_synopsis,runtime_minutes,break_minutes,status,started_at,discussion_stage,created_at&status=in.(waiting,started)&order=created_at.desc&limit=40",
+            "GET"
+        ))
+        if (rows.length() == 0) return emptyList()
+        val raw = (0 until rows.length()).map { rows.getJSONObject(it) }
+        val ids = raw.map { it.optString("id") }.filter { isUuid(it) }
+        val hosts = raw.map { it.optString("host_id") }.filter { isUuid(it) }.distinct()
+        val hostProfiles = if (hosts.isEmpty()) emptyMap() else {
+            val profiles = JSONArray(request(
+                "/rest/v1/profiles?select=id,display_name,username&id=${encode("in.(" + hosts.joinToString(",") + ")")}",
+                "GET"
+            ))
+            (0 until profiles.length()).associate { i ->
+                val item = profiles.getJSONObject(i)
+                item.optString("id") to item
+            }
+        }
+        val memberships = if (ids.isEmpty()) JSONArray() else JSONArray(request(
+            "/rest/v1/watch_together_participants?select=session_id,user_id&session_id=${encode("in.(" + ids.joinToString(",") + ")")}&limit=2000",
+            "GET"
+        ))
+        val countBySession = mutableMapOf<String, Int>()
+        val joined = mutableSetOf<String>()
+        for (i in 0 until memberships.length()) {
+            val item = memberships.getJSONObject(i)
+            val sessionId = item.optString("session_id")
+            countBySession[sessionId] = (countBySession[sessionId] ?: 0) + 1
+            if (item.optString("user_id") == session.userId) joined += sessionId
+        }
+        return raw.map { item ->
+            val hostId = item.optString("host_id")
+            val host = hostProfiles[hostId]
+            WatchTogetherSessionRecord(
+                id = item.optString("id"),
+                hostId = hostId,
+                hostName = host?.optString("display_name")?.ifBlank { "Cinefilo" } ?: "Cinefilo",
+                hostUsername = host?.optString("username")?.ifBlank { "utente" } ?: "utente",
+                filmTitle = item.optString("film_title"),
+                filmYear = if (item.isNull("film_year")) null else item.optInt("film_year"),
+                synopsis = item.optString("film_synopsis"),
+                runtimeMinutes = item.optInt("runtime_minutes", 90),
+                breakMinutes = item.optInt("break_minutes", 10),
+                status = item.optString("status"),
+                startedAt = item.optString("started_at").takeUnless { it.isBlank() || it == "null" },
+                discussionStage = item.optInt("discussion_stage", 0).coerceIn(0, 4),
+                createdAt = item.optString("created_at"),
+                participantCount = countBySession[item.optString("id")] ?: 0,
+                joinedByMe = item.optString("id") in joined
+            )
+        }
+    }
+
+    suspend fun startWatchSession(sessionId: String) {
+        val session = requireSession()
+        request(
+            "/rest/v1/watch_together_sessions?id=eq.${encode(sessionId)}&host_id=eq.${session.userId}&status=eq.waiting",
+            "PATCH",
+            JSONObject().put("status", "started").put("started_at", Instant.now().toString()).put("updated_at", Instant.now().toString()),
+            prefer = "return=minimal"
+        )
+    }
+
+    suspend fun advanceWatchDiscussion(sessionId: String, nextStage: Int) {
+        if (nextStage !in 0..4) throw IOException("Fase di discussione non valida.")
+        val session = requireSession()
+        request(
+            "/rest/v1/watch_together_sessions?id=eq.${encode(sessionId)}&host_id=eq.${session.userId}",
+            "PATCH",
+            JSONObject().put("discussion_stage", nextStage).put("updated_at", Instant.now().toString()),
+            prefer = "return=minimal"
+        )
+    }
+
+    suspend fun finishWatchSession(sessionId: String) {
+        val session = requireSession()
+        request(
+            "/rest/v1/watch_together_sessions?id=eq.${encode(sessionId)}&host_id=eq.${session.userId}",
+            "PATCH",
+            JSONObject().put("status", "completed").put("updated_at", Instant.now().toString()),
+            prefer = "return=minimal"
+        )
+    }
+
+    suspend fun getWatchMessages(sessionId: String): List<WatchTogetherMessageRecord> {
+        val session = requireSession()
+        if (!isUuid(sessionId)) throw IOException("Codice stanza non valido.")
+        val rows = JSONArray(request(
+            "/rest/v1/watch_together_messages?select=id,author_id,author_type,stage,body,created_at&session_id=eq.${encode(sessionId)}&order=created_at.asc&limit=300",
+            "GET"
+        ))
+        if (rows.length() == 0) return emptyList()
+        val raw = (0 until rows.length()).map { rows.getJSONObject(it) }
+        val authors = raw.map { it.optString("author_id") }.filter { isUuid(it) }.distinct()
+        val profiles = if (authors.isEmpty()) emptyMap() else {
+            val profileRows = JSONArray(request(
+                "/rest/v1/profiles?select=id,display_name,username&id=${encode("in.(" + authors.joinToString(",") + ")")}",
+                "GET"
+            ))
+            (0 until profileRows.length()).associate { i ->
+                val item = profileRows.getJSONObject(i)
+                item.optString("id") to item
+            }
+        }
+        return raw.map { item ->
+            val authorId = item.optString("author_id")
+            val author = profiles[authorId]
+            WatchTogetherMessageRecord(
+                id = item.optString("id"),
+                authorId = authorId,
+                authorName = if (item.optString("author_type") == "alfred") "Alfred" else author?.optString("display_name") ?: "Cinefilo",
+                authorUsername = author?.optString("username") ?: "",
+                authorType = item.optString("author_type"),
+                stage = item.optInt("stage", 0).coerceIn(0, 4),
+                body = item.optString("body"),
+                createdAt = item.optString("created_at")
+            )
+        }
+    }
+
+    suspend fun sendWatchMessage(sessionId: String, body: String, stage: Int, fromAlfred: Boolean = false) {
+        val session = requireSession()
+        val text = body.trim()
+        if (text.isEmpty() || text.length > 2400) throw IOException("Il messaggio deve contenere da 1 a 2.400 caratteri.")
+        val payload = JSONObject()
+            .put("session_id", sessionId)
+            .put("author_id", session.userId)
+            .put("author_type", if (fromAlfred) "alfred" else "participant")
+            .put("stage", stage.coerceIn(0, 4))
+            .put("body", text)
+        request("/rest/v1/watch_together_messages", "POST", payload, prefer = "return=minimal")
+    }
+
+    suspend fun updateInitialWatchOpinion(sessionId: String, opinion: String) {
+        val session = requireSession()
+        request(
+            "/rest/v1/watch_together_participants?session_id=eq.${encode(sessionId)}&user_id=eq.${session.userId}",
+            "PATCH",
+            JSONObject().put("initial_opinion", opinion.trim().take(1200)),
+            prefer = "return=minimal"
+        )
     }
 
     private fun profileFromJson(item: JSONObject) = CommunityProfileRecord(
