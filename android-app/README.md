@@ -1,5 +1,11 @@
 # Alfred — Android
 
+## Versione 0.13.2
+- Portato il budget di generazione delle discussioni sui film da 420 a 850 token; la chat libera resta a 520 token.
+- Istruzioni di analisi aggiornate: Alfred deve sviluppare i nuclei argomentativi e chiudere ogni risposta con una conclusione completa, senza lasciare sezioni a metà.
+- Aggiunta formattazione nativa dei messaggi Markdown nella conversazione: titoli, grassetto e corsivo sono leggibili senza mostrare i marcatori grezzi.
+- Conservati gli aggiornamenti streaming dell'interfaccia limitati a quattro al secondo e la gestione delle cronologie in background.
+
 ## Versione 0.13.1
 - Ridotti gli aggiornamenti dell'interfaccia durante la generazione locale: il testo progressivo viene pubblicato al massimo quattro volte al secondo.
 - Ridotto il limite di generazione a 420 token per evitare risposte eccessivamente lunghe sul telefono.
