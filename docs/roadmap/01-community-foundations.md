@@ -25,7 +25,8 @@ Non comprende ancora le stanze di discussione, Watch Together, Collezioni, Incon
 **Completato nel branch di lavoro:**
 - modelli di dominio indipendenti dal backend in `community/domain/model/CommunityModels.kt`;
 - contratti repository per autenticazione, profili, interessi, feed e notifiche in-app in `community/domain/repository/CommunityRepositories.kt`;
-- contenitore esplicito delle dipendenze in `community/CommunityDependencies.kt`.
+- contenitore esplicito delle dipendenze in `community/CommunityDependencies.kt`;
+- prima schermata Community raggiungibile da Home in `CommunityScreen.kt`, che espone chiaramente lo stato di attivazione del servizio.
 
 Questi file non aggiungono SDK, chiavi o chiamate di rete e non cambiano il comportamento dell'app personale.
 
