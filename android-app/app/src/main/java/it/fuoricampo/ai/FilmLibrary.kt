@@ -58,8 +58,7 @@ data class FilmSuggestionFilters(
     val genre: String = "any",
     val period: String = "any",
     val duration: String = "any",
-    val origin: String = "any",
-    val tone: String = "any",
+    val continent: String = "any",
     val style: String = "balanced"
 )
 
