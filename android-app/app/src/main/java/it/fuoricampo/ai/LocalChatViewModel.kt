@@ -409,13 +409,13 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         val previousDiscussionId=_ui.value.filmDiscussionFilmId
         val previousDiscussionMessages=_ui.value.filmDiscussionMessages
         if(discussionFilmId==null){
-            _ui.update{it.copy(messages=it.messages+ChatLine("user",visibleText),busy=true,error=null)}
+            _ui.update{it.copy(messages=(it.messages+ChatLine("user",visibleText)).takeLast(60),busy=true,error=null)}
             persistMessages()
         }else{
             val startingMessages=if(previousDiscussionId==discussionFilmId)previousDiscussionMessages else emptyList()
             _ui.update{it.copy(
                 filmDiscussionFilmId=discussionFilmId,
-                filmDiscussionMessages=startingMessages+ChatLine("user",visibleText),
+                filmDiscussionMessages=(startingMessages+ChatLine("user",visibleText)).takeLast(60),
                 busy=true,error=null
             )}
             persistFilmDiscussionMessages()
