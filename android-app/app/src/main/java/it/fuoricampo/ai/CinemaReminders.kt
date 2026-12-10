@@ -34,11 +34,15 @@ class CinemaReminderScheduler(context: Context) {
     private val alarms = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
     fun schedule(reminder: CinemaReminder) {
-        if (reminder.notifyAtMillis <= System.currentTimeMillis()) return
+        val now = System.currentTimeMillis()
+        if (reminder.startsAtMillis <= now) return
+        // If Android was rebooted after the reminder time but before the screening,
+        // notify as soon as possible instead of silently losing the reminder.
+        val fireAt = maxOf(reminder.notifyAtMillis, now + 5_000L)
         val pendingIntent = reminderPendingIntent(appContext, reminder)
         alarms.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
-            reminder.notifyAtMillis,
+            fireAt,
             pendingIntent
         )
     }
