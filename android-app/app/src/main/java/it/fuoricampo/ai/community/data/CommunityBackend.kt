@@ -813,12 +813,29 @@ object CommunityBackend {
 
     suspend fun getDiscussionRooms(): List<DiscussionRoomRecord> {
         val session = requireSession()
-        val rows = JSONArray(request(
-            "/rest/v1/discussion_rooms?select=id,host_id,film_title,film_year,film_director,film_synopsis,film_poster_url,host_analysis,opening_question,status,discussion_stage,created_at&status=eq.open&order=created_at.desc&limit=40",
+        val columns = "id,host_id,film_title,film_year,film_director,film_synopsis,film_poster_url,host_analysis,opening_question,status,discussion_stage,created_at"
+        val openRows = JSONArray(request(
+            "/rest/v1/discussion_rooms?select=$columns&status=eq.open&order=created_at.desc&limit=40",
             "GET"
         ))
-        if (rows.length() == 0) return emptyList()
-        val raw = (0 until rows.length()).map { rows.getJSONObject(it) }
+        val openRooms = (0 until openRows.length()).map { openRows.getJSONObject(it) }
+        val ownMemberships = JSONArray(request(
+            "/rest/v1/discussion_room_participants?select=room_id&user_id=eq.${session.userId}&limit=400",
+            "GET"
+        ))
+        val ownRoomIds = (0 until ownMemberships.length())
+            .map { ownMemberships.getJSONObject(it).optString("room_id") }
+            .filter { isUuid(it) }
+            .distinct()
+        val completedRooms = if (ownRoomIds.isEmpty()) emptyList() else {
+            val completedRows = JSONArray(request(
+                "/rest/v1/discussion_rooms?select=$columns&status=eq.completed&id=${encode("in.(" + ownRoomIds.joinToString(",") + ")")}&order=created_at.desc&limit=100",
+                "GET"
+            ))
+            (0 until completedRows.length()).map { completedRows.getJSONObject(it) }
+        }
+        val raw = (openRooms + completedRooms).distinctBy { it.optString("id") }
+        if (raw.isEmpty()) return emptyList()
         val ids = raw.map { it.optString("id") }.filter { isUuid(it) }
         val hosts = raw.map { it.optString("host_id") }.filter { isUuid(it) }.distinct()
         val profiles = if (hosts.isEmpty()) emptyMap() else {
@@ -844,10 +861,11 @@ object CommunityBackend {
             if (member.optString("user_id") == session.userId) joined += roomId
         }
         return raw.map { item ->
+            val roomId = item.optString("id")
             val hostId = item.optString("host_id")
             val host = profiles[hostId]
             DiscussionRoomRecord(
-                id = item.optString("id"),
+                id = roomId,
                 hostId = hostId,
                 hostName = host?.optString("display_name")?.ifBlank { "Cinefilo" } ?: "Cinefilo",
                 hostUsername = host?.optString("username")?.ifBlank { "utente" } ?: "utente",
@@ -861,10 +879,13 @@ object CommunityBackend {
                 status = item.optString("status"),
                 discussionStage = item.optInt("discussion_stage", 0).coerceIn(0, 4),
                 createdAt = item.optString("created_at"),
-                participantCount = countByRoom[item.optString("id")] ?: 0,
-                joinedByMe = item.optString("id") in joined
+                participantCount = countByRoom[roomId] ?: 0,
+                joinedByMe = roomId in joined
             )
-        }
+        }.sortedWith(
+            compareBy<DiscussionRoomRecord> { if (it.status == "open") 0 else 1 }
+                .thenByDescending { it.createdAt }
+        )
     }
 
     suspend fun getDiscussionRoom(roomId: String): DiscussionRoomRecord? {
