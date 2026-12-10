@@ -66,13 +66,13 @@ fun FilmInSalaScreen(
                     color = AlfredPalette.AntiqueGold,
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp)
                 )
-                Text("Film in sala", color = AlfredPalette.Ivory, style = MaterialTheme.typography.headlineSmall)
+                Text("Film della settimana", color = AlfredPalette.Ivory, style = MaterialTheme.typography.headlineSmall)
             }
             Icon(Icons.Default.Theaters, contentDescription = null, tint = AlfredPalette.AntiqueGold, modifier = Modifier.size(27.dp))
         }
 
         Text(
-            "Trova la programmazione nella tua città e non dimenticare una proiezione che vuoi vedere.",
+            "Consulta i film in programmazione nella tua città e salva le proiezioni che non vuoi perdere.",
             color = AlfredPalette.MutedText,
             style = MaterialTheme.typography.bodyMedium
         )
