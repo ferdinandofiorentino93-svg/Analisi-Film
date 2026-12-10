@@ -1,6 +1,6 @@
 # Alfred Community Foundation 1.0
 
-**Stato:** specifica architetturale + primo strato di dominio Android implementato; backend e schermate Community non ancora attivati  
+**Stato:** prima implementazione collegata al backend Alfred dedicato; release candidate Android 0.13.9 in verifica CI e test funzionali  
 **Repository:** `ferdinandofiorentino93-svg/Analisi-Film`  
 **Target:** applicazione Android nativa in `android-app/`  
 **Baseline verificata:** Alfred 0.13.5, branch `main`, commit `126bba08eeb6977e628c7211d6fd0c16b846b5c7`
@@ -23,18 +23,23 @@ Non comprende ancora le stanze di discussione, Watch Together, Collezioni, Incon
 ## Stato di implementazione
 
 **Completato nel branch di lavoro:**
-- modelli di dominio indipendenti dal backend in `community/domain/model/CommunityModels.kt`;
-- contratti repository per autenticazione, profili, interessi, feed e notifiche in-app in `community/domain/repository/CommunityRepositories.kt`;
-- contenitore esplicito delle dipendenze in `community/CommunityDependencies.kt`;
-- prima schermata Community raggiungibile da Home in `CommunityScreen.kt`, che espone chiaramente lo stato di attivazione del servizio.
+- modelli di dominio e contratti repository indipendenti dal backend;
+- progetto Supabase dedicato `Alfred-Community`, regione `eu-central-1` (Francoforte), quotato 0 USD/mese al momento della creazione;
+- tabelle PostgreSQL per profili, interessi privati, preferenze e notifiche in-app, discussioni e reazioni;
+- RLS attiva su tutte le tabelle esposte e privilegi limitati ai ruoli necessari;
+- client Android basato sulle API Auth e PostgREST ufficiali, senza aggiungere un SDK cloud ulteriore;
+- sessione persistita localmente con AES-GCM e chiave custodita da Android Keystore;
+- accesso/registrazione email-password, recupero e nuovo invio verifica, profilo, privacy, interessi;
+- bacheca condivisa con pubblicazione, lettura, apprezzamenti e cancellazione dei propri post;
+- ordinamento iniziale che dà precedenza agli argomenti selezionati e poi usa la data;
+- centro notifiche in-app e preferenze per categoria; nessuna push;
+- nessun trasferimento automatico di Archivio, voti, Dialogo o Taccuino.
 
-Questi file non aggiungono SDK, chiavi o chiamate di rete e non cambiano il comportamento dell'app personale.
-
-**Da fare dopo la conferma del backend gratuito:**
-- selezione e integrazione della versione stabile del client Supabase Kotlin;
-- configurazione del progetto Alfred separato e delle chiavi pubblicabili;
-- autenticazione, profilo, preferenze, feed e notifiche in-app;
-- RLS, test con due account e verifica sul Galaxy A35.
+**Dipendenze operative ancora aperte:**
+- il mittente email predefinito Supabase non invia email a indirizzi esterni al team. Prima di aprire le registrazioni al pubblico serve configurare SMTP con un provider gratuito e un dominio verificato; non disattivare la verifica email;
+- il recupero password con ritorno all'app richiede un redirect URI consentito nella configurazione Auth;
+- test reale con due account, test dispositivo Galaxy A35 e verifica dei flussi email dopo SMTP;
+- nessuna procedura di eliminazione account o upload avatar nella prima build.
 
 Nessun progetto Supabase Alfred è stato ancora creato e il progetto NostraTopus non viene utilizzato.
 
@@ -159,9 +164,9 @@ Supabase è il backend proposto per:
 
 Il progetto Supabase deve essere **dedicato ad Alfred**. Non riutilizzare il progetto NostraTopus e non collegare i dati dei due prodotti.
 
-La connessione Supabase disponibile al momento mostra il progetto NostraTopus ma non un progetto Alfred. La creazione del progetto Alfred è quindi una dipendenza esplicita, non un'operazione già eseguita.
+Il progetto dedicato `Alfred-Community` è stato creato separatamente da NostraTopus nella regione `eu-central-1` (Francoforte). Il costo restituito dal controllo preventivo era 0 USD/mese. NostraTopus non è stato modificato né riutilizzato.
 
-Regione consigliata da valutare: Europa centrale, considerando latenza per utenti italiani, disponibilità e piano/costi. La regione definitiva e l'eventuale costo devono essere verificati prima di creare il progetto.
+Il piano gratuito può sospendere i progetti inattivi e non offre capacità illimitata: i limiti e le condizioni del piano devono essere ricontrollati nel tempo.
 
 ### 6.2 Integrazione Android
 
@@ -204,13 +209,11 @@ OkHttp continua a essere usato per le richieste online aperte già presenti; non
 
 ### 6.3 Configurazione e segreti
 
-- URL Supabase e publishable key: configurazione di build da `android-app/local.properties` in locale e GitHub Actions Secrets in CI.
-- Il file locale deve essere escluso da Git.
+- URL Supabase e publishable key sono presenti in `community/config/CommunityConfig.kt`. La chiave `sb_publishable_` è una chiave pubblicabile, non un segreto; il repository è pubblico e la sua esposizione è intenzionale.
 - Non inserire mai nel client Android una Supabase secret key o la vecchia service-role key.
 - Non creare chiavi di servizio o segreti server-side per la prima release; se un futuro servizio server-side li richiederà, conservarli esclusivamente nel backend e mai nell'APK.
-- Nessun token o password va scritto nei log.
-
-La publishable key è utilizzabile nel client solo insieme a policy RLS corrette: non è un sostituto dell'autorizzazione lato database.
+- Access e refresh token non sono scritti nei log: sono conservati cifrati con AES-GCM e una chiave Android Keystore.
+- La publishable key è utilizzabile nel client solo insieme a policy RLS corrette: non è un sostituto dell'autorizzazione lato database.
 
 ## 7. Modello dati della prima fase
 
@@ -258,6 +261,14 @@ Aggiungere un vincolo univoco su `(user_id, interest_type, interest_key)`. I val
 - `expires_at timestamptz null`.
 
 
+### Tabelle aggiuntive per la prima bacheca
+
+La prima bacheca utilizza anche:
+- `discussions`: testo breve, autore, argomento e timestamp;
+- `discussion_likes`: relazione univoca tra discussione e utente che l'ha apprezzata.
+
+I contenuti sono testuali per contenere traffico e storage. Commenti, immagini, video e caricamento avatar restano fuori dalla prima versione.
+
 ## 8. Sicurezza Supabase e RLS
 
 RLS deve essere attivata su ogni tabella esposta.
@@ -293,7 +304,7 @@ Il contratto del feed deve poter accogliere, nelle fasi successive:
 - incontri pubblici;
 - proposta del Film della Community.
 
-La prima fase prepara la Home Community, i modelli di elemento e il servizio di ordinamento. Le schede reali compariranno man mano che vengono implementate le rispettive fonti: non mostrare contenuti finti o eventi inesistenti.
+La prima bacheca contiene discussioni create dai membri e apprezzamenti. Non vengono inseriti post o attività fittizie. Watch Together, collezioni, incontri e proposte del Film della Community restano fonti future.
 
 ### Ordinamento iniziale
 
@@ -319,7 +330,7 @@ Nella prima versione, l'ordinamento può essere calcolato dall'app usando le pre
 
 ## 10. Notifiche: prima versione in-app
 
-La Foundation 1.0 prevede soltanto il centro notifiche interno, persistito nella tabella `notifications`, con preferenze per categoria e stato di lettura.
+La Foundation 1.0 prevede soltanto il centro notifiche interno, persistito nella tabella `notifications`, con preferenze per categoria e stato di lettura. Il centro è collegato, ma resta vuoto finché una funzione Community concreta non genera notifiche: non vengono creati messaggi di prova.
 
 Le categorie potranno includere:
 - account e sicurezza;
@@ -452,3 +463,12 @@ Questa specifica definisce l'architettura, ma alcuni dettagli operativi richiedo
 - [Supabase – sicurezza API e RLS](https://supabase.com/docs/guides/api/securing-your-api)
 
 **Nota di stato:** questo documento introduce il primo punto della roadmap nella progettazione della repository. Non sono stati ancora creati progetti cloud, tabelle, chiavi o modifiche al codice APK.
+
+
+## 15. Stato reale della release 0.13.9
+
+**Backend:** progetto `Alfred-Community`, ref `etsckijkovwwygjqbeeg`, regione Francoforte. Tabelle esposte verificate con RLS attiva; il controllo advisor di sicurezza ha restituito zero avvisi. Il controllo advisor non sostituisce un test end-to-end con utenti reali.
+
+**Funzioni già cablate nell'app:** login/registrazione, profilo pubblico, preferenze private, bacheca testuale, apprezzamenti, preferenze notifiche in-app. I token vengono cifrati sul dispositivo; le richieste scadute provano a rinnovare la sessione.
+
+**Limiti da risolvere prima di una beta aperta:** SMTP per email esterne, redirect consentito per il recupero password, test con due utenti e test sul dispositivo. Il servizio email predefinito non è un mittente per una community pubblica: non abbassare il livello di sicurezza disattivando le conferme email.
