@@ -49,6 +49,7 @@ data class UpcomingFilmRecommendation(
     val sourceUrl: String,
     val voteAverage: Double = 0.0,
     val popularity: Double = 0.0,
+    val matchScore: Double = 0.0,
     val matchReason: String = ""
 )
 
