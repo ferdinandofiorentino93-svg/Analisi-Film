@@ -346,38 +346,13 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
 
     fun discussFilm(filmId:String,question:String){
         val film=_ui.value.films.firstOrNull{it.id==filmId} ?: return
-        val q=question.trim().take(3500).ifBlank{"Aiutami a mettere a fuoco la mia interpretazione."}
+        val q=question.trim().take(3500)
+            .ifBlank{"Aiutami a mettere a fuoco la mia interpretazione."}
         val visible="Parliamo di ${film.title}: $q"
-        val viewingNotes=film.timeline.sortedBy{it.createdAt}.takeLast(8).joinToString("\n"){note->
-            "[${note.timecode.ifBlank{"senza timecode"}} · ${note.category}] ${note.text.take(350)}"
-        }
-        val prompt="""
-            SCHEDA DEL FILM AL CENTRO DELLA DISCUSSIONE
-            Titolo: ${film.title}
-            Anno: ${film.year.ifBlank{"non indicato"}}
-            Regia: ${film.director.ifBlank{"non indicata"}}
-            Generi: ${film.genres.ifBlank{"non indicati"}}
-            Paese: ${film.country.ifBlank{"non indicato"}}
-            Sinossi disponibile: ${film.synopsis.ifBlank{"non disponibile"}}
-            Fonte della scheda: ${film.sourceUrl.ifBlank{"non indicata"}}
-
-            VALUTAZIONE E MATERIALI DELL'UTENTE
-            Valutazione personale: ${film.rating.takeIf{it>0}?.let{"$it/5"} ?: "non assegnata"}
-            Opinione personale: ${film.opinion.ifBlank{"non ancora scritta"}}
-            Appunti generali: ${film.notes.ifBlank{"nessuno"}}
-            Annotazioni durante la visione:
-            ${viewingNotes.ifBlank{"nessuna annotazione con timecode"}}
-
-            DOMANDA ATTUALE
-            $q
-
-            ISTRUZIONI PER QUESTA RISPOSTA
-            Non iniziare con un assenso automatico, un complimento o formule come "hai ragione" e "ottima osservazione". Valuta davvero la tesi dell'utente: può essere convincente, parzialmente fondata, discutibile o non sostenuta dagli elementi disponibili. Concorda soltanto quando puoi spiegare perché; quando non concordi, fallo con garbo e argomenti, senza cercare il dissenso per principio.
-            Non limitarti a riassumere l'opinione. Sviluppa il ragionamento: individua il punto centrale, spiega almeno una dinamica cinematografica concreta che può produrre quell'effetto (per esempio composizione, messa in scena, punto di vista, montaggio, ritmo, luce, colore, recitazione, suono, silenzio o spazio fuori campo) e chiarisci il rapporto causa-effetto. Non elencare termini tecnici: spiega come funzionano nel caso specifico.
-            Quando è utile, proponi una seconda lettura plausibile o un'obiezione che l'utente potrebbe non aver considerato. Distingui sempre ciò che è osservabile da ciò che è interpretazione; motiva ogni lettura con gli elementi della scheda o con i dettagli forniti dall'utente. Non inventare scene, dialoghi, intenzioni o scelte formali.
-            Offri spontaneamente uno spunto ulteriore da osservare o una domanda critica sul film, ma non forzarlo quando non aggiunge valore. Resta sul film selezionato e sul punto discusso. Scrivi normalmente due o tre paragrafi brevi, con profondità proporzionata alla domanda; evita sia le risposte telegrafiche sia le digressioni.
-        """.trimIndent()
-        sendInternal(visible,prompt,filmId)
+        // Film metadata and analysis instructions already live in the conversation's
+        // system prompt. Send only the new question to avoid duplicating a large context
+        // on every turn, which is costly for a local model.
+        sendInternal(visible,q,filmId)
     }
 
     private fun filmDiscussionSystemPrompt(filmId:String):String {
