@@ -509,9 +509,9 @@ class FilmResearch(cacheDirectory: File? = null) {
             }
             append("}\nGROUP BY ?film ?filmLabel\n")
             when (filters.style) {
-                "critics" -> append("ORDER BY DESC(?sitelinks)\n")
-                "discovery" -> append("ORDER BY ASC(?sitelinks)\n")
-                else -> append("ORDER BY DESC(?releaseDate) DESC(?sitelinks)\n")
+                "critics" -> append("ORDER BY DESC(?siteLinkCount)\n")
+                "discovery" -> append("ORDER BY ASC(?siteLinkCount)\n")
+                else -> append("ORDER BY DESC(?firstReleaseDate) DESC(?siteLinkCount)\n")
             }
             append("LIMIT 100")
         }
