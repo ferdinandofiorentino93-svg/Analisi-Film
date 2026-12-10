@@ -572,7 +572,7 @@ fun FilmRecommendationsScreen(
         "contemplative" to "Contemplativa"
     )
     val styles=listOf(
-        "balanced" to "Equilibrata","critics" to "Più apprezzati dalla critica",
+        "balanced" to "Equilibrata","critics" to "Più documentati su Wikidata",
         "discovery" to "Scoperte meno mainstream"
     )
     var genre by remember{mutableStateOf("any")}
