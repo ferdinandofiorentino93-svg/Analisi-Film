@@ -550,7 +550,6 @@ class FilmResearch {
     }
 
     private companion object {
-        val posterCache = java.util.concurrent.ConcurrentHashMap<String, PosterAsset>()
         val EMPTY_POSTER = PosterAsset("", "", "", "", "")
 
         val genreLabels = mapOf(
