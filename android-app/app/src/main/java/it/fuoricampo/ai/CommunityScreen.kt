@@ -107,10 +107,21 @@ private val communityInterestOptions = listOf(
     CommunityInterestOption("director", "federico_fellini", "Federico Fellini")
 )
 
+private data class CommunityTopicOption(val key: String, val label: String)
+
 private val communityTopics = listOf(
-    "cinema", "regia", "fotografia", "sceneggiatura", "montaggio",
-    "storia del cinema", "cinema italiano", "cinema americano",
-    "cinema giapponese", "cinema coreano", "cinema francese"
+    CommunityTopicOption("cinema", "Cinema"),
+    CommunityTopicOption("drama", "Drammatico"),
+    CommunityTopicOption("comedy", "Commedia"),
+    CommunityTopicOption("thriller", "Thriller"),
+    CommunityTopicOption("horror", "Horror"),
+    CommunityTopicOption("science_fiction", "Fantascienza"),
+    CommunityTopicOption("italian", "Cinema italiano"),
+    CommunityTopicOption("japanese", "Cinema giapponese"),
+    CommunityTopicOption("korean", "Cinema coreano"),
+    CommunityTopicOption("regia", "Regia"),
+    CommunityTopicOption("fotografia", "Fotografia"),
+    CommunityTopicOption("storia_cinema", "Storia del cinema")
 )
 
 private val communityNotificationLabels = mapOf(
@@ -559,9 +570,9 @@ fun CommunityScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 communityTopics.take(4).forEach { topic ->
                                     FilterChip(
-                                        selected = selectedTopic == topic,
-                                        onClick = { selectedTopic = topic },
-                                        label = { Text(topic.replaceFirstChar { it.uppercase() }) },
+                                        selected = selectedTopic == topic.key,
+                                        onClick = { selectedTopic = topic.key },
+                                        label = { Text(topic.label) },
                                         colors = communityChipColors()
                                     )
                                 }
@@ -673,7 +684,7 @@ private fun CommunityDiscussionCard(
                         color = AlfredPalette.MutedText, style = MaterialTheme.typography.labelSmall)
                 }
                 Surface(color = AlfredPalette.AntiqueGold.copy(alpha = 0.13f), shape = RoundedCornerShape(20.dp)) {
-                    Text(post.topic.replaceFirstChar { it.uppercase() }, color = AlfredPalette.AntiqueGold,
+                    Text(communityTopicLabel(post.topic), color = AlfredPalette.AntiqueGold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall)
                 }
@@ -743,3 +754,9 @@ private fun communityDate(raw: String): String = runCatching {
         .withZone(ZoneId.systemDefault())
         .format(Instant.parse(raw))
 }.getOrDefault("ora")
+
+
+private fun communityTopicLabel(key: String): String =
+    communityTopics.firstOrNull { it.key == key }?.label
+        ?: communityInterestOptions.firstOrNull { it.key == key }?.label
+        ?: key.replace('_', ' ').replaceFirstChar { it.uppercase() }
