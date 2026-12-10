@@ -5,6 +5,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import java.time.LocalDate
 
 data class WebSource(val title: String, val url: String, val extract: String)
 
@@ -359,6 +360,156 @@ class FilmResearch {
                 )
             }
         } catch (_: Exception) { result }
+    }
+
+    /**
+     * Returns upcoming theatrical releases for Italy and ranks them against the user's
+     * archive. A stronger personal rating gives that film's genres more influence.
+     */
+    fun upcomingRecommendations(
+        archive: List<FilmEntry>,
+        tmdbToken: String,
+        today: LocalDate = LocalDate.now(),
+        daysAhead: Long = 120
+    ): List<UpcomingFilmRecommendation> {
+        if (tmdbToken.isBlank()) {
+            throw IllegalStateException("Per consultare le uscite italiane inserisci il TMDB API Read Access Token nelle Impostazioni.")
+        }
+
+        val endDate = today.plusDays(daysAhead)
+        val genreUrl = "https://api.themoviedb.org/3/genre/movie/list?language=it-IT"
+        val genreRequest = Request.Builder()
+            .url(genreUrl)
+            .header("Authorization", "Bearer $tmdbToken")
+            .header("Accept", "application/json")
+            .build()
+        val genreNamesById = client.newCall(genreRequest).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw java.io.IOException("TMDB non ha restituito l'elenco dei generi (codice ${response.code}).")
+            }
+            val rows = JSONObject(response.body?.string().orEmpty()).optJSONArray("genres")
+                ?: return@use emptyMap<Int, String>()
+            buildMap {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val id = row.optInt("id")
+                    val name = row.optString("name").trim()
+                    if (id > 0 && name.isNotBlank()) put(id, name)
+                }
+            }
+        }
+
+        val genreWeights = linkedMapOf<String, Double>()
+        archive.forEach { film ->
+            val weight = when (film.rating) {
+                5 -> 2.5
+                4 -> 2.0
+                3 -> 1.0
+                2 -> 0.55
+                1 -> 0.25
+                else -> 0.8
+            }
+            film.genres.split(Regex("[,;/·]"))
+                .map { it.trim().lowercase() }
+                .filter { it.isNotBlank() }
+                .forEach { genre ->
+                    genreWeights[genre] = (genreWeights[genre] ?: 0.0) + weight
+                }
+        }
+
+        val archivedTitles = archive.map { normalizeTitle(it.title) to it.year.take(4) }.toSet()
+        val candidates = linkedMapOf<Int, JSONObject>()
+        for (page in 1..4) {
+            val url = "https://api.themoviedb.org/3/discover/movie" +
+                "?include_adult=false" +
+                "&language=it-IT" +
+                "&page=$page" +
+                "&region=IT" +
+                "&release_date.gte=$today" +
+                "&release_date.lte=$endDate" +
+                "&sort_by=popularity.desc" +
+                "&with_release_type=2%7C3"
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $tmdbToken")
+                .header("Accept", "application/json")
+                .build()
+            val pageRows = client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw java.io.IOException("TMDB non ha restituito le prossime uscite italiane (codice ${response.code}).")
+                }
+                JSONObject(response.body?.string().orEmpty()).optJSONArray("results")
+                    ?: return@use emptyList<JSONObject>()
+            }
+            if (pageRows.isEmpty()) break
+            pageRows.forEach { row ->
+                val id = row.optInt("id")
+                val releaseDate = row.optString("release_date")
+                if (id > 0 && releaseDate >= today.toString() && releaseDate <= endDate.toString()) {
+                    candidates[id] = row
+                }
+            }
+        }
+
+        val recommendations = candidates.values.mapNotNull { row ->
+            val id = row.optInt("id")
+            val title = row.optString("title").trim().ifBlank { row.optString("original_title").trim() }
+            val releaseDate = row.optString("release_date").trim()
+            if (id <= 0 || title.isBlank() || releaseDate.isBlank()) return@mapNotNull null
+
+            val originalTitle = row.optString("original_title").trim()
+            val year = releaseDate.take(4)
+            val titleMatchesArchive = archivedTitles.any { (archivedTitle, archivedYear) ->
+                (archivedTitle == normalizeTitle(title) ||
+                    (originalTitle.isNotBlank() && archivedTitle == normalizeTitle(originalTitle))) &&
+                    (archivedYear.isBlank() || archivedYear == year)
+            }
+            if (titleMatchesArchive) return@mapNotNull null
+
+            val genreIds = row.optJSONArray("genre_ids")
+            val movieGenres = if (genreIds == null) emptyList() else {
+                (0 until genreIds.length()).mapNotNull { index ->
+                    genreNamesById[genreIds.optInt(index)]
+                }.distinct()
+            }
+            val matchedGenres = movieGenres
+                .filter { genreWeights.containsKey(it.lowercase()) }
+                .distinct()
+            val score = matchedGenres.sumOf { genreWeights[it.lowercase()] ?: 0.0 }
+            val reason = when {
+                matchedGenres.isNotEmpty() ->
+                    "In linea con i tuoi gusti: ${matchedGenres.take(3).joinToString(", ")}."
+                genreWeights.isEmpty() ->
+                    "Alfred sta imparando i tuoi gusti: valuta i film nel tuo Archivio per affinare i consigli."
+                else ->
+                    "Una possibile scoperta fuori dai tuoi generi più frequenti."
+            }
+            val posterPath = row.optString("poster_path")
+                .takeIf { it.isNotBlank() && it != "null" }
+            UpcomingFilmRecommendation(
+                tmdbId = id,
+                title = title,
+                originalTitle = originalTitle,
+                releaseDate = releaseDate,
+                genres = movieGenres.joinToString(", "),
+                overview = row.optString("overview").trim(),
+                posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" }.orEmpty(),
+                sourceUrl = "https://www.themoviedb.org/movie/$id",
+                voteAverage = row.optDouble("vote_average", 0.0),
+                popularity = row.optDouble("popularity", 0.0),
+                matchScore = score,
+                matchReason = reason
+            )
+        }
+
+        return recommendations
+            .sortedWith(
+                compareByDescending<UpcomingFilmRecommendation> { it.matchScore }
+                    .thenByDescending { it.voteAverage }
+                    .thenByDescending { it.popularity }
+                    .thenBy { it.releaseDate }
+            )
+            .take(24)
     }
 
     fun streaming(title: String, tmdbToken: String = ""): List<WebSource> {
