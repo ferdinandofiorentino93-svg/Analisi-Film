@@ -252,6 +252,9 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                                 onGenerated,onFailure
                             )
                         },
+                        onGenerateDiscussionPrompt={request,onGenerated,onFailure->
+                            vm.generateDiscussionRoomPrompt(request,onGenerated,onFailure)
+                        },
                         modifier=Modifier.fillMaxSize()
                     )
                     showFilmSuggestions->FilmRecommendationsScreen(
