@@ -861,6 +861,76 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Moderates a standalone film discussion using the host's on-device Alfred model.
+     * The organizer's own analysis is part of the context, so each prompt grows from
+     * the room's original point of view and the messages already shared by participants.
+     */
+    fun generateDiscussionRoomPrompt(
+        request: DiscussionModeratorRequest,
+        onGenerated: (String) -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        if (!_ui.value.ready) {
+            onFailure("Il modello locale di Alfred non è pronto: verrà usata la traccia guidata della fase.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val prompt = """
+                    OPERA PROPOSTA
+                    Titolo: ${request.title}
+                    Anno: ${request.year.ifBlank { "non indicato" }}
+                    Regia: ${request.director.ifBlank { "non indicata" }}
+                    Sinossi: ${request.synopsis.take(1000).ifBlank { "non disponibile" }}
+
+                    LETTURA INIZIALE DELL'ORGANIZZATORE
+                    ${request.hostAnalysis.take(2200)}
+
+                    DOMANDA INIZIALE DELL'ORGANIZZATORE
+                    ${request.openingQuestion.ifBlank { "Nessuna domanda aggiuntiva." }}
+
+                    FASE DEL CONFRONTO
+                    ${request.phaseTitle}
+                    Obiettivo: ${request.phaseGoal}
+
+                    INTERVENTI CONDIVISI PIÙ RECENTI
+                    ${request.recent.takeLast(4200).ifBlank { "La sala è appena stata aperta; non ci sono ancora interventi." }}
+
+                    Il tuo compito è formulare il prossimo intervento di Alfred come moderatore.
+                    Parti dalla proposta e dalla lettura dell'organizzatore, ma non assumerle come verità: mettile in dialogo con gli altri contributi.
+                    Individua un nodo interessante, una convergenza, una divergenza o un aspetto non ancora approfondito.
+                    Collega le osservazioni al linguaggio cinematografico quando il contesto lo consente.
+                    Formula una domanda aperta e concreta che inviti più persone a intervenire.
+                    Non limitarti a riassumere, non dare ragione automaticamente e non imporre una lettura unica.
+                    Non inventare scene, dialoghi o dettagli non presenti nel contesto.
+                    Massimo 110 parole. Scrivi direttamente il testo che Alfred pubblicherà nella sala.
+                """.trimIndent()
+                val generated = withContext(modelDispatcher) {
+                    val activeEngine = engine ?: error("Il modello locale non è disponibile.")
+                    val moderator = activeEngine.createConversation(
+                        newConversationConfig(systemPrompt = DISCUSSION_ROOM_MODERATOR_PROMPT)
+                    )
+                    try {
+                        val answer = StringBuilder()
+                        moderator.sendMessageAsync(
+                            prompt,
+                            maxOutputToken = 280,
+                            thinkingConfig = ThinkingConfig(enableThinking = false)
+                        ).collect { chunk -> answer.append(chunk.toString()) }
+                        answer.toString().trim()
+                    } finally {
+                        runCatching { moderator.close() }
+                    }
+                }
+                if (generated.isBlank()) throw IllegalStateException("Alfred non ha prodotto uno spunto. Riprova.")
+                main { onGenerated(generated) }
+            } catch (e: Exception) {
+                main { onFailure(e.message ?: "Non è stato possibile generare lo spunto.") }
+            }
+        }
+    }
+
     private fun filmDiscussionSystemPrompt(filmId:String):String {
         val film=_ui.value.films.firstOrNull{it.id==filmId}
             ?: return PROMPT+"\n\n"+FILM_DISCUSSION_PROMPT
@@ -1324,6 +1394,14 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
     }
 
     companion object{
+        const val DISCUSSION_ROOM_MODERATOR_PROMPT="""Sei Alfred, moderatore di una discussione cinematografica organizzata da un membro della Community.
+L'organizzatore ha proposto un film e ha condiviso una propria lettura iniziale. Il tuo compito è far crescere il confronto tra le persone, non sostituirti a loro e non trasformare la sala in una lezione.
+Leggi con attenzione la tesi dell'organizzatore e gli interventi dei partecipanti. Individua ciò che merita di essere approfondito, le eventuali contraddizioni e le interpretazioni alternative plausibili.
+Non dare ragione automaticamente. Sii curioso, indipendente, preciso e rispettoso. Collega forma e significato: regia, composizione, inquadrature, fotografia, montaggio, suono, recitazione, struttura narrativa e temi.
+Non inventare scene, dialoghi, scelte autoriali o intenzioni non presenti nelle informazioni fornite. Quando mancano elementi, formula ipotesi con cautela.
+Fai parlare i partecipanti: una domanda aperta e concreta vale più di un monologo. Ogni intervento deve aggiungere una prospettiva e lasciare spazio alle risposte.
+Scrivi in italiano, con eleganza, chiarezza e misura. Non assegnare voti né emettere verdetti sul film.""";
+
         const val WATCH_TOGETHER_MODERATOR_PROMPT="""Sei Alfred, moderatore di una conversazione cinematografica tra persone che hanno appena visto lo stesso film.
 Il tuo compito è tenere il confronto aperto, concreto e rispettoso. Non assegnare voti, non pronunciare verdetti e non dare ragione automaticamente.
 Aiuta i partecipanti a passare dalle impressioni alle osservazioni: collega forma cinematografica, personaggi, struttura narrativa, recitazione, regia, montaggio, suono, temi e interpretazioni.
