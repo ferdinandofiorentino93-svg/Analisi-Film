@@ -311,8 +311,11 @@ fun DiscussionRoomHub(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("CONFRONTO APERTO", color = AlfredPalette.AntiqueGold,
-                                style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                if (room.status == "open") "CONFRONTO APERTO" else "DISCUSSIONE CONCLUSA",
+                                color = AlfredPalette.AntiqueGold,
+                                style = MaterialTheme.typography.labelSmall
+                            )
                             Spacer(Modifier.weight(1f))
                             Text("${room.participantCount} partecipanti", color = AlfredPalette.MutedText,
                                 style = MaterialTheme.typography.labelSmall)
@@ -340,7 +343,13 @@ fun DiscussionRoomHub(
                                 contentColor = AlfredPalette.AntiqueGold
                             )
                         ) {
-                            Text(if (room.joinedByMe) "Apri la discussione" else "Partecipa alla discussione")
+                            Text(
+                                when {
+                                    room.status == "completed" -> "Rileggi la discussione"
+                                    room.joinedByMe -> "Apri la discussione"
+                                    else -> "Partecipa alla discussione"
+                                }
+                            )
                         }
                     }
                 }
