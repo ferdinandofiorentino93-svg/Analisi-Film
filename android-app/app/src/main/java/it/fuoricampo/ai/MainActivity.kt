@@ -195,7 +195,10 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                 CinemaBackdrop(Modifier.matchParentSize())
                 when{
                     showSettings->SettingsScreen(
-                        state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},{vm.setOnline(it)},
+                        state,token,{token=it},{vm.saveToken(token)},{vm.downloadModel()},{vm.loadModel()},
+                        downloadExperimental={vm.downloadExperimentalModel()},
+                        useStandardModel={vm.useStandardModel()},
+                        online={vm.setOnline(it)},
                         onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
                     )
                     showUpcoming->UpcomingRecommendationsScreen(
@@ -1798,6 +1801,7 @@ private fun StreamingScreen(s:AiUiState,onSearch:(String)->Unit,modifier:Modifie
 @Composable
 private fun SettingsScreen(
     s:AiUiState,token:String,onToken:(String)->Unit,saveToken:()->Boolean,download:()->Unit,load:()->Unit,
+    downloadExperimental:()->Unit,useStandardModel:()->Unit,
     online:(Boolean)->Unit,onBack:()->Unit,onTutorial:()->Unit,modifier:Modifier
 ){
     val uriHandler=LocalUriHandler.current
@@ -1851,6 +1855,43 @@ private fun SettingsScreen(
                     "Alfred prova prima l'accelerazione GPU e ripiega sulla CPU se non è disponibile. Il modello 0.6B resta sul telefono come fallback: archivio, appunti e conversazioni salvate non vengono cancellati.",
                     color=Muted,style=MaterialTheme.typography.bodySmall
                 )
+                Divider(color=Muted.copy(alpha=.28f))
+                Text("PROVA SPERIMENTALE · QWEN3 4B",color=Copper,fontWeight=FontWeight.Bold)
+                Text(
+                    "Un modello con circa 4 miliardi di parametri, più capace del 1.7B ma molto più pesante. Il file occupa circa 2,17 GB e il download richiede almeno 3,2 GB liberi.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "Alfred tenterà l'avvio sulla GPU. Se la memoria non basta, non forzerà la CPU: proverà a ripristinare Qwen3 1.7B. Il modello standard non viene cancellato.",
+                    color=Muted,style=MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    onClick=downloadExperimental,
+                    enabled=!s.downloading&&!s.busy&&s.modelName!="Qwen3 4B INT4 · sperimentale",
+                    modifier=Modifier.fillMaxWidth()
+                ){
+                    Text(
+                        when{
+                            s.modelName=="Qwen3 4B INT4 · sperimentale"->"Qwen3 4B già attivo"
+                            s.hasExperimentalModel->"Prova ad attivare Qwen3 4B"
+                            else->"Scarica e prova Qwen3 4B · 2,17 GB"
+                        }
+                    )
+                }
+                if(s.hasExperimentalModel&&s.modelName!="Qwen3 4B INT4 · sperimentale"){
+                    OutlinedButton(
+                        onClick=downloadExperimental,
+                        enabled=!s.downloading&&!s.busy,
+                        modifier=Modifier.fillMaxWidth()
+                    ){Text("Riprova il modello sperimentale già scaricato")}
+                }
+                if(s.modelName.startsWith("Qwen3 4B")){
+                    OutlinedButton(
+                        onClick=useStandardModel,
+                        enabled=!s.downloading&&!s.busy,
+                        modifier=Modifier.fillMaxWidth()
+                    ){Text("Torna a Qwen3 1.7B")}
+                }
                 s.error?.let{Text(it,color=Color(0xFFFF8A80))}
             }
         }
