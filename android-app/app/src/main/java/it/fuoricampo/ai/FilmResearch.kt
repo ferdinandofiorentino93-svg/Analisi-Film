@@ -430,6 +430,126 @@ class FilmResearch(cacheDirectory: File? = null) {
     }
 
     /**
+     * Resolve genres for a short cinema programme batch using one search per title,
+     * one batched entity lookup and one batched genre-label lookup. Results use
+     * Wikidata's public API and are cached for seven days.
+     */
+    fun genresForCinemaTitles(titles: List<String>): Map<String, List<String>> {
+        val cleanTitles = titles.map { it.trim() }.filter { it.isNotBlank() }.distinctBy(::normalizeTitle).take(16)
+        if (cleanTitles.isEmpty()) return emptyMap()
+
+        val titleToId = linkedMapOf<String, String>()
+        cleanTitles.forEach { title ->
+            runCatching {
+                val encoded = URLEncoder.encode(title, "UTF-8")
+                val url = "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=" +
+                    encoded + "&language=it&uselang=it&type=item&limit=8&format=json"
+                val payload = cachedText(
+                    key = "wikidata-cinema-genre-search:" + normalizeTitle(title),
+                    freshForMillis = TimeUnit.DAYS.toMillis(7),
+                    allowStaleForMillis = TimeUnit.DAYS.toMillis(30)
+                ) {
+                    client.newCall(
+                        Request.Builder().url(url)
+                            .header("User-Agent", "Alfred-Android/0.13.8 (cinema recommendation metadata)")
+                            .header("Accept", "application/json").build()
+                    ).execute().use { response ->
+                        if (!response.isSuccessful) throw java.io.IOException("Wikidata HTTP " + response.code)
+                        response.body?.string().orEmpty()
+                    }
+                }
+                val results = JSONObject(payload).optJSONArray("search") ?: JSONArray()
+                val target = normalizeTitle(title)
+                val candidates = (0 until results.length()).mapNotNull { index ->
+                    results.optJSONObject(index)?.let { row ->
+                        val id = row.optString("id")
+                        val label = row.optString("label")
+                        val description = row.optString("description")
+                        val isFilm = description.contains("film", true) ||
+                            description.contains("movie", true) ||
+                            description.contains("lungometraggio", true) ||
+                            description.contains("cortometraggio", true)
+                        if (!id.startsWith("Q") || !isFilm || label.isBlank()) null
+                        else {
+                            val normalized = normalizeTitle(label)
+                            val score = when {
+                                normalized == target -> 100
+                                target.contains(normalized) || normalized.contains(target) -> 70
+                                else -> 0
+                            }
+                            if (score == 0) null else Triple(id, label, score)
+                        }
+                    }
+                }
+                candidates.maxByOrNull { it.third }?.let { titleToId[title] = it.first }
+            }
+        }
+        if (titleToId.isEmpty()) return emptyMap()
+
+        val ids = URLEncoder.encode(titleToId.values.distinct().joinToString("|"), "UTF-8")
+        val entityUrl = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=" +
+            ids + "&props=claims&format=json"
+        val entityPayload = cachedText(
+            key = "wikidata-cinema-genre-entities:" + titleToId.values.distinct().sorted().joinToString("|"),
+            freshForMillis = TimeUnit.DAYS.toMillis(7),
+            allowStaleForMillis = TimeUnit.DAYS.toMillis(30)
+        ) {
+            client.newCall(
+                Request.Builder().url(entityUrl)
+                    .header("User-Agent", "Alfred-Android/0.13.8 (cinema recommendation metadata)")
+                    .header("Accept", "application/json").build()
+            ).execute().use { response ->
+                if (!response.isSuccessful) throw java.io.IOException("Wikidata HTTP " + response.code)
+                response.body?.string().orEmpty()
+            }
+        }
+        val entities = JSONObject(entityPayload).optJSONObject("entities") ?: JSONObject()
+        fun genreIds(entity: JSONObject): List<String> {
+            val claims = entity.optJSONObject("claims")?.optJSONArray("P136") ?: return emptyList()
+            return (0 until claims.length()).mapNotNull { index ->
+                claims.optJSONObject(index)?.optJSONObject("mainsnak")
+                    ?.optJSONObject("datavalue")?.optJSONObject("value")?.optString("id")
+                    ?.takeIf { it.startsWith("Q") }
+            }
+        }
+        val filmGenres = titleToId.mapValues { (_, id) ->
+            genreIds(entities.optJSONObject(id) ?: JSONObject()).distinct()
+        }
+        val relatedIds = filmGenres.values.flatten().distinct()
+        if (relatedIds.isEmpty()) return emptyMap()
+
+        val labelIds = URLEncoder.encode(relatedIds.joinToString("|"), "UTF-8")
+        val labelsUrl = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=" +
+            labelIds + "&props=labels&languages=it|en&format=json"
+        val labelsPayload = cachedText(
+            key = "wikidata-cinema-genre-labels:" + relatedIds.sorted().joinToString("|"),
+            freshForMillis = TimeUnit.DAYS.toMillis(30),
+            allowStaleForMillis = TimeUnit.DAYS.toMillis(90)
+        ) {
+            client.newCall(
+                Request.Builder().url(labelsUrl)
+                    .header("User-Agent", "Alfred-Android/0.13.8 (cinema recommendation metadata)")
+                    .header("Accept", "application/json").build()
+            ).execute().use { response ->
+                if (!response.isSuccessful) throw java.io.IOException("Wikidata HTTP " + response.code)
+                response.body?.string().orEmpty()
+            }
+        }
+        val labelEntities = JSONObject(labelsPayload).optJSONObject("entities") ?: JSONObject()
+        val labels = mutableMapOf<String, String>()
+        labelEntities.keys().asSequence().forEach { id ->
+            val entityLabels = labelEntities.optJSONObject(id)?.optJSONObject("labels")
+            val label = entityLabels?.optJSONObject("it")?.optString("value")
+                ?.takeIf { it.isNotBlank() }
+                ?: entityLabels?.optJSONObject("en")?.optString("value")
+            if (!label.isNullOrBlank()) labels[id] = label
+        }
+        return filmGenres.mapValues { (_, idsForFilm) ->
+            idsForFilm.mapNotNull { labels[it] }.distinct()
+        }
+    }
+
+    /**
      * Finds already-released films from explicit user filters, then ranks candidates
      * by tone/genre fit and by the taste profile inferred from the personal archive.
      */
