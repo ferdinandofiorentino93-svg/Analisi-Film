@@ -206,6 +206,8 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     selectedIndex = tab,
                     onSelect = { selectedTab ->
                     showFilmSuggestions=false
+                    showCinemaScreen=false
+                    showCommunityScreen=false
                     if(selectedTab==3)dialogueMode="free"
                     tab = selectedTab
                 }
@@ -215,6 +217,14 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
             Box(Modifier.fillMaxSize().padding(pad)){
                 CinemaBackdrop(Modifier.matchParentSize())
                 when{
+                    showSettings->SettingsScreen(
+                        state,{vm.downloadModel()},{vm.loadModel()},
+                        downloadExperimental={vm.downloadExperimentalModel()},
+                        downloadGemma={vm.downloadGemmaModel()},
+                        useStandardModel={vm.useStandardModel()},
+                        online={vm.setOnline(it)},
+                        onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
+                    )
                     showCinemaScreen->FilmInSalaScreen(
                         city=state.cinemaCity,
                         reminders=state.cinemaReminders,
@@ -227,14 +237,6 @@ fun AlfredApp(vm:LocalChatViewModel=viewModel()){
                     showCommunityScreen->CommunityScreen(
                         onBack={showCommunityScreen=false},
                         modifier=Modifier.fillMaxSize()
-                    )
-                    showSettings->SettingsScreen(
-                        state,{vm.downloadModel()},{vm.loadModel()},
-                        downloadExperimental={vm.downloadExperimentalModel()},
-                        downloadGemma={vm.downloadGemmaModel()},
-                        useStandardModel={vm.useStandardModel()},
-                        online={vm.setOnline(it)},
-                        onBack={showSettings=false},onTutorial={showSettings=false;showOnboarding=true},Modifier.fillMaxSize()
                     )
                     showFilmSuggestions->FilmRecommendationsScreen(
                         state,
