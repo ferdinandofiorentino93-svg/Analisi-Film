@@ -703,7 +703,7 @@ fun FilmRecommendationsScreen(
 
         if(state.filmSuggestions.isNotEmpty()){
             Text(
-                "FILM SCELTI PER TE · \${state.filmSuggestions.size}",
+                "FILM SCELTI PER TE · ${state.filmSuggestions.size}",
                 color=AlfredPalette.AntiqueGold,fontWeight=FontWeight.Bold,
                 style=MaterialTheme.typography.labelSmall.copy(letterSpacing=1.2.sp)
             )
@@ -722,7 +722,7 @@ fun FilmRecommendationsScreen(
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             Text(movie.title,color=AlfredPalette.Ivory,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
                             Text(listOf(movie.year,movie.genres).filter{it.isNotBlank()}.joinToString(" · "),color=AlfredPalette.MutedText,style=MaterialTheme.typography.labelSmall)
-                            if(movie.voteAverage>0.0)Text("TMDB \${String.format(java.util.Locale.ITALY,"%.1f",movie.voteAverage)}/10",color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.labelSmall)
+                            if(movie.voteAverage>0.0)Text("TMDB ${String.format(java.util.Locale.ITALY,"%.1f",movie.voteAverage)}/10",color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.labelSmall)
                             Text(movie.matchReason,color=AlfredPalette.AntiqueGold,style=MaterialTheme.typography.bodySmall)
                             if(movie.overview.isNotBlank())Text(movie.overview,color=AlfredPalette.Ivory.copy(alpha=.88f),style=MaterialTheme.typography.bodySmall,maxLines=5,overflow=TextOverflow.Ellipsis)
                             TextButton(onClick={runCatching{uriHandler.openUri(movie.sourceUrl)}},contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)){
