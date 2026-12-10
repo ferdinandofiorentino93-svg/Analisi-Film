@@ -1,0 +1,24 @@
+name: Italian cinema data smoke test
+
+on:
+  pull_request:
+    paths:
+      - "android-app/scripts/smoke-test-italian-cinemas.sh"
+      - ".github/workflows/italian-cinema-smoke.yml"
+      - "android-app/app/src/main/java/it/fuoricampo/ai/CinemaProgramming.kt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cinema-sources:
+    name: Verify public UCI and The Space listings
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch current cinema catalogues
+        working-directory: android-app
+        shell: bash
+        run: bash scripts/smoke-test-italian-cinemas.sh
