@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/alfred-poster-incremental
+      - fix/alfred-daily-film-diversity
     paths:
       - "android-app/**"
       - ".github/workflows/build-android-debug-test.yml"
