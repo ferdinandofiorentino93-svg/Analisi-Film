@@ -435,19 +435,49 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                             frequencyPenalty=0.05f,
                             windowSize=256
                         ),
-                        // Film analysis needs room for a complete argument; free chat stays shorter.
-                        // Streamed UI updates remain throttled, so longer answers do not trigger a relayout per token.
-                        maxOutputToken=if(discussionFilmId!=null)850 else 520,
+                        // Give film analysis enough room; ordinary small talk remains concise.
+                        maxOutputToken=if(discussionFilmId!=null || isFilmAnalysisRequest(promptText))1000 else 520,
                         thinkingConfig=ThinkingConfig(enableThinking=false)
                     ).collect{chunk->
                         answer.append(chunk.toString())
                         val now=android.os.SystemClock.elapsedRealtime()
-                        // Re-layout the growing message at most four times per second.
-                        if(now-lastUiPublishAt>=250L){
+                        if(now-lastUiPublishAt>=300L){
                             val snapshot=answer.toString()
                             main{publishStreamingAnswer(snapshot,sources,discussionFilmId)}
                             lastUiPublishAt=now
                         }
+                    }
+
+                    // Some local-model runs still hit their output ceiling mid-sentence.
+                    // Continue automatically, without repeating the previous analysis.
+                    var continuationCount=0
+                    while(continuationCount<2 && needsAnswerContinuation(answer.toString())){
+                        val continuationPrompt=if(continuationCount==0){
+                            "La tua risposta si è interrotta prima di concludere. Continua esattamente dal punto in cui si è fermata, senza ripetere introduzione o argomenti già esposti. Completa la sezione in corso, poi scrivi una conclusione breve. Termina con una frase completa e non aprire nuove sezioni."
+                        }else{
+                            "Completa l'argomento rimasto in sospeso e scrivi la conclusione finale. Non ripetere il testo precedente. Termina con una frase completa."
+                        }
+                        answer.append("\n\n")
+                        activeConversation.sendMessageAsync(
+                            continuationPrompt,
+                            repetitionPenaltyConfig=RepetitionPenaltyConfig(
+                                repetitionPenalty=1.05f,
+                                presencePenalty=0.08f,
+                                frequencyPenalty=0.05f,
+                                windowSize=256
+                            ),
+                            maxOutputToken=520,
+                            thinkingConfig=ThinkingConfig(enableThinking=false)
+                        ).collect{chunk->
+                            answer.append(chunk.toString())
+                            val now=android.os.SystemClock.elapsedRealtime()
+                            if(now-lastUiPublishAt>=300L){
+                                val snapshot=answer.toString()
+                                main{publishStreamingAnswer(snapshot,sources,discussionFilmId)}
+                                lastUiPublishAt=now
+                            }
+                        }
+                        continuationCount++
                     }
                     val finalAnswer=answer.toString()
                     main{
@@ -463,6 +493,27 @@ class LocalChatViewModel(app:Application):AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    private fun isFilmAnalysisRequest(text:String):Boolean{
+        val q=text.lowercase()
+        val triggers=listOf(
+            "analisi del film","analisi cinematografica","analisi approfondita",
+            "approfondire","guidami nell'analisi","linguaggio cinematografico",
+            "temi del film","analizza il film","interpretazione del film",
+            "regia e fotografia","messa in scena"
+        )
+        return triggers.any{q.contains(it)}
+    }
+
+    private fun needsAnswerContinuation(text:String):Boolean{
+        val trimmed=text.trimEnd()
+        if(trimmed.isBlank())return false
+        val lastLine=trimmed.substringAfterLast('\n').trim()
+        if(lastLine.isBlank())return false
+        val cleaned=lastLine.trimEnd('*','_','"',')',']','}','”','’','»')
+        if(cleaned.isBlank())return false
+        return cleaned.last() !in listOf('.', '?', '!', '…')
     }
 
     /** Update only the active conversation and keep the in-memory history bounded. */
