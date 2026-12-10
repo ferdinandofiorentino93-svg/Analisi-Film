@@ -1,0 +1,462 @@
+# Alfred Community Foundation 1.0
+
+**Stato:** progettazione approvata, implementazione non ancora avviata  
+**Repository:** `ferdinandofiorentino93-svg/Analisi-Film`  
+**Target:** applicazione Android nativa in `android-app/`  
+**Baseline verificata:** Alfred 0.13.5, branch `main`, commit `126bba08eeb6977e628c7211d6fd0c16b846b5c7`
+
+## 1. Obiettivo
+
+Costruire le fondamenta tecniche della Community senza compromettere l'esperienza personale e locale di Alfred.
+
+Questa fase comprende:
+
+1. account e autenticazione;
+2. profilo cinematografico pubblico, con controlli privacy;
+3. preferenze cinematografiche;
+4. backend Alfred dedicato;
+5. prima Home Community con feed personalizzato;
+6. infrastruttura per notifiche in-app e push.
+
+Non comprende ancora le stanze di discussione, Watch Together, Collezioni, Incontri, votazioni o la moderazione AI condivisa. Queste funzioni useranno i servizi e i contratti dati definiti qui.
+
+## 2. Vincoli rilevati nella repository
+
+La progettazione è basata sul codice esistente, non su una nuova applicazione ipotetica.
+
+- Android nativo: Kotlin, Jetpack Compose, un modulo Gradle principale.
+- Application ID: `it.fuoricampo.alfred`.
+- SDK attuali: compile SDK 36, target SDK 35, min SDK 26, JDK 17.
+- Navigazione manuale in `AlfredApp`, con sei destinazioni nella barra inferiore: Home, Archivio, Taccuino, Dialogo, Corso e Streaming.
+- La barra è volutamente compatta per gli schermi stretti.
+- `LocalChatViewModel` gestisce modello locale, archivio, note, lezioni e cronologia.
+- I dati personali sono salvati in `SharedPreferences("fuori_campo_ai")`, con serializzazione JSON e scritture su executor dedicato.
+- TMDB e ricerca online usano già OkHttp.
+- Il manifest contiene già il permesso Internet, ma non il servizio FCM né il permesso runtime per le notifiche Android 13+.
+- Non risultano attualmente dipendenze Supabase o Firebase nel modulo Android.
+
+### Regole di compatibilità
+
+1. Non spostare Archivio, Taccuino, cronologia, corso o impostazioni del modello sul backend.
+2. Non rendere obbligatorio il login per utilizzare Alfred personale.
+3. Non aggiungere logica Community a `LocalChatViewModel` o ai suoi oggetti di stato.
+4. Non aggiungere una settima destinazione alla barra inferiore in questa fase. L'accesso alla Community sarà disponibile dalla Home e da un'azione dedicata nell'intestazione; la navigazione definitiva sarà rivalutata dopo un test sul Galaxy A35.
+5. Non modificare la logica LiteRT-LM, il download dei modelli, la ricerca TMDB o il flusso di build APK per introdurre le fondamenta Community.
+
+## 3. Esperienza utente e accesso
+
+### 3.1 Community facoltativa
+
+Alfred mantiene due livelli:
+
+- **Alfred personale:** funziona come oggi, anche senza account e senza connessione per le funzioni locali.
+- **Alfred Community:** richiede una connessione e un account verificato.
+
+Entrare nella Community non deve convertire automaticamente l'archivio personale in un archivio condiviso. L'utente deve poter usare l'AI locale senza registrarsi.
+
+Quando l'utente apre la Community senza sessione valida, Alfred mostra una schermata di accesso/registrazione. La schermata spiega che account e profilo servono per partecipare alle attività pubbliche.
+
+### 3.2 Metodo di autenticazione proposto
+
+Prima implementazione consigliata:
+
+- registrazione con email e password;
+- verifica dell'indirizzo email;
+- accesso e uscita;
+- ripristino password tramite link/deep link verso Alfred;
+- ripristino della sessione quando l'app viene riaperta.
+
+Google Sign-In e altri provider sono rinviati. La scelta del metodo può essere rivista durante il test UX, ma non va implementata una registrazione senza verifica email.
+
+Errori di rete, credenziali errate, email non verificata e sessione scaduta devono produrre messaggi chiari, senza bloccare l'app personale.
+
+### 3.3 Flusso iniziale
+
+1. L'utente apre la Community.
+2. Accede o crea un account.
+3. Verifica l'email e completa l'accesso.
+4. Sceglie un nome pubblico univoco.
+5. Compila, se lo desidera, bio e immagine.
+6. Seleziona le preferenze cinematografiche.
+7. Entra nella Home Community.
+
+La creazione dell'account non richiede di compilare subito ogni campo. Le preferenze possono essere completate in seguito; la Home deve offrire un percorso di personalizzazione quando i dati sono insufficienti.
+
+## 4. Profili
+
+Ogni account Community dispone di un profilo pubblico distinto dai dati privati dell'account.
+
+### Campi del profilo pubblico
+
+- ID utente (UUID collegato a Supabase Auth);
+- username univoco, normalizzato in minuscolo;
+- nome visualizzato;
+- presentazione breve;
+- URL/avatar facoltativo;
+- data di creazione e ultima modifica;
+- impostazione di visibilità.
+
+L'email non deve essere esposta nella tabella pubblica dei profili né mostrata negli altri profili.
+
+Non esistono follower, seguiti, numero di follower o classifiche di popolarità. I profili servono a capire gli interessi cinematografici di un partecipante e a consultare i contenuti che decide di rendere pubblici.
+
+### Privacy
+
+L'utente controlla la visibilità di bio, immagine, generi preferiti e film preferiti. Archivio personale, valutazioni e appunti restano privati per impostazione predefinita e non vengono caricati automaticamente.
+
+Sono previsti modifica del profilo, uscita dall'account, richiesta di cancellazione dell'account e indicazioni per la gestione dei dati personali.
+
+## 5. Preferenze cinematografiche
+
+Le preferenze sono il primo input del feed personalizzato. Devono poter essere modificate in qualsiasi momento.
+
+Categorie iniziali:
+
+- generi cinematografici;
+- Paesi e cinematografie;
+- periodi storici;
+- registi;
+- movimenti e correnti.
+
+Attori, temi e sottogeneri potranno essere aggiunti in una fase successiva.
+
+Le preferenze vengono salvate in modo strutturato, non in un unico campo libero. Ogni interesse può avere un peso semplice (normale o prioritario) e una categoria.
+
+**Privacy:** le preferenze dettagliate sono private. Il feed viene personalizzato per l'utente che le ha espresse; gli altri membri non devono poterle interrogare tramite il profilo pubblico.
+
+Non si deve caricare l'archivio personale per ricavare automaticamente gusti o valutazioni. In futuro potrà essere offerta una funzione esplicita di personalizzazione locale, calcolando sul dispositivo un insieme ridotto di interessi; nessun film, appunto o voto viene sincronizzato senza consenso specifico.
+
+## 6. Backend dedicato
+
+### 6.1 Scelta architetturale
+
+Supabase è il backend proposto per:
+
+- Supabase Auth;
+- PostgreSQL;
+- Row Level Security (RLS);
+- Storage per avatar, se attivato;
+- Realtime per le fasi successive;
+- Edge Functions per attività server-side e invio di notifiche.
+
+Il progetto Supabase deve essere **dedicato ad Alfred**. Non riutilizzare il progetto NostraTopus e non collegare i dati dei due prodotti.
+
+La connessione Supabase disponibile al momento mostra il progetto NostraTopus ma non un progetto Alfred. La creazione del progetto Alfred è quindi una dipendenza esplicita, non un'operazione già eseguita.
+
+Regione consigliata da valutare: Europa centrale, considerando latenza per utenti italiani, disponibilità e piano/costi. La regione definitiva e l'eventuale costo devono essere verificati prima di creare il progetto.
+
+### 6.2 Integrazione Android
+
+Creare un livello Community indipendente, con repository e ViewModel dedicati. Struttura suggerita:
+
+```
+android-app/app/src/main/java/it/fuoricampo/ai/
+  community/
+    data/
+      remote/
+      dto/
+      repository/
+    domain/
+      model/
+      repository/
+      usecase/
+    ui/
+      auth/
+      onboarding/
+      profile/
+      home/
+      settings/
+    CommunityDependencies.kt
+    CommunityViewModel.kt
+```
+
+Interfacce di dominio iniziali:
+
+- `AuthRepository`: registrazione, accesso, uscita, recupero password e stato sessione;
+- `ProfileRepository`: lettura e modifica del profilo;
+- `InterestRepository`: lettura e aggiornamento delle preferenze;
+- `CommunityFeedRepository`: caricamento e aggiornamento degli elementi del feed;
+- `NotificationRepository`: preferenze, elenco notifiche e stato di lettura;
+- `PushInstallationRepository`: registrazione e rimozione dell'installazione FCM.
+
+Non introdurre Hilt o una migrazione architetturale generale solo per questa funzione: usare inizialmente una composizione esplicita e testabile, coerente con il progetto attuale.
+
+Il client Supabase va inizializzato una volta sola. Valutare il Supabase Kotlin SDK e fissare versioni compatibili con Kotlin 2.4.21, Android e JDK 17 dopo una prova di compilazione isolata. La documentazione Supabase consultata distingue la linea 3.x dalla linea 4.x indicata come Public Alpha: non adottare una release alpha nella prima build Community senza una valutazione esplicita. Il client deve includere soltanto i moduli realmente utilizzati.
+
+OkHttp continua a essere usato per TMDB e per le richieste già esistenti: non sostituirlo in questa fase.
+
+### 6.3 Configurazione e segreti
+
+- URL Supabase e publishable key: configurazione di build da `android-app/local.properties` in locale e GitHub Actions Secrets in CI.
+- Il file locale deve essere escluso da Git.
+- Non inserire mai nel client Android una Supabase secret key o la vecchia service-role key.
+- Le chiavi di servizio per operazioni server-side restano esclusivamente nei secrets di Supabase Edge Functions.
+- Nessun token o password va scritto nei log.
+
+La publishable key è utilizzabile nel client solo insieme a policy RLS corrette: non è un sostituto dell'autorizzazione lato database.
+
+## 7. Modello dati della prima fase
+
+Tabelle iniziali proposte nello schema esposto `public`:
+
+### `profiles`
+
+- `id uuid primary key references auth.users(id)`;
+- `username text unique not null`;
+- `display_name text not null`;
+- `bio text null`;
+- `avatar_path text null`;
+- `profile_visibility text not null default 'community'`;
+- `created_at timestamptz`;
+- `updated_at timestamptz`.
+
+### `profile_interests`
+
+- `id uuid primary key`;
+- `user_id uuid references auth.users(id)`;
+- `interest_type text`;
+- `interest_key text`;
+- `priority smallint default 1`;
+- `created_at timestamptz`.
+
+Aggiungere un vincolo univoco su `(user_id, interest_type, interest_key)`. I valori devono usare identificativi normalizzati e stabili, non etichette localizzate come chiavi primarie.
+
+### `notification_preferences`
+
+- `user_id uuid references auth.users(id)`;
+- `category text`;
+- `in_app_enabled boolean`;
+- `push_enabled boolean`;
+- `updated_at timestamptz`.
+
+### `notifications`
+
+- `id uuid primary key`;
+- `user_id uuid references auth.users(id)`;
+- `category text`;
+- `title text`;
+- `body text`;
+- `payload jsonb`;
+- `created_at timestamptz`;
+- `read_at timestamptz null`;
+- `expires_at timestamptz null`.
+
+### `push_installations`
+
+- `id uuid primary key`;
+- `user_id uuid references auth.users(id)`;
+- `installation_id text` o identificatore push corrente;
+- `platform text not null`;
+- `last_seen_at timestamptz`;
+- `created_at timestamptz`;
+- `disabled_at timestamptz null`.
+
+I token/identificatori push vanno trattati come dati sensibili dal punto di vista operativo: non esporli nei profili o nei log, associarli soltanto all'account autorizzato e rimuoverli alla disconnessione o quando non sono più validi.
+
+Non creare ancora tabelle per stanze, messaggi, Watch Together, collezioni o incontri in questa fase. Verranno introdotte con le rispettive funzionalità e migrazioni dedicate.
+
+## 8. Sicurezza Supabase e RLS
+
+RLS deve essere attivata su ogni tabella esposta.
+
+Principi minimi:
+
+- un utente autenticato può creare e aggiornare soltanto il proprio profilo;
+- l'username deve essere univoco e validato lato database;
+- i profili pubblici espongono solo i campi previsti, mai email o metadati privati;
+- ogni utente può leggere e modificare soltanto le proprie preferenze;
+- ogni utente può leggere soltanto le proprie notifiche;
+- ogni utente può aggiornare il solo stato di lettura delle proprie notifiche;
+- ogni utente può registrare, aggiornare e rimuovere soltanto le proprie installazioni push;
+- nessuna policy deve affidarsi a campi di `user_metadata` modificabili dal client per decidere autorizzazioni;
+- ogni policy di UPDATE deve contenere controlli coerenti sia in `USING` sia in `WITH CHECK`.
+
+Le operazioni amministrative e l'invio FCM non devono essere eseguiti direttamente dall'app con privilegi elevati.
+
+Non creare trigger `SECURITY DEFINER` per automatizzare la profilazione nella prima versione. Dopo verifica email, l'app può creare il profilo autenticato tramite una normale operazione consentita da RLS. Se in futuro un trigger privilegiato si rivelasse necessario, dovrà essere isolato e sottoposto a revisione di sicurezza.
+
+## 9. Feed personalizzato: prima versione
+
+Il feed non segue le persone: segue gli interessi cinematografici.
+
+Non esistono follower né una classifica basata sulla popolarità personale.
+
+### Fonti previste
+
+Il contratto del feed deve poter accogliere, nelle fasi successive:
+
+- discussioni in diretta;
+- Watch Together in programma;
+- collezioni pubblicate;
+- incontri pubblici;
+- proposta del Film della Community.
+
+La prima fase prepara la Home Community, i modelli di elemento e il servizio di ordinamento. Le schede reali compariranno man mano che vengono implementate le rispettive fonti: non mostrare contenuti finti o eventi inesistenti.
+
+### Ordinamento iniziale
+
+Usare un ranking trasparente e deterministico basato su:
+
+1. corrispondenza con generi, Paesi, periodi, registi e movimenti selezionati;
+2. pertinenza rispetto alle attività esplicitamente salvate o avviate nella Community;
+3. vicinanza temporale dell'evento, quando applicabile;
+4. freschezza del contenuto;
+5. diversificazione, per evitare una Home composta sempre dallo stesso genere o dalla stessa cinematografia.
+
+Non usare follower, dati di contatto, posizione precisa o cronologia personale non condivisa per costruire il ranking.
+
+Nella prima versione, l'ordinamento può essere calcolato dall'app usando le preferenze dell'utente e i metadati pubblici degli elementi ricevuti. Evitare di esporre tutte le preferenze private in una query pubblica. Se servirà un ranking server-side, verrà definita una funzione RPC con accesso minimo e verifiche RLS.
+
+### Stati della Home
+
+- caricamento;
+- feed disponibile;
+- feed vuoto, con invito a completare gli interessi;
+- offline, con messaggio chiaro e possibilità di riprovare;
+- errore temporaneo, senza bloccare le sezioni personali di Alfred.
+
+## 10. Notifiche: infrastruttura di base
+
+Prevedere due livelli:
+
+1. centro notifiche interno, persistito nella tabella `notifications`;
+2. notifiche push Android tramite Firebase Cloud Messaging.
+
+Le categorie iniziali, attivabili in modo indipendente, sono:
+
+- account e sicurezza;
+- risposte e interazioni Community;
+- inviti e attività;
+- eventi in programma;
+- prossime uscite cinematografiche;
+- aggiornamenti Alfred.
+
+Le categorie che non hanno ancora una funzionalità sorgente non devono generare notifiche di prova o messaggi fittizi.
+
+L'app chiede il permesso Android `POST_NOTIFICATIONS` da Android 13 in poi solo quando l'utente ha capito il valore delle notifiche, non durante il primo avvio. Il rifiuto del permesso non deve impedire l'accesso alla Community.
+
+La registrazione FCM deve gestire gli aggiornamenti dell'identificatore dell'installazione, la disconnessione dell'account e la disattivazione delle notifiche. Le notifiche server-side vengono inviate da una Edge Function o da un servizio backend con credenziali Firebase conservate nei secrets, mai nell'APK.
+
+## 11. Integrazione UI nella versione 0.13.x
+
+### Entry point
+
+Per non comprimere la barra inferiore a sette voci:
+
+- aggiungere nella Home personale un riquadro riconoscibile "Community";
+- aggiungere un accesso account/profilo nell'intestazione, senza sostituire il pulsante Impostazioni;
+- mantenere le sei destinazioni esistenti;
+- dopo l'accesso, aprire una Home Community dedicata.
+
+### Schermate della prima fase
+
+1. **Accesso:** email, password, registrazione, recupero password.
+2. **Verifica email:** istruzioni e possibilità di reinviare la verifica.
+3. **Profilo iniziale:** username, nome visualizzato, bio e avatar facoltativi.
+4. **Interessi:** selezione di generi, cinematografie, periodi e registi.
+5. **Home Community:** intestazione, sezione "Per te", stato feed ed entry point per le future aree.
+6. **Profilo:** visualizzazione e modifica dei dati pubblici e dei controlli privacy.
+7. **Preferenze Community:** modifica degli interessi e delle categorie di notifica.
+
+### Stile
+
+Riutilizzare `AlfredTheme`, `AlfredPalette`, componenti e tipografia già presenti. La Community deve sembrare una parte di Alfred, non una seconda applicazione con un tema differente.
+
+## 12. Sequenza di implementazione
+
+### 1A — Preparazione tecnica
+
+- creare il progetto Supabase dedicato ad Alfred, dopo verifica di regione e costi;
+- verificare la compatibilità della versione stabile del client Kotlin con il progetto;
+- aggiungere configurazione sicura locale e CI;
+- introdurre il livello `community/` senza modificare il ViewModel locale.
+
+### 1B — Account
+
+- inizializzazione client;
+- registrazione, verifica email, login, logout;
+- recupero password;
+- gestione e ripristino sessione;
+- gating solo sulla Community.
+
+### 1C — Profilo e interessi
+
+- creazione e modifica profilo;
+- vincolo username;
+- preferenze cinematografiche strutturate;
+- impostazioni privacy.
+
+### 1D — Home e feed
+
+- Home Community;
+- contratto `CommunityFeedItem`;
+- repository e ordinamento personalizzato;
+- stati vuoti, offline ed errore.
+
+### 1E — Notifiche di base
+
+- preferenze per categoria;
+- centro notifiche;
+- configurazione FCM;
+- richiesta permesso Android nel momento opportuno;
+- gestione installazione e token lato backend.
+
+### 1F — Verifica
+
+- build APK su GitHub Actions;
+- test account e sessione;
+- test RLS con due utenti distinti;
+- test offline e ritorno online;
+- test su Galaxy A35;
+- verifica che i dati locali precedenti restino intatti.
+
+## 13. Criteri di accettazione
+
+La Foundation 1.0 è pronta solo se:
+
+- Alfred personale continua ad avviarsi senza account;
+- Archivio, Taccuino, Dialogo, Corso, Streaming e modello locale continuano a funzionare come prima;
+- la Community richiede un account solo quando viene aperta;
+- due utenti possono registrarsi con account differenti;
+- un utente non può modificare il profilo o le preferenze di un altro;
+- email e dati privati non sono esposti nei profili;
+- le preferenze persistono tra sessioni;
+- il feed cambia coerentemente al variare delle preferenze;
+- non vengono mostrati contenuti di Community inesistenti;
+- le notifiche possono essere rifiutate e successivamente riattivate;
+- un utente non autenticato non può leggere dati privati o partecipare a contenuti riservati;
+- nessun dato dell'Archivio personale viene trasferito automaticamente al backend;
+- la build APK e l'installazione di aggiornamento non compromettono i dati già presenti.
+
+## 14. Decisioni ancora da confermare prima del codice
+
+Questa specifica definisce l'architettura, ma alcuni dettagli operativi richiedono una scelta prima dell'implementazione:
+
+- conferma del metodo email/password come unico accesso iniziale;
+- conferma della creazione di un progetto Supabase dedicato ad Alfred e relativa regione/piano;
+- scelta della strategia di distribuzione del token Firebase tramite secrets CI;
+- conferma dei campi obbligatori del profilo pubblico e del livello minimo di visibilità.
+
+## 15. Non-obiettivi della Foundation 1.0
+
+- non sincronizzare l'Archivio personale;
+- non introdurre follower;
+- non introdurre messaggi privati tra utenti;
+- non costruire già le stanze, le collezioni o gli incontri;
+- non realizzare ancora un algoritmo AI remoto;
+- non cambiare il modello locale;
+- non sostituire la navigazione attuale con sette voci;
+- non creare un backend condiviso con NostraTopus.
+
+---
+
+## Riferimenti tecnici consultati
+
+- [Repository Alfred – Analisi-Film](https://github.com/ferdinandofiorentino93-svg/Analisi-Film)
+- [README Android Alfred](https://github.com/ferdinandofiorentino93-svg/Analisi-Film/blob/main/android-app/README.md)
+- [Supabase Kotlin – Android quickstart](https://supabase.com/docs/guides/getting-started/quickstarts/kotlin)
+- [Supabase Kotlin – installazione e moduli](https://supabase.com/docs/reference/kotlin/installing)
+- [Supabase – sicurezza API e RLS](https://supabase.com/docs/guides/api/securing-your-api)
+- [Firebase Cloud Messaging – Android](https://firebase.google.com/docs/cloud-messaging/android/get-started)
+
+**Nota di stato:** questo documento introduce il primo punto della roadmap nella progettazione della repository. Non sono stati ancora creati progetti cloud, tabelle, chiavi o modifiche al codice APK.
